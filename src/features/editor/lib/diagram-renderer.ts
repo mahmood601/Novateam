@@ -14,6 +14,24 @@ function escapeHtml(s: string) {
   return s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!);
 }
 
+function normalizeMindmapLabels(code: string): string {
+  const lines = code.split("\n");
+  const firstContentLine = lines.findIndex(
+    (line) => line.trim() !== "" && !line.trim().startsWith("%%"),
+  );
+  if (!/^mindmap(?:\s|$)/i.test(lines[firstContentLine]?.trim() ?? "")) {
+    return code;
+  }
+
+  return lines
+    .map((line, index) =>
+      index > firstContentLine
+        ? line.replace(/^(\s+)"(.*)"(\s*)$/, "$1$2$3")
+        : line,
+    )
+    .join("\n");
+}
+
 /** Inline CSS variables for one diagram. `accent` = color of the section it sits in. */
 function peleTheme(accent?: NovaColor | null, forPrint = false): string {
   // Always the LIGHT values (print-safe). Dark mode is applied live by CSS in
@@ -66,10 +84,11 @@ export async function renderDiagramToSvg(
 ): Promise<string> {
   const src = code.trim();
   if (src === "") return "";
+  const normalizedSrc = normalizeMindmapLabels(src);
 
   try {
     // Pele's render() returns an object ({ svg, ... }), not a string.
-    const result: unknown = render(src, {
+    const result: unknown = render(normalizedSrc, {
       maxWidth: window.innerWidth,
       padding: 24,
     });
@@ -111,7 +130,7 @@ export async function renderAllDiagramsInContainer(
       element.innerHTML = `<div class="pele" dir="rtl" style="${peleTheme(sectionColorOf(element))}"></div>`;
       const pele = element.querySelector<HTMLElement>(".pele");
       if (pele) {
-        mount(pele, code, { zoom: false, padding: 24 });
+        mount(pele, normalizeMindmapLabels(code), { zoom: false, padding: 24 });
       }
     }
     element.classList.add("diagram-rendered");
