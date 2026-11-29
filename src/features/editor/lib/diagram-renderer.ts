@@ -67,11 +67,10 @@ export async function renderDiagramToSvg(
 ): Promise<string> {
   const src = code.trim();
   if (src === "") return "";
-  const normalizedSrc = normalizeMindmapLabels(src);
 
   try {
     // Pele's render() returns an object ({ svg, ... }), not a string.
-    const result: unknown = render(normalizedSrc, {
+    const result: unknown = render(src, {
       maxWidth: window.innerWidth,
       padding: 24,
     });
