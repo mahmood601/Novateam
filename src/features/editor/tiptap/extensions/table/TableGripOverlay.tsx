@@ -31,6 +31,16 @@ import {
 const GRIP_SIZE = 22;
 const DRAG_THRESHOLD = 6;
 
+function sameRect(a: DOMRect | null, b: DOMRect | null): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return a.top === b.top && a.left === b.left && a.width === b.width && a.height === b.height;
+}
+
+function sameRects(a: DOMRect[], b: DOMRect[]): boolean {
+  return a.length === b.length && a.every((r, i) => sameRect(r, b[i]));
+}
+
 function resolveTableElement(dom: Node | null | undefined): HTMLTableElement | null {
   if (!dom) return null;
   const el = dom as HTMLElement;
@@ -47,9 +57,14 @@ export default function TableGripOverlay(props: {
   tick: () => number;
   visible: () => boolean;
 }) {
-  const [tableRect, setTableRect] = createSignal<DOMRect | null>(null);
-  const [rowRects, setRowRects] = createSignal<DOMRect[]>([]);
-  const [colRects, setColRects] = createSignal<DOMRect[]>([]);
+  // `equals` matters here: getBoundingClientRect() returns a NEW object every
+  // call, so without it every recompute looked like a change and <For> below
+  // destroyed and re-created every grip button, even when nothing had moved.
+  const [tableRect, setTableRect] = createSignal<DOMRect | null>(null, {
+    equals: sameRect,
+  });
+  const [rowRects, setRowRects] = createSignal<DOMRect[]>([], { equals: sameRects });
+  const [colRects, setColRects] = createSignal<DOMRect[]>([], { equals: sameRects });
   const [reorderable, setReorderable] = createSignal(false);
 
   const [dragAxis, setDragAxis] = createSignal<"row" | "col" | null>(null);
@@ -60,6 +75,8 @@ export default function TableGripOverlay(props: {
 
   const recompute = () => {
     const ed = props.editor();
+    // While a sheet is open the grips are hidden: don't measure the table.
+    if (!props.visible()) return;
     if (!ed || !ed.isActive("table")) {
       setTableRect(null);
       setRowRects([]);
@@ -90,19 +107,34 @@ export default function TableGripOverlay(props: {
     setColRects(refRow ? Array.from(refRow.cells).map((c) => c.getBoundingClientRect()) : []);
   };
 
+  // Measuring rows/cells forces the browser to lay the page out. Doing it
+  // synchronously on every transaction and on every scroll event meant
+  // several layouts per frame. Now any number of requests in the same frame
+  // collapse into ONE measurement, right before the next paint.
+  let frame = 0;
+  const scheduleRecompute = () => {
+    if (frame) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      recompute();
+    });
+  };
+
   createEffect(() => {
     props.tick();
-    recompute();
+    props.visible(); // re-measure when the grips become visible again
+    scheduleRecompute();
   });
 
   onMount(() => {
-    const onScrollOrResize = () => recompute();
+    const onScrollOrResize = () => scheduleRecompute();
     window.addEventListener("scroll", onScrollOrResize, { passive: true, capture: true });
     window.addEventListener("resize", onScrollOrResize, { passive: true });
     onCleanup(() => {
       window.removeEventListener("scroll", onScrollOrResize, true);
       window.removeEventListener("resize", onScrollOrResize);
       activeCleanup?.();
+      if (frame) cancelAnimationFrame(frame);
     });
   });
 

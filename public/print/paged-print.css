@@ -668,7 +668,7 @@
 
 /* الطباعة + معاينة A4 (Paged.js): الجدول يبقى جدولاً حقيقياً (display: table)
    بعرض 100% وتوزيع الأعمدة من <colgroup> فقط.
-   ملاحظة: بدون !important حتى يبقى style="width: X%" المضمّن (tableWidth) يعمل. */
+   ملاحظة: يبقى style="width: X%" المضمّن (tableWidth) فعالاً. */
 .print-area table,
 .pagedjs_page table,
 .lecture-body table {
@@ -680,6 +680,12 @@
   max-width: 100%;
   margin: 0.5rem 0;
   break-inside: auto;
+}
+
+/* تتغلب على حد الأعمدة المضمّن في HTML، دون تغيير عرض الجداول على الشاشة. */
+.print-area table,
+.pagedjs_page table {
+  min-width: 0 !important;
 }
 
 .print-area table tbody,
@@ -710,7 +716,6 @@
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
     border-collapse: collapse;
-    table-layout: fixed;
   }
 
   table td,

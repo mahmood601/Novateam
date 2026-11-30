@@ -1,7 +1,8 @@
-// Adds per-cell text alignment (horizontal) and vertical alignment to
-// TableCell/TableHeader. Both attributes render as plain CSS on the
-// <td>/<th> itself, so they survive HTML export, print/pagination, and
-// round-trip cleanly through parseHTML.
+// Adds per-cell formatting to TableCell/TableHeader: text alignment (horizontal),
+// vertical alignment, background, borders, minimum height and inner margins
+// (padding). Every attribute renders as plain CSS on the <td>/<th> itself, so
+// they survive HTML export, print/pagination, and round-trip cleanly through
+// parseHTML.
 
 import TableCell from "@tiptap/extension-table-cell";
 import TableHeader from "@tiptap/extension-table-header";
@@ -111,12 +112,82 @@ const styleAttributes = {
   },
 };
 
+// ─────────────────────────────────────────────────────────────────────
+// Cell size: minimum height + inner margins (Word: Cell Margins)
+// ─────────────────────────────────────────────────────────────────────
+// Values are stored as plain numbers of CSS pixels (`null` = "not set", so the
+// theme's default `padding: 6px 10px` and the content's natural height apply).
+// A <td> treats `height` as a MINIMUM: the row still grows to fit its content,
+// which is exactly Word's "At least" row-height rule and never clips text.
+
+/** Smallest / largest value the UI offers. Pasted HTML is clamped to the same range. */
+export const CELL_HEIGHT_RANGE = { min: 0, max: 600 } as const;
+export const CELL_PADDING_RANGE = { min: 0, max: 80 } as const;
+
+/** The theme's built-in padding (paged-print.css `padding: 6px 10px`), used by the UI as the starting point. */
+export const CELL_DEFAULT_PADDING = { vertical: 6, horizontal: 10 } as const;
+
+export type CellPaddingKey =
+  | "paddingTop"
+  | "paddingRight"
+  | "paddingBottom"
+  | "paddingLeft";
+
+const PADDING_CSS: Record<CellPaddingKey, string> = {
+  paddingTop: "padding-top",
+  paddingRight: "padding-right",
+  paddingBottom: "padding-bottom",
+  paddingLeft: "padding-left",
+};
+
+/** "12px" -> 12, "9pt" -> 12, anything else (em, %, var(), calc()...) -> null. */
+function parsePx(raw: string | null, range: { min: number; max: number }): number | null {
+  if (!raw) return null;
+  const m = /^(-?\d+(?:\.\d+)?)(px|pt)?$/i.exec(raw.trim());
+  if (!m) return null;
+  if (!m[2] && parseFloat(m[1]) !== 0) return null; // a bare number is only valid CSS for 0
+  const n = parseFloat(m[1]) * (m[2]?.toLowerCase() === "pt" ? 96 / 72 : 1);
+  if (!Number.isFinite(n)) return null;
+  return Math.min(range.max, Math.max(range.min, Math.round(n * 10) / 10));
+}
+
+/** Builds one numeric px attribute that owns exactly one CSS property. */
+function pxAttribute(
+  name: string,
+  cssProp: string,
+  range: { min: number; max: number },
+) {
+  return {
+    default: null as number | null,
+    parseHTML: (element: HTMLElement) =>
+      parsePx(inlineStyleProp(element, cssProp), range),
+    renderHTML: (attributes: Record<string, unknown>) => {
+      const v = attributes[name];
+      if (typeof v !== "number" || !Number.isFinite(v)) return {};
+      const clamped = Math.min(range.max, Math.max(range.min, v));
+      return { style: `${cssProp}: ${clamped}px` };
+    },
+  };
+}
+
+// One attribute per CSS property (never the `padding` shorthand), so the four
+// sides stay independent and never fight over one declaration when Tiptap
+// merges each attribute's rendered style string.
+const sizeAttributes = {
+  cellHeight: pxAttribute("cellHeight", "height", CELL_HEIGHT_RANGE),
+  paddingTop: pxAttribute("paddingTop", PADDING_CSS.paddingTop, CELL_PADDING_RANGE),
+  paddingRight: pxAttribute("paddingRight", PADDING_CSS.paddingRight, CELL_PADDING_RANGE),
+  paddingBottom: pxAttribute("paddingBottom", PADDING_CSS.paddingBottom, CELL_PADDING_RANGE),
+  paddingLeft: pxAttribute("paddingLeft", PADDING_CSS.paddingLeft, CELL_PADDING_RANGE),
+};
+
 export const NovaTableCell = TableCell.extend({
   addAttributes() {
     return {
       ...this.parent?.(),
       ...alignmentAttributes,
       ...styleAttributes,
+      ...sizeAttributes,
     };
   },
 });
@@ -127,6 +198,7 @@ export const NovaTableHeader = TableHeader.extend({
       ...this.parent?.(),
       ...alignmentAttributes,
       ...styleAttributes,
+      ...sizeAttributes,
     };
   },
 });

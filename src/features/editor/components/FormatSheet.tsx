@@ -54,6 +54,11 @@ import type {
   CellBorderStyle,
   CellBorderWidth,
 } from "../tiptap/extensions/table/TableCellAttributes";
+import {
+  CELL_DEFAULT_PADDING,
+  CELL_HEIGHT_RANGE,
+  CELL_PADDING_RANGE,
+} from "../tiptap/extensions/table/TableCellAttributes";
 import BoxStylePanel from "./BoxStylePanel";
 import { styleTargets } from "../tiptap/extensions/NovaBlockStyle";
 import WordColorPicker from "./WordColorPicker";
@@ -85,6 +90,34 @@ const BORDER_WIDTH_ITEMS: { value: CellBorderWidth | null; label: string }[] = [
   { value: "thin", label: "رفيع" },
   { value: "medium", label: "متوسط" },
   { value: "thick", label: "سميك" },
+];
+
+// Quick choices for the cell size. `null` = back to the theme default.
+const CELL_HEIGHT_ITEMS: { value: number | null; label: string }[] = [
+  { value: null, label: "تلقائي" },
+  { value: 40, label: "40" },
+  { value: 60, label: "60" },
+  { value: 90, label: "90" },
+  { value: 120, label: "120" },
+];
+
+const CELL_PADDING_ITEMS: { value: number | null; label: string }[] = [
+  { value: null, label: "افتراضي" },
+  { value: 0, label: "بدون" },
+  { value: 3, label: "ضيق" },
+  { value: 14, label: "واسع" },
+  { value: 24, label: "أوسع" },
+];
+
+const CELL_PADDING_FIELDS: {
+  key: "paddingTop" | "paddingBottom" | "paddingRight" | "paddingLeft";
+  label: string;
+  fallback: number;
+}[] = [
+  { key: "paddingTop", label: "من الأعلى", fallback: CELL_DEFAULT_PADDING.vertical },
+  { key: "paddingBottom", label: "من الأسفل", fallback: CELL_DEFAULT_PADDING.vertical },
+  { key: "paddingRight", label: "من اليمين", fallback: CELL_DEFAULT_PADDING.horizontal },
+  { key: "paddingLeft", label: "من اليسار", fallback: CELL_DEFAULT_PADDING.horizontal },
 ];
 
 const TEXT_STYLE_ITEMS: {
@@ -207,6 +240,18 @@ export default function FormatSheet(props: {
     (currentCellAttrs().borderWidth as CellBorderWidth | undefined) ?? null;
   const currentBorderColor = () =>
     (currentCellAttrs().borderColor as string | undefined) ?? null;
+
+  // Cell size (px). `null` = not set, the theme default applies.
+  const cellNumber = (key: string) => {
+    const v = currentCellAttrs()[key];
+    return typeof v === "number" ? v : null;
+  };
+  // Which quick padding choice is active: null (default), a number when all
+  // four sides are equal, or undefined when the sides differ.
+  const paddingPreset = () => {
+    const sides = CELL_PADDING_FIELDS.map((f) => cellNumber(f.key));
+    return sides.every((v) => v === sides[0]) ? sides[0] : undefined;
+  };
 
   // Word-style preferred widths, in percent. `ed()` re-reads on every editor
   // transaction, so these follow the cursor / selection automatically.
@@ -670,12 +715,217 @@ export default function FormatSheet(props: {
                         onSelect={(v) => applyTableAttrs({ borderColor: v })}
                       />
                     </div>
+
+                    <div class="border-darker-light-2 dark:border-lighter-dark-2 border-t" />
+
+                    {/* Word ▸ Table Properties ▸ Row ▸ Height (At least).
+                      Follows the same "selected cells / whole table" scope. */}
+                    <div class="flex flex-col gap-2">
+                      <div
+                        class="px-1 text-xs"
+                        style={{ color: "var(--muted-foreground)" }}
+                      >
+                        ارتفاع الخلية
+                      </div>
+                      <OptionChips
+                        items={CELL_HEIGHT_ITEMS}
+                        active={cellNumber("cellHeight")}
+                        onSelect={(v) => applyTableAttrs({ cellHeight: v })}
+                      />
+                      <PxField
+                        label="ارتفاع مخصّص"
+                        value={cellNumber("cellHeight")}
+                        fallback={32}
+                        min={CELL_HEIGHT_RANGE.min}
+                        max={CELL_HEIGHT_RANGE.max}
+                        step={8}
+                        placeholder="تلقائي"
+                        onCommit={(v) => applyTableAttrs({ cellHeight: v })}
+                      />
+                      <div
+                        class="px-1 text-xs"
+                        style={{ color: "var(--muted-foreground)" }}
+                      >
+                        هذا هو الحد الأدنى للارتفاع: يكبر الصف تلقائيًا إذا احتاج
+                        المحتوى مساحة أكبر.
+                      </div>
+                    </div>
+
+                    <div class="border-darker-light-2 dark:border-lighter-dark-2 border-t" />
+
+                    {/* Word ▸ Table Properties ▸ Cell ▸ Options ▸ Cell margins */}
+                    <div class="flex flex-col gap-2">
+                      <div
+                        class="px-1 text-xs"
+                        style={{ color: "var(--muted-foreground)" }}
+                      >
+                        هوامش الخلية (المسافة بين الحدود والنص)
+                      </div>
+                      <OptionChips
+                        items={CELL_PADDING_ITEMS}
+                        active={paddingPreset()}
+                        onSelect={(v) =>
+                          applyTableAttrs({
+                            paddingTop: v,
+                            paddingRight: v,
+                            paddingBottom: v,
+                            paddingLeft: v,
+                          })
+                        }
+                      />
+                      <For each={CELL_PADDING_FIELDS}>
+                        {(field) => (
+                          <PxField
+                            label={field.label}
+                            value={cellNumber(field.key)}
+                            fallback={field.fallback}
+                            min={CELL_PADDING_RANGE.min}
+                            max={CELL_PADDING_RANGE.max}
+                            step={2}
+                            placeholder={String(field.fallback)}
+                            onCommit={(v) => applyTableAttrs({ [field.key]: v })}
+                          />
+                        )}
+                      </For>
+                    </div>
                   </div>
                 </Match>
               </Switch>
             </div>
           </Show>
         </div>
+      </div>
+    </div>
+  );
+}
+
+/** Parses "12", "١٢", "۱۲", "12,5" or "12٫5" (Arabic-Indic digits / separators). */
+function parseLocalizedNumber(raw: string): number {
+  return parseFloat(
+    raw
+      .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660)) // ٠-٩
+      .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+      .replace("٫", ".")
+      .replace(",", "."),
+  );
+}
+
+/** Row of pill buttons for a handful of quick choices (one of them can be "active"). */
+function OptionChips<T extends number | null>(props: {
+  items: { value: T; label: string }[];
+  active: T | undefined;
+  onSelect: (value: T) => void;
+}) {
+  return (
+    <div class="flex flex-wrap gap-2 px-1">
+      <For each={props.items}>
+        {(item) => {
+          const on = () => props.active === item.value;
+          return (
+            <button
+              type="button"
+              class="hover:bg-darker-light-1 dark:hover:bg-lighter-dark-2 rounded-full border px-3 py-1.5 text-sm"
+              classList={{ "border-2": on() }}
+              style={{
+                "border-color": on()
+                  ? "var(--color-main)"
+                  : "var(--editor-chrome-border)",
+                color: on() ? "var(--color-main)" : "inherit",
+              }}
+              onClick={() => props.onSelect(item.value)}
+            >
+              {item.label}
+            </button>
+          );
+        }}
+      </For>
+    </div>
+  );
+}
+
+/**
+ * Pixel field with − / + buttons and a reset button. Unlike PercentField the
+ * value can be "not set" (null = theme default): the box then shows the
+ * placeholder, and − / + start counting from `fallback`.
+ */
+function PxField(props: {
+  label: string;
+  value: number | null;
+  fallback: number;
+  min: number;
+  max: number;
+  step: number;
+  placeholder?: string;
+  onCommit: (v: number | null) => void;
+}) {
+  const fmt = (v: number | null) =>
+    v == null ? "" : String(Math.round(v * 10) / 10);
+  const clamp = (v: number) => Math.min(props.max, Math.max(props.min, v));
+  let input: HTMLInputElement | undefined;
+
+  const commit = (v: number | null) => {
+    props.onCommit(v == null ? null : clamp(v));
+    // Show what was really applied (clamped / rounded / reset).
+    if (input) input.value = fmt(props.value);
+  };
+  const base = () => props.value ?? props.fallback;
+  const stepBtn =
+    "hover:bg-darker-light-1 dark:hover:bg-lighter-dark-2 flex size-10 items-center justify-center rounded-full border disabled:opacity-40";
+
+  return (
+    <div class="flex items-center justify-between gap-3 px-1">
+      <span class="text-sm">{props.label}</span>
+      <div class="flex items-center gap-1" dir="ltr">
+        <button
+          type="button"
+          class={stepBtn}
+          style={{ "border-color": "var(--editor-chrome-border)" }}
+          aria-label="إنقاص"
+          onClick={() => commit(base() - props.step)}
+        >
+          <Minus size={16} />
+        </button>
+        <input
+          ref={input}
+          type="text"
+          inputmode="decimal"
+          class="w-16 rounded border bg-transparent px-2 py-2 text-center"
+          style={{
+            "border-color": "var(--editor-chrome-border)",
+            "font-size": "16px", // 16px: iOS doesn't zoom on focus
+          }}
+          placeholder={props.placeholder}
+          value={fmt(props.value)}
+          onChange={(e) => {
+            const raw = e.currentTarget.value.trim();
+            if (raw === "") return commit(null); // empty box = back to default
+            const n = parseLocalizedNumber(raw);
+            if (Number.isFinite(n)) commit(n);
+            else e.currentTarget.value = fmt(props.value);
+          }}
+          onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+        />
+        <span class="w-5 text-sm">px</span>
+        <button
+          type="button"
+          class={stepBtn}
+          style={{ "border-color": "var(--editor-chrome-border)" }}
+          aria-label="زيادة"
+          onClick={() => commit(base() + props.step)}
+        >
+          <Plus size={16} />
+        </button>
+        <button
+          type="button"
+          class={stepBtn}
+          style={{ "border-color": "var(--editor-chrome-border)" }}
+          disabled={props.value == null}
+          aria-label="إعادة للافتراضي"
+          title="إعادة للافتراضي"
+          onClick={() => commit(null)}
+        >
+          <X size={16} />
+        </button>
       </div>
     </div>
   );
@@ -699,14 +949,7 @@ function PercentField(props: {
     // Show what was really applied (clamped / rounded).
     if (input) input.value = fmt(props.value);
   };
-  const parse = (raw: string) =>
-    parseFloat(
-      raw
-        .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660)) // ٠-٩
-        .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
-        .replace("٫", ".")
-        .replace(",", "."),
-    );
+  const parse = parseLocalizedNumber;
   const stepBtn =
     "hover:bg-darker-light-1 dark:hover:bg-lighter-dark-2 flex size-10 items-center justify-center rounded-full border disabled:opacity-40";
 

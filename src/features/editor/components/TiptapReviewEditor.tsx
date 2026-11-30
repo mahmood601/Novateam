@@ -613,12 +613,18 @@ export default function TiptapReviewEditor(props: {
     setTimeout(() => setStatus("typing"), 1500);
   };
 
-  const handleInputChange = (value: JSONContent) => {
-    setRaw(value);
-    // Nothing edited yet and the document equals what we loaded/saved: this
-    // update is not a user change (e.g. a node view normalising itself).
-    if (!dirty() && baseline !== null && JSON.stringify(value) === baseline) {
-      return;
+  // Called on every document change (every keystroke). It must stay cheap:
+  // serializing the whole document (getJSON + JSON.stringify) per key press
+  // is O(document size) and made typing slow in long lectures.
+  //  - `raw` is only read once, when the editor is created, so it no longer
+  //    needs to follow every edit.
+  //  - The full-document comparison is only needed for the FIRST update after
+  //    a load/save, to tell a real edit from a node view normalising itself.
+  //    Once the document is dirty there is nothing left to decide, so we just
+  //    schedule the (debounced) draft write, which serializes lazily.
+  const handleInputChange = () => {
+    if (!dirty() && baseline !== null && editor) {
+      if (JSON.stringify(editor.getJSON()) === baseline) return;
     }
     setStatus("typing");
     setDirty(true);
@@ -1104,7 +1110,7 @@ export default function TiptapReviewEditor(props: {
         },
       },
       onTransaction: () => setTick((t) => t + 1),
-      onUpdate: ({ editor: e }) => handleInputChange(e.getJSON()),
+      onUpdate: () => handleInputChange(),
     });
 
     // While a sheet is open the editor stays focused (so the selection and
