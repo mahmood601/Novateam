@@ -1,7 +1,6 @@
 import { getSubjectsOfflineFirst } from "../../quizzes/services/local/indexeddb";
 import Box from "../components/Box";
 import "@/styles/index.css";
-import { inject } from "@vercel/analytics";
 import {
   createEffect,
   createResource,
@@ -12,7 +11,6 @@ import {
 import { checkSubjectForUpdates } from "../../quizzes/services/questionUpdates";
 
 export default function SubjectsPage() {
-  inject();
 
   const [yearKey, setYearKey] = createSignal<string | null>(
     localStorage.getItem("year"),

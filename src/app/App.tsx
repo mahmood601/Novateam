@@ -6,7 +6,7 @@ import "@fontsource-variable/readex-pro/wght.css";
 import "@fontsource/cairo";
 import { UserProvider } from "../features/shared/context/user";
 import { Toaster } from "solid-toast";
-import "solid-devtools";
+// import "solid-devtools";
 
 import AppRoutes from "./AppRoutes";
 import PWAProvider from "../features/shared/components/PWAProvider";
@@ -18,7 +18,13 @@ import { applyStoredFont } from "../features/shared/services/local/customFont";
 import UpdatePanel from "../features/shared/components/updates/UpdatePanel";
 // import MaintenanceGate from "../features/shared/components/MaintenanceGate";
 
+import { inject } from "@vercel/analytics";
+import { injectSpeedInsights } from "@vercel/speed-insights";
+
 export default function App() {
+  inject();
+  injectSpeedInsights();
+
   const handleVisbilityChange = () => {
     if (document.visibilityState === "visible") {
       navigator.serviceWorker.getRegistrations().then((registrations) => {
@@ -46,11 +52,11 @@ export default function App() {
     <AppErrorBoundary>
       <UserProvider>
         {/* <MaintenanceGate> */}
-          <Toaster />
-          <UpdatePanel />
-          <Router root={Layout as any}>
-            <AppRoutes />
-          </Router>
+        <Toaster />
+        <UpdatePanel />
+        <Router root={Layout as any}>
+          <AppRoutes />
+        </Router>
         {/* </MaintenanceGate> */}
         <PWAProvider />
       </UserProvider>
