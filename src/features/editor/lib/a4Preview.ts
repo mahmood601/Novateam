@@ -9,6 +9,7 @@ import type { Editor } from "@tiptap/core";
 
 import { addNovaCardNumbers } from "../tiptap/extensions/NovaCards";
 import { addNovaStepNumbers } from "../tiptap/extensions/NovaShapes";
+import { addNovaMath } from "../tiptap/extensions/NovaMath";
 import { renderDiagramToSvg, sectionColorOf } from "./diagram-renderer";
 import { buildFrontMatterHtml, buildTocFromContent } from "./printFrontMatter";
 import type { CoverData } from "./printFrontMatter";
@@ -85,7 +86,7 @@ export async function renderA4Pages(
   meta: A4PreviewMeta,
   isStale: () => boolean,
 ): Promise<{ pages: HTMLElement; destroy: () => void } | null> {
-  let contentHtml = addNovaStepNumbers(addNovaCardNumbers(editor.getHTML()));
+  let contentHtml = addNovaMath(addNovaStepNumbers(addNovaCardNumbers(editor.getHTML())));
   let tocRows = "";
   if (meta.cover) {
     // Gives every H1 an id and builds the TOC rows (same as the print page).

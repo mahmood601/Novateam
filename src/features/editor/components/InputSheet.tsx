@@ -14,6 +14,11 @@ export type InputField = {
   dir?: "ltr" | "rtl";
   type?: "text" | "url";
   required?: boolean;
+  /**
+   * Optional live preview shown under the field (math formulas). Receives the
+   * current text and returns TRUSTED HTML (KaTeX output) — never pass raw user text.
+   */
+  preview?: (value: string) => string;
 };
 
 export type InputRequest = {
@@ -80,6 +85,7 @@ export default function InputSheet(props: { request: InputRequest }) {
       <div class="flex flex-col gap-2 px-2">
         <For each={props.request.fields}>
           {(field, i) => (
+            <>
             <label class="flex flex-col gap-1 text-sm">
               <span class="opacity-70">{field.label}</span>
               <input
@@ -100,6 +106,15 @@ export default function InputSheet(props: { request: InputRequest }) {
                 class="bg-darker-light-1 dark:bg-lighter-dark-2 focus:ring-main min-h-11 w-full rounded-lg px-3 text-base outline-none focus:ring-2"
               />
             </label>
+            <Show when={field.preview}>
+              <div
+                dir="ltr"
+                aria-hidden="true"
+                class="bg-darker-light-1 dark:bg-lighter-dark-2 flex min-h-14 items-center justify-center overflow-x-auto rounded-lg px-3 py-2 text-lg"
+                innerHTML={field.preview!(values()[field.key] ?? "")}
+              />
+            </Show>
+            </>
           )}
         </For>
       </div>

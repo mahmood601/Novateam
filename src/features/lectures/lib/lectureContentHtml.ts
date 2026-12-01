@@ -63,12 +63,13 @@ export async function jsonToLectureHtml(
     return "";
   }
 
-  const [{ Editor }, { extensionsArr }, { addNovaCardNumbers }, { addNovaStepNumbers }] =
+  const [{ Editor }, { extensionsArr }, { addNovaCardNumbers }, { addNovaStepNumbers }, { addNovaMath }] =
     await Promise.all([
       import("@tiptap/core"),
       import("@/features/editor/tiptap/extensions/extensionsArr"),
       import("@/features/editor/tiptap/extensions/NovaCards"),
       import("@/features/editor/tiptap/extensions/NovaShapes"),
+      import("@/features/editor/tiptap/extensions/NovaMath"),
     ]);
 
   // Let the browser paint the "building" state before the heavy
@@ -88,7 +89,7 @@ export async function jsonToLectureHtml(
     editable: false,
   });
 
-  const html = addNovaStepNumbers(addNovaCardNumbers(editor.getHTML()));
+  const html = addNovaMath(addNovaStepNumbers(addNovaCardNumbers(editor.getHTML())));
   editor.destroy();
 
   return html;

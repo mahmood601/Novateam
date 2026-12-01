@@ -1,0 +1,59 @@
+/* Math formulas — shared by the editor, reading mode, print and the A4 preview. */
+
+/* A formula is always left-to-right. `isolate` also stops the surrounding
+   Arabic text from re-ordering the pieces of the formula (e.g. "x = 5"). */
+[data-type="inline-math"],
+[data-type="block-math"] {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+[data-type="inline-math"] {
+  display: inline-block;
+  vertical-align: baseline;
+  max-width: 100%;
+}
+
+/* Block formula: its own centred line. KaTeX's own .katex-display margins are
+   used, so the wrapper adds none (avoids doubled spacing). */
+[data-type="block-math"] {
+  display: block;
+  margin: 0;
+  padding: 0;
+  text-align: center;
+  break-inside: avoid;
+}
+[data-type="block-math"] .katex-display {
+  margin: 0.6em 0;
+}
+
+/* Long formulas scroll sideways inside the editor instead of widening the page.
+   (Not applied to print/A4, where Paged.js lays the page out itself.) */
+.ProseMirror [data-type="block-math"] {
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+/* ── Editor-only affordances ── */
+.tiptap-mathematics-render--editable {
+  cursor: pointer;
+  border-radius: 6px;
+}
+.tiptap-mathematics-render--editable:hover {
+  background: color-mix(in srgb, currentColor 8%, transparent);
+}
+.ProseMirror-selectednode.tiptap-mathematics-render,
+.ProseMirror-selectednode .tiptap-mathematics-render {
+  outline: 2px solid var(--color-main, #3b82f6);
+  outline-offset: 2px;
+}
+
+/* Invalid formula (shown as its source text) */
+.math-error,
+.inline-math-error,
+.block-math-error {
+  color: #dc2626;
+  font-family: ui-monospace, monospace;
+  font-size: 0.9em;
+  white-space: pre-wrap;
+}

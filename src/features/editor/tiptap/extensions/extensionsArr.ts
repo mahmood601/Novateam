@@ -33,6 +33,7 @@ import { NovaBulletList } from "./NovaBulletList";
 import { NovaClipboard } from "./NovaClipboard";
 import { NovaSectionTokens } from "./NovaSectionTokens";
 import { NovaDarkColors } from "./NovaDarkColors";
+import { NovaBlockMath, NovaInlineMath } from "./NovaMath";
 
 // Sub/superscript don't exclude each other by default, which lets both
 // marks stack on the same text and render nonsense nested offsets — so
@@ -71,6 +72,9 @@ export const extensionsArr = [
   Diagram.configure({
     debounceMs: 400,
   }),
+  // Inline ($$x$$) and block ($$$x$$$) LaTeX formulas, drawn with KaTeX.
+  NovaInlineMath,
+  NovaBlockMath,
   // Table nodes are wired up individually (rather than via TableKit) so
   // TableCell/TableHeader can be swapped for the alignment-aware variants
   // below. Column resizing is done by TableTouchResize (finger AND mouse),

@@ -6,6 +6,7 @@ import { Editor, JSONContent } from "@tiptap/core";
 import { renderAllDiagramsInContainer } from "@/features/editor/lib/diagram-renderer";
 import { addNovaCardNumbers } from "@/features/editor/tiptap/extensions/NovaCards";
 import { addNovaStepNumbers } from "@/features/editor/tiptap/extensions/NovaShapes";
+import { addNovaMath } from "@/features/editor/tiptap/extensions/NovaMath";
 import { extensionsArr } from "@/features/editor/tiptap/extensions/extensionsArr";
 import {
   PAGE_BREAK_CSS,
@@ -62,7 +63,7 @@ async function jsonToPrintHtml(content: JSONContent | null): Promise<string> {
     contentType: "json",
   });
 
-  let html = addNovaStepNumbers(addNovaCardNumbers(await editor.getHTML()));
+  let html = addNovaMath(addNovaStepNumbers(addNovaCardNumbers(await editor.getHTML())));
 
   editor.destroy();
 

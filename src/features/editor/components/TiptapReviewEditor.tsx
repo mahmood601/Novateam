@@ -62,6 +62,7 @@ import {
   Trash2,
   Underline,
   Undo2,
+  Sigma,
   Workflow,
   ZoomIn,
   ZoomOut,
@@ -87,6 +88,7 @@ import "../styles/editor.css";
 import "../styles/a4-preview.css";
 import "../../../../public/print/paged-print.css";
 import { extensionsArr } from "../tiptap/extensions/extensionsArr";
+import { renderMathPreview, setMathEditHandler } from "../tiptap/extensions/NovaMath";
 import {
   novaCopy,
   novaCut,
@@ -720,6 +722,71 @@ export default function TiptapReviewEditor(props: {
     }
   };
 
+  /**
+   * Insert a formula (no `existing`) or edit/delete the one that was clicked.
+   * `kind` is "inline" (inside the text line) or "block" (its own centred line).
+   */
+  const editMath = async (
+    kind: "inline" | "block",
+    existing?: { latex: string; pos: number },
+  ) => {
+    if (!editor) return;
+    const editing = !!existing;
+    const res = await askInput(
+      editing
+        ? "تعديل المعادلة"
+        : kind === "block"
+          ? "معادلة في سطر مستقل"
+          : "معادلة داخل السطر",
+      [
+        {
+          key: "latex",
+          label: "صيغة LaTeX",
+          placeholder: "\\frac{a}{b}",
+          value: existing?.latex ?? "",
+          dir: "ltr",
+          required: true,
+          preview: (v) => renderMathPreview(v, kind === "block"),
+        },
+      ],
+      {
+        submitLabel: editing ? "حفظ" : "إدراج",
+        ...(editing
+          ? {
+              dangerLabel: "حذف المعادلة",
+              onDanger: () => {
+                // `pos` is passed explicitly: these commands read the editor's
+                // CURRENT selection otherwise, and a setNodeSelection earlier in
+                // the same chain is not visible to them yet.
+                const chain = editor?.chain();
+                if (kind === "block") chain?.deleteBlockMath({ pos: existing!.pos }).focus().run();
+                else chain?.deleteInlineMath({ pos: existing!.pos }).focus().run();
+              },
+            }
+          : {}),
+      },
+    );
+    const latex = res?.latex?.trim();
+    if (!latex) return;
+    if (existing) {
+      // Explicit `pos` (see the note in onDanger above).
+      const chain = editor.chain();
+      if (kind === "block") chain.updateBlockMath({ latex, pos: existing.pos }).focus().run();
+      else chain.updateInlineMath({ latex, pos: existing.pos }).focus().run();
+    } else if (kind === "block") {
+      editor.chain().focus().insertBlockMath({ latex }).run();
+    } else {
+      editor.chain().focus().insertInlineMath({ latex }).run();
+    }
+  };
+
+  // Clicking a formula in the editor opens the same sheet to edit it.
+  onCleanup(
+    setMathEditHandler(({ kind, latex, pos }) => {
+      if (editor?.isEditable) void editMath(kind, { latex, pos });
+    }),
+  );
+
   const editLink = async () => {
     if (!editor) return;
     const previousUrl = (editor.getAttributes("link").href as string) ?? "";
@@ -860,6 +927,22 @@ export default function TiptapReviewEditor(props: {
       icon: Workflow,
       onClick: () => {
         editor?.commands.setDiagram();
+      },
+    },
+    {
+      id: "math-inline",
+      label: "معادلة داخل السطر",
+      icon: Sigma,
+      onClick: () => {
+        void editMath("inline");
+      },
+    },
+    {
+      id: "math-block",
+      label: "معادلة مستقلة",
+      icon: Sigma,
+      onClick: () => {
+        void editMath("block");
       },
     },
     {
