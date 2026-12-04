@@ -30,7 +30,7 @@ function peleTheme(accent?: NovaColor | null, forPrint = false): string {
     "--pele-base-accent": NOVA_COLOR_HEX[accent ?? "blue"],
     // Keep diagram text metrics stable regardless of user-selected app font.
     "--pele-font": '"Hacen Tunisia", "OoredooArabic-Heavy", "NovaHeading", "Readex Pro Variable", sans-serif',
-    "--pele-radius": "8px",
+    "--pele-radius": "10px",
   };
   // Series 1-7 = the 7 Nova heading colors, in heading order.
   // Series 8 wraps back to the first color.

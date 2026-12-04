@@ -590,63 +590,43 @@
   color: var(--dk-fg) !important;
 }
 
-/* Diagrams (Pele): colors come from the dark palette tokens + the section hues
-   (--pele-base-*, set inline by mermaid-renderer / diagram-renderer). Live: no
-   re-render needed when the theme changes. Print / A4 are not matched. */
+/* Diagrams (Pele): colors come from the palette tokens + the section hues
+   (--pele-base-*, set inline by mermaid-renderer / diagram-renderer).
+   Live: no re-render needed when the theme changes. Print / A4 (.pele-print)
+   are never matched and always keep the light values. */
+
+/* Light mode: explicit values (transparent bg = sits on the page / card). */
+.lecture-content .pele:not(.pele-print),
+.nova-tiptap-content .pele:not(.pele-print) {
+  --pele-bg: transparent;
+  --pele-fg: #0f172a;
+  --pele-muted: #64748b;
+  --pele-line: #475569;
+  --pele-surface: #ffffff;
+  --pele-surface-alt: #f1f5f9;
+  --pele-border: #cbd5e1;
+}
+
+/* Dark mode: transparent bg (was white = light text on white, unreadable),
+   dark surfaces, and series hues kept vivid instead of washed-out pastel. */
 .dark .lecture-content .pele:not(.pele-print),
 .dark .nova-tiptap-content .pele:not(.pele-print) {
-  --pele-bg: white !important;
+  --pele-bg: transparent !important;
   --pele-fg: var(--color-ink-dark) !important;
   --pele-muted: var(--color-ink-muted-dark) !important;
   --pele-line: var(--color-ink-soft-dark) !important;
   --pele-surface: var(--color-surface-dark) !important;
   --pele-surface-alt: var(--color-lighter-dark-2) !important;
   --pele-border: var(--color-line-dark) !important;
-  --pele-accent: color-mix(
-    in srgb,
-    var(--pele-base-accent) 75%,
-    var(--color-ink-dark)
-  ) !important;
-  --pele-series-1: color-mix(
-    in srgb,
-    var(--pele-base-1) 75%,
-    var(--color-ink-dark)
-  ) !important;
-  --pele-series-2: color-mix(
-    in srgb,
-    var(--pele-base-2) 75%,
-    var(--color-ink-dark)
-  ) !important;
-  --pele-series-3: color-mix(
-    in srgb,
-    var(--pele-base-3) 75%,
-    var(--color-ink-dark)
-  ) !important;
-  --pele-series-4: color-mix(
-    in srgb,
-    var(--pele-base-4) 75%,
-    var(--color-ink-dark)
-  ) !important;
-  --pele-series-5: color-mix(
-    in srgb,
-    var(--pele-base-5) 75%,
-    var(--color-ink-dark)
-  ) !important;
-  --pele-series-6: color-mix(
-    in srgb,
-    var(--pele-base-6) 75%,
-    var(--color-ink-dark)
-  ) !important;
-  --pele-series-7: color-mix(
-    in srgb,
-    var(--pele-base-7) 75%,
-    var(--color-ink-dark)
-  ) !important;
-  --pele-series-8: color-mix(
-    in srgb,
-    var(--pele-base-8) 75%,
-    var(--color-ink-dark)
-  ) !important;
+  --pele-accent: color-mix(in srgb, var(--pele-base-accent) 88%, white) !important;
+  --pele-series-1: color-mix(in srgb, var(--pele-base-1) 88%, white) !important;
+  --pele-series-2: color-mix(in srgb, var(--pele-base-2) 88%, white) !important;
+  --pele-series-3: color-mix(in srgb, var(--pele-base-3) 88%, white) !important;
+  --pele-series-4: color-mix(in srgb, var(--pele-base-4) 88%, white) !important;
+  --pele-series-5: color-mix(in srgb, var(--pele-base-5) 88%, white) !important;
+  --pele-series-6: color-mix(in srgb, var(--pele-base-6) 88%, white) !important;
+  --pele-series-7: color-mix(in srgb, var(--pele-base-7) 88%, white) !important;
+  --pele-series-8: color-mix(in srgb, var(--pele-base-8) 88%, white) !important;
 }
 
 /* ---------- headings — dark background / white text (confirmed direction) ---------- */

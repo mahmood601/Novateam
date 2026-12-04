@@ -89,6 +89,7 @@
 .pele svg {
   max-width: 100%;
   height: auto;
+  overflow: visible; /* strokes / rounded corners never get clipped */
   direction: rtl;
   unicode-bidi: plaintext;
 }
@@ -101,3 +102,15 @@
   text-align: center !important;
 }
 
+/* Pele shapes: round joins/caps so nodes and arrows look the same in both modes */
+.pele svg rect,
+.pele svg polygon,
+.pele svg path,
+.pele svg line,
+.pele svg polyline {
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.pele svg {
+  color: var(--pele-fg);
+}

@@ -20,7 +20,7 @@ function peleTheme(accent?: NovaColor | null, forPrint = false): string {
   // Always the LIGHT values (print-safe). Dark mode is applied live by CSS in
   // paged-print.css (.dark .pele), from the palette tokens + the --pele-base-* hues.
   const vars: Record<string, string> = {
-    "--pele-bg": "#ffffff",
+    "--pele-bg": "transparent",
     "--pele-fg": "#0f172a",
     "--pele-muted": "#64748b",
     "--pele-line": "#475569",
@@ -31,7 +31,7 @@ function peleTheme(accent?: NovaColor | null, forPrint = false): string {
     "--pele-base-accent": NOVA_COLOR_HEX[accent ?? "blue"],
     // Keep diagram text metrics stable regardless of user-selected app font.
     "--pele-font": '"Hacen Tunisia", "OoredooArabic-Heavy", "NovaHeading", "Readex Pro Variable", sans-serif',
-    "--pele-radius": "8px",
+    "--pele-radius": "10px",
   };
   // Series 1-7 = the 7 Nova heading colors, in heading order.
   // Series 8 wraps back to the first color.
