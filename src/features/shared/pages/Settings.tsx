@@ -8,11 +8,7 @@ import { useCustomFont } from "../hooks/useCustomFont";
 import CopyDiagnosticsButton from "../components/CopyDiagnosticsButton";
 import ColorSettings from "../components/ColorSettings";
 import { useShapeTheme } from "../hooks/useShapeTheme";
-import {
-  GEMINI_MODEL_STORAGE_KEY,
-  getSelectedGeminiModel,
-  listGeminiModels,
-} from "../services/gemini";
+import AiSettingsCard from "../components/AiSettingsCard";
 
 export default function Settings() {
   const { shapeTheme, setShapeTheme, shapeThemes } = useShapeTheme();
@@ -76,49 +72,6 @@ export default function Settings() {
     input.value = ""; // يسمح برفع نفس الملف مرة أخرى إن احتاج المستخدم
   };
 
-  // ─── Gemini API Key ───────────────────────────────────────────────
-  const [geminiKey, setGeminiKey] = createSignal(
-    localStorage.getItem("gemini_api_key") ?? "",
-  );
-  const [showKey, setShowKey] = createSignal(false);
-  const [keySaved, setKeySaved] = createSignal(false);
-
-  // ─── اختيار نموذج Gemini (يظهر بعد حفظ المفتاح) ───────────────────
-  const [savedKey, setSavedKey] = createSignal(
-    localStorage.getItem("gemini_api_key") ?? "",
-  );
-  const [model, setModel] = createSignal(getSelectedGeminiModel());
-  const [models, setModels] = createSignal<string[]>([]);
-  const [modelsLoading, setModelsLoading] = createSignal(false);
-
-  const fetchModels = async () => {
-    const key = savedKey();
-    if (!key || !navigator.onLine) return;
-    setModelsLoading(true);
-    try {
-      setModels(await listGeminiModels(key));
-    } catch (e: any) {
-      toast.error(`تعذّر جلب النماذج: ${e.message}`);
-    }
-    setModelsLoading(false);
-  };
-
-  const changeModel = (m: string) => {
-    setModel(m);
-    localStorage.setItem(GEMINI_MODEL_STORAGE_KEY, m);
-  };
-
-  onMount(fetchModels);
-
-  const saveGeminiKey = () => {
-    const key = geminiKey().trim();
-    localStorage.setItem("gemini_api_key", key);
-    setSavedKey(key);
-    setKeySaved(true);
-    setTimeout(() => setKeySaved(false), 2000);
-    if (key) void fetchModels();
-    else setModels([]);
-  };
   return (
     <div
       class="h-dvh dark:bg-main-dark bg-darker-light-1 flex flex-col overflow-hidden px-5 pt-14"
@@ -216,99 +169,8 @@ export default function Settings() {
           </div>
         </div>
 
-        {/* ─── Gemini API Key ─── */}
-        <div
-          class="mb-6 w-full rounded-2xl bg-surface-light p-5 shadow-sm dark:bg-surface-dark"
-          dir="rtl"
-        >
-          <div class="mb-3 flex items-center gap-2">
-            <span class="text-xl">✨</span>
-            <h3 class="font-bold">مفتاح Gemini AI</h3>
-          </div>
-          <p class="mb-3 text-xs text-ink-muted-light">
-            احصل على مفتاحك المجاني من{" "}
-            <a
-              href="https://aistudio.google.com/apikey"
-              target="_blank"
-              class="text-main underline"
-            >
-              Google AI Studio
-            </a>
-          </p>
-          <div class="flex gap-2">
-            <input
-              type={showKey() ? "text" : "password"}
-              value={geminiKey()}
-              onInput={(e) => setGeminiKey(e.currentTarget.value)}
-              placeholder="AIza..."
-              class="flex-1 rounded-xl bg-chip-light px-3 py-2 text-sm outline-none dark:bg-chip-dark"
-              dir="ltr"
-            />
-            <button
-              onClick={() => setShowKey((v) => !v)}
-              class="rounded-xl bg-chip-light px-3 py-2 text-sm dark:bg-chip-dark"
-            >
-              {showKey() ? "🙈" : "👁️"}
-            </button>
-          </div>
-          <div class="mt-3 flex gap-2">
-            <button
-              onClick={saveGeminiKey}
-              class="bg-main rounded-full px-4 py-2 text-sm text-white"
-            >
-              {keySaved() ? "تم الحفظ ✓" : "حفظ"}
-            </button>
-            <Show when={geminiKey()}>
-              <button
-                onClick={() => {
-                  setGeminiKey("");
-                  setSavedKey("");
-                  setModels([]);
-                  localStorage.removeItem("gemini_api_key");
-                }}
-                class="rounded-full bg-red-50 px-4 py-2 text-sm text-red-500 dark:bg-red-900/20"
-              >
-                حذف
-              </button>
-            </Show>
-          </div>
-
-          {/* اختيار النموذج — يظهر فقط بعد حفظ مفتاح المستخدم */}
-          <Show when={savedKey()}>
-            <div class="mt-4 border-t border-black/5 pt-4 dark:border-white/10">
-              <label class="mb-2 block text-sm font-bold">النموذج</label>
-              <div class="flex gap-2">
-                <select
-                  value={model()}
-                  onChange={(e) => changeModel(e.currentTarget.value)}
-                  class="flex-1 rounded-xl bg-chip-light px-3 py-2 text-sm outline-none dark:bg-chip-dark"
-                  dir="ltr"
-                >
-                  <Show when={!models().includes(model())}>
-                    <option value={model()}>{model()}</option>
-                  </Show>
-                  <For each={models()}>
-                    {(m) => (
-                      <option value={m} selected={m === model()}>
-                        {m}
-                      </option>
-                    )}
-                  </For>
-                </select>
-                <button
-                  onClick={fetchModels}
-                  disabled={modelsLoading()}
-                  class="rounded-xl bg-chip-light px-3 py-2 text-sm disabled:opacity-50 dark:bg-chip-dark"
-                >
-                  {modelsLoading() ? "..." : "تحديث"}
-                </button>
-              </div>
-              <p class="mt-2 text-xs text-ink-muted-light">
-                يُحفظ اختيارك على جهازك ويُستخدم مع مفتاحك الخاص فقط.
-              </p>
-            </div>
-          </Show>
-        </div>
+        {/* ─── الذكاء الاصطناعي (Gemini / Groq) ─── */}
+        <AiSettingsCard />
 
         {/* ─── إظهار اسمي على ما أضفته ─── */}
         <Show when={isContributor() && showNameReady()}>

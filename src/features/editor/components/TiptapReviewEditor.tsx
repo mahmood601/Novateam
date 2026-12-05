@@ -63,6 +63,7 @@ import {
   Underline,
   Undo2,
   Sigma,
+  Sparkles,
   Workflow,
   ZoomIn,
   ZoomOut,
@@ -109,6 +110,8 @@ import { useKeyboardToolbar } from "../hooks/usekeyboardToolbar";
 import MenuSheet, { type MenuSheetItem } from "./MenuSheet";
 import FormatSheet from "./FormatSheet";
 import FindReplaceSheet from "./FindReplaceSheet";
+import AiAssistSheet from "./AiAssistSheet";
+import { captureTarget as captureAiTarget } from "../lib/aiAssist";
 import InputSheet, { type InputField, type InputRequest } from "./InputSheet";
 import {
   EDIT_SHAPE_TITLE_EVENT,
@@ -292,6 +295,7 @@ export default function TiptapReviewEditor(props: {
   const [formatActive, setFormatActive] = createSignal(false);
   const [tableRowColActive, setTableRowColActive] = createSignal(false);
   const [findActive, setFindActive] = createSignal(false);
+  const [aiActive, setAiActive] = createSignal(false);
 
   // "Select cells" mode: two-tap alternative to drag-to-select, which
   // prosemirror-tables only wires up for mouse `mousedown`+drag and
@@ -447,6 +451,7 @@ export default function TiptapReviewEditor(props: {
     formatActive() ||
     tableRowColActive() ||
     findActive() ||
+    aiActive() ||
     !!inputReq();
 
   const handleEditDoctorName = async () => {
@@ -1747,6 +1752,22 @@ export default function TiptapReviewEditor(props: {
             >
               <Search size={20} />
             </button>
+            <button
+              type="button"
+              class={tbBtn}
+              title="مساعد الكتابة (AI)"
+              aria-label="مساعد الكتابة"
+              onClick={() => {
+                if (!editor) return;
+                if (!captureAiTarget(editor)) {
+                  toast.error("حدّد نصاً في المحرر أولاً");
+                  return;
+                }
+                setAiActive(true);
+              }}
+            >
+              <Sparkles size={20} />
+            </button>
 
             {/* Cut / copy / paste inside the editor. Works for any selection
                 (text, table cells, boxes, images) and keeps it exactly as
@@ -1912,6 +1933,16 @@ export default function TiptapReviewEditor(props: {
               editor={() => editor}
               tick={tick}
               onClose={() => setFindActive(false)}
+            />
+          </div>
+        </Show>
+
+        <Show when={aiActive()}>
+          <div class="flex max-h-[45dvh] w-full flex-col overflow-hidden pb-1">
+            <AiAssistSheet
+              editor={() => editor}
+              onClose={() => setAiActive(false)}
+              onOpenSettings={() => navigate("/settings")}
             />
           </div>
         </Show>

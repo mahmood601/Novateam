@@ -6,6 +6,13 @@
  */
 
 import { supabase } from "./supabase";
+import {
+  DEFAULT_MODELS,
+  resolveUserProvider,
+  sendWithUserKey,
+  type ChatMsg,
+} from "./ai";
+import { listGeminiModels as listGeminiModelsImpl } from "./ai/providers/gemini";
 
 export type GeminiResult =
   | { ok: true; text: string }
@@ -55,7 +62,7 @@ async function callGeminiViaEdge(
 // ─── اختيار النموذج (يُحفظ محلياً) ───────────────────────────────────────────
 
 export const GEMINI_MODEL_STORAGE_KEY = "gemini_model";
-export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
+export const DEFAULT_GEMINI_MODEL = DEFAULT_MODELS.gemini;
 
 export function getSelectedGeminiModel(): string {
   try {
@@ -67,71 +74,8 @@ export function getSelectedGeminiModel(): string {
   }
 }
 
-// نماذج لا تصلح للمحادثة النصية (صور/صوت/تضمين...) نخفيها من القائمة
-const NON_CHAT_MODEL =
-  /tts|image|imagen|embedding|live|audio|robotics|computer-use|aqa|veo/i;
-
-/** يجلب النماذج المتاحة لمفتاح المستخدم (التي تدعم generateContent). */
-export async function listGeminiModels(apiKey: string): Promise<string[]> {
-  const ids: string[] = [];
-  let pageToken = "";
-  do {
-    const url =
-      `https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000&key=${encodeURIComponent(apiKey)}` +
-      (pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : "");
-    const res = await fetch(url);
-    const data = await res.json();
-    if (!res.ok) {
-      throw new Error(data?.error?.message ?? "تعذّر جلب قائمة النماذج");
-    }
-    for (const m of data.models ?? []) {
-      const id = String(m.name ?? "").replace(/^models\//, "");
-      if (
-        id &&
-        m.supportedGenerationMethods?.includes("generateContent") &&
-        !NON_CHAT_MODEL.test(id)
-      ) {
-        ids.push(id);
-      }
-    }
-    pageToken = data.nextPageToken ?? "";
-  } while (pageToken);
-  return ids.sort((a, b) => a.localeCompare(b));
-}
-
-// ─── استدعاء مباشر بمفتاح المستخدم الخاص (اختياري) ──────────────────────────
-
-async function callGeminiWithUserKey(
-  apiKey: string,
-  systemContext: string,
-  history: { role: string; parts: { text: string }[] }[],
-  userText: string,
-): Promise<string> {
-  const GEMINI_MODEL = getSelectedGeminiModel();
-  const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${apiKey}`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        system_instruction: { parts: [{ text: systemContext }] },
-        contents: [...history, { role: "user", parts: [{ text: userText }] }],
-      }),
-    },
-  );
-
-  const data = await res.json();
-
-  if (!res.ok) {
-    console.error("❌ Gemini User Key Error:", data);
-    throw new Error(data?.error?.message ?? "حدث خطأ من خوادم Gemini");
-  }
-
-  return (
-    data?.candidates?.[0]?.content?.parts?.[0]?.text ??
-    "عذراً، لم أتمكن من معالجة الإجابة، حاول مجدداً."
-  );
-}
+/** يجلب النماذج المتاحة لمفتاح المستخدم (التنفيذ الآن في ai/providers/gemini). */
+export const listGeminiModels = listGeminiModelsImpl;
 
 // ─── تحقق من الاستخدام اليومي لنوفا وزد العداد ──────────────────────────────
 
@@ -190,28 +134,22 @@ export async function sendToGemini(
   history: { role: string; parts: { text: string }[] }[],
   userText: string,
 ): Promise<GeminiResult> {
-  // مفتاح المستخدم الخاص — أولوية قصوى (لا يزال آمناً لأنه مفتاحه هو)
-  const userKey =
-    typeof window !== "undefined"
-      ? localStorage.getItem("gemini_api_key")
-      : null;
-
-  if (userKey) {
-    try {
-      const text = await callGeminiWithUserKey(
-        userKey,
-        systemContext,
-        history,
-        userText,
-      );
-      return { ok: true, text };
-    } catch (e: any) {
-      return {
-        ok: false,
-        reason: "error",
-        message: `خطأ (مفتاحك): ${e.message}`,
-      };
-    }
+  // مفتاح المستخدم الخاص (Gemini أو Groq) — أولوية قصوى، ولا يمس مفتاح نوفا.
+  const userProvider = resolveUserProvider();
+  if (userProvider) {
+    const chat: ChatMsg[] = history.map((m) => ({
+      role: m.role === "model" ? "assistant" : "user",
+      text: m.parts.map((p) => p.text).join(""),
+    }));
+    const r = await sendWithUserKey({
+      provider: userProvider,
+      system: systemContext,
+      history: chat,
+      user: userText,
+    });
+    return r.ok
+      ? { ok: true, text: r.text }
+      : { ok: false, reason: "error", message: `خطأ (مفتاحك): ${r.message}` };
   }
 
   // نوفا Key — عبر Edge Function آمنة

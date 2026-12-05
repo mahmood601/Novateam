@@ -1,0 +1,253 @@
+// AI assist sheet for the editor: take the selected text, apply a preset (or a
+// free instruction) with the user's OWN key, preview the result, then replace
+// the selection / insert below it. Logic lives in ../lib/aiAssist.ts; this
+// file is only the UI, in the same dock style as the other sheets.
+
+import { createSignal, For, Match, onCleanup, onMount, Show, Switch } from "solid-js";
+import type { Editor } from "@tiptap/core";
+import { Sparkles, X } from "lucide-solid";
+import toast from "solid-toast";
+import Markdown from "../../shared/components/Markdown";
+import {
+  PROVIDERS,
+  getModel,
+  resolveUserProvider,
+} from "../../shared/services/ai";
+import {
+  AI_PRESETS,
+  MAX_SELECTION_CHARS,
+  applyResult,
+  captureTarget,
+  previewMarkdown,
+  runAssist,
+  type AiTarget,
+} from "../lib/aiAssist";
+
+type Phase = "choose" | "loading" | "result";
+
+export default function AiAssistSheet(props: {
+  editor: () => Editor | undefined;
+  onClose: () => void;
+  onOpenSettings: () => void;
+}) {
+  // يُلتقط المحدد لحظة فتح اللوحة؛ بعدها قد تتحرك الـ selection (مثلاً عند
+  // الكتابة في حقل التعليمة)، لكن الهدف ثابت.
+  const [target, setTarget] = createSignal<AiTarget | null>(null);
+  const [phase, setPhase] = createSignal<Phase>("choose");
+  const [result, setResult] = createSignal("");
+  const [error, setError] = createSignal("");
+  const [custom, setCustom] = createSignal("");
+  let abort: AbortController | undefined;
+
+  const provider = resolveUserProvider();
+  const providerLabel = () =>
+    provider ? `${PROVIDERS[provider].label} · ${getModel(provider)}` : "";
+
+  onMount(() => {
+    const e = props.editor();
+    if (e) setTarget(captureTarget(e));
+  });
+  onCleanup(() => abort?.abort());
+
+  const tooLong = () => (target()?.plain.length ?? 0) > MAX_SELECTION_CHARS;
+  const hasMedia = () => /!\[|```|\$\$/.test(target()?.markdown ?? "");
+
+  const run = async (instruction: string) => {
+    const t = target();
+    if (!t || phase() === "loading") return;
+    const extra = custom().trim();
+    const full =
+      extra && instruction !== extra
+        ? `${instruction}\nملاحظة إضافية من المستخدم: ${extra}`
+        : instruction;
+
+    abort?.abort();
+    abort = new AbortController();
+    setError("");
+    setPhase("loading");
+
+    const r = await runAssist(t, full, abort.signal);
+    if (!r.ok) {
+      if (r.reason !== "aborted") setError(r.message);
+      setPhase("choose");
+      return;
+    }
+    setResult(r.text);
+    setPhase("result");
+  };
+
+  const cancel = () => {
+    abort?.abort();
+    setPhase("choose");
+  };
+
+  const apply = (mode: "replace" | "below") => {
+    const e = props.editor();
+    const t = target();
+    if (!e || !t) return;
+    const outcome = applyResult(e, t, result(), mode);
+    if (outcome === "ok") {
+      toast.success(mode === "replace" ? "تم الاستبدال" : "تم الإدراج");
+      props.onClose();
+    } else if (outcome === "stale") {
+      setError("تغيّر النص المحدد أثناء المعالجة. حدده من جديد وأعد المحاولة.");
+      setPhase("choose");
+    } else {
+      toast.error("تعذّر إدخال الناتج في المحرر");
+    }
+  };
+
+  const chip =
+    "min-h-9 rounded-full bg-darker-light-1 dark:bg-lighter-dark-2 px-3 text-sm disabled:opacity-40";
+  const primary = "bg-main min-h-10 rounded-full px-4 text-sm text-white disabled:opacity-40";
+  const secondary =
+    "min-h-10 rounded-full bg-darker-light-1 dark:bg-lighter-dark-2 px-4 text-sm";
+
+  return (
+    <div class="flex min-h-0 flex-col gap-2 overflow-y-auto p-2" dir="rtl">
+      <div class="border-b-darker-light-1 dark:border-b-lighter-dark-2 flex items-center justify-between border-b-2 px-3 py-1">
+        <span class="flex items-center gap-2 font-medium">
+          <Sparkles size={18} />
+          مساعد الكتابة
+        </span>
+        <div class="flex items-center gap-2">
+          <Show when={providerLabel()}>
+            <span class="text-xs opacity-60" dir="ltr">
+              {providerLabel()}
+            </span>
+          </Show>
+          <button
+            type="button"
+            class="rounded-full p-2"
+            aria-label="إغلاق"
+            onClick={props.onClose}
+          >
+            <X size={20} />
+          </button>
+        </div>
+      </div>
+
+      {/* لا مفتاح: هذه الميزة بمفتاح المستخدم فقط */}
+      <Show
+        when={provider}
+        fallback={
+          <div class="flex flex-col items-start gap-2 px-3 py-2 text-sm">
+            <p>
+              هذه الميزة تعمل بمفتاحك الخاص (Gemini أو Groq) ولا تستهلك رصيد
+              نوفا. أضف مفتاحاً من الإعدادات.
+            </p>
+            <button type="button" class={primary} onClick={props.onOpenSettings}>
+              فتح الإعدادات
+            </button>
+          </div>
+        }
+      >
+        <Show
+          when={target()}
+          fallback={
+            <p class="px-3 py-2 text-sm">
+              حدّد نصاً داخل المحرر أولاً (فقرة أو أكثر) ثم افتح المساعد.
+            </p>
+          }
+        >
+          {(t) => (
+            <Switch>
+              <Match when={phase() === "loading"}>
+                <div class="flex items-center justify-between gap-2 px-3 py-4 text-sm">
+                  <span>جاري المعالجة...</span>
+                  <button type="button" class={secondary} onClick={cancel}>
+                    إلغاء
+                  </button>
+                </div>
+              </Match>
+
+              <Match when={phase() === "result"}>
+                <div class="flex flex-col gap-2 px-2">
+                  <div class="bg-darker-light-1 dark:bg-lighter-dark-2 max-h-[22dvh] overflow-y-auto rounded-lg p-3 text-sm">
+                    <Markdown text={previewMarkdown(result())} />
+                  </div>
+                  <div class="flex flex-wrap gap-2">
+                    <button type="button" class={primary} onClick={() => apply("replace")}>
+                      استبدال المحدد
+                    </button>
+                    <button type="button" class={secondary} onClick={() => apply("below")}>
+                      إدراج تحته
+                    </button>
+                    <button type="button" class={secondary} onClick={() => setPhase("choose")}>
+                      تعديل التعليمة
+                    </button>
+                  </div>
+                  <p class="text-xs opacity-60">
+                    راجع الناتج طبياً قبل الاعتماد. يمكن التراجع بخطوة واحدة.
+                  </p>
+                </div>
+              </Match>
+
+              <Match when={phase() === "choose"}>
+                <div class="flex flex-col gap-2 px-2">
+                  <p class="text-xs opacity-60">
+                    المحدد: {t().plain.length} حرفاً
+                    <Show when={hasMedia()}>
+                      {" "}
+                      (يحتوي صوراً أو مخططات أو معادلات، راجعها بعد التنفيذ)
+                    </Show>
+                  </p>
+
+                  <Show when={tooLong()}>
+                    <p class="text-sm text-red-500">
+                      النص أطول من {MAX_SELECTION_CHARS} حرف. حدد جزءاً أقصر.
+                    </p>
+                  </Show>
+
+                  <Show when={error()}>
+                    <p class="text-sm text-red-500">{error()}</p>
+                  </Show>
+
+                  <div class="flex flex-wrap gap-2">
+                    <For each={AI_PRESETS}>
+                      {(p) => (
+                        <button
+                          type="button"
+                          class={chip}
+                          disabled={tooLong()}
+                          onClick={() => void run(p.instruction)}
+                        >
+                          {p.label}
+                        </button>
+                      )}
+                    </For>
+                  </div>
+
+                  <div class="flex items-center gap-2">
+                    <input
+                      type="text"
+                      class="bg-darker-light-1 dark:bg-lighter-dark-2 focus:ring-main min-h-11 w-full rounded-lg px-3 text-base outline-none focus:ring-2"
+                      placeholder="أو اكتب تعليمتك (وتُضاف لأي أمر جاهز)"
+                      enterkeyhint="send"
+                      value={custom()}
+                      onInput={(e) => setCustom(e.currentTarget.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && custom().trim() && !tooLong()) {
+                          e.preventDefault();
+                          void run(custom().trim());
+                        }
+                      }}
+                    />
+                    <button
+                      type="button"
+                      class={primary}
+                      disabled={!custom().trim() || tooLong()}
+                      onClick={() => void run(custom().trim())}
+                    >
+                      تنفيذ
+                    </button>
+                  </div>
+                </div>
+              </Match>
+            </Switch>
+          )}
+        </Show>
+      </Show>
+    </div>
+  );
+}

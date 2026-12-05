@@ -7,6 +7,7 @@
 import { createEffect, createSignal, For, on, Show } from "solid-js";
 import { useNavigate } from "@solidjs/router";
 import { sendToGemini } from "../services/gemini";
+import { resolveUserProvider } from "../services/ai";
 import Markdown from "./Markdown";
 
 type Message = {
@@ -28,7 +29,7 @@ export default function GeminiPanel(props: {
   const [depleted, setDepleted] = createSignal(false);
   const [isUserLimit, setIsUserLimit] = createSignal(false);
 
-  const hasUserKey = () => !!localStorage.getItem("gemini_api_key");
+  const hasUserKey = () => resolveUserProvider() !== null;
 
   const systemContext = () =>
     `أنت Nova AI مساعد طبي تعليمي متخصص. المستخدم يدرس هذا السؤال:
