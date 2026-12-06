@@ -9,6 +9,7 @@ import {
 import { NodeViewWrapper } from "tiptap-solid";
 import type { DiagramNodeViewProps } from "./types";
 import { renderDiagramToSvg } from "@/features/editor/lib/diagram-renderer";
+import { sectionColorAt } from "@/features/editor/lib/sectionColors";
 import { escapeHtml } from "@/features/shared/lib/sanitizeHtml";
 
 const DiagramView: Component<DiagramNodeViewProps> = (props) => {
@@ -22,6 +23,19 @@ const DiagramView: Component<DiagramNodeViewProps> = (props) => {
 
   const content = () => props.node.attrs.content || "";
 
+  // Color of the section this diagram sits in (same rule the reading view and
+  // the print use), so the chart looks the same everywhere.
+  const sectionAccent = () => {
+    try {
+      const pos = props.getPos?.();
+      return props.editor && pos != null
+        ? sectionColorAt(props.editor.state, pos)
+        : null;
+    } catch {
+      return null;
+    }
+  };
+
   const renderDiagram = async (code: string) => {
     if (!containerRef || !code.trim()) return;
 
@@ -29,7 +43,7 @@ const DiagramView: Component<DiagramNodeViewProps> = (props) => {
     setError(null);
 
     try {
-      const svg = await renderDiagramToSvg(code);
+      const svg = await renderDiagramToSvg(code, false, sectionAccent());
 
       if (containerRef) {
         containerRef.innerHTML = svg;

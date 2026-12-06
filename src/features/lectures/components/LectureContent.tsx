@@ -188,7 +188,13 @@ export default function LectureContent(props: Props) {
               </button>
             </div>
           </Show>
-          <LectureRender html="" ref={(el) => setContainerEl(el)} />
+          <LectureRender
+            html=""
+            ref={(el) => {
+              el.setAttribute("data-lecture-body", "");
+              setContainerEl(el);
+            }}
+          />
           <LectureNotes
             container={containerEl()}
             tick={renderTick()}

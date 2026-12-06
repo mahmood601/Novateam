@@ -14,6 +14,23 @@ export const NOVA_COLOR_HEX: Record<NovaColor, string> = {
   pink: "#FF3BFF",   // accent6
 };
 
+/**
+ * Order in which a diagram's series (pie slices, bars, branches...) are
+ * painted: series 1 is ALWAYS the section's own color, so the chart belongs
+ * to the section it sits in. The rest follow a fixed order chosen so that
+ * neighbours are easy to tell apart (cool/warm alternating, similar hues
+ * like orange/yellow and purple/pink kept far apart):
+ *   section, blue, green, rose, purple, orange, yellow, pink  (minus section)
+ */
+const DISTINCT_TAIL: NovaColor[] = [
+  "blue", "green", "rose", "purple", "orange", "yellow", "pink",
+];
+
+export function diagramSeriesOrder(accent: NovaColor | null | undefined): NovaColor[] {
+  const first: NovaColor = accent ?? "blue";
+  return [first, ...DISTINCT_TAIL.filter((c) => c !== first)];
+}
+
 export function novaColorHex(color: NovaColor): string {
   return NOVA_COLOR_HEX[color];
 }

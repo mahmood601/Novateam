@@ -14,6 +14,17 @@ function escapeHtml(s: string) {
   return s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!);
 }
 
+/**
+ * Escapes a value that goes inside a double-quoted HTML attribute. The theme's
+ * --pele-font contains "double quotes" ("Hacen Tunisia", ...): without this the
+ * style="..." attribute ended right there and every --pele-series-* /
+ * --pele-base-* after it was thrown away (charts fell back to Pele's default
+ * #4c78a8 blue).
+ */
+function escapeAttr(s: string) {
+  return s.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+}
+
 /** Inline CSS variables for one diagram. `accent` = color of the section it sits in. */
 function peleTheme(accent?: NovaColor | null, forPrint = false): string {
   // Always the LIGHT values (print-safe). Dark mode is applied live by CSS in
@@ -69,7 +80,7 @@ export async function renderMermaidToSvg(
 
   try {
     const svg = render(src);
-    return `<div class="pele${forPrint ? " pele-print" : ""}" style="${peleTheme(accent, forPrint)}">${svg}</div>`;
+    return `<div class="pele${forPrint ? " pele-print" : ""}" style="${escapeAttr(peleTheme(accent, forPrint))}">${svg}</div>`;
   } catch {
     return `<pre style="
             color: var(--destructive);

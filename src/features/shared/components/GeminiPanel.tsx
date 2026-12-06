@@ -4,7 +4,7 @@
  * نافذة محادثة مع Gemini مع نظام fallback (مفتاح المستخدم → مفتاح نوفا → رسالة نفاد)
  */
 
-import { createEffect, createSignal, For, on, Show } from "solid-js";
+import { createEffect, createSignal, For, on, Show, type JSX } from "solid-js";
 import { useNavigate } from "@solidjs/router";
 import { sendToGemini } from "../services/gemini";
 import { resolveUserProvider } from "../services/ai";
@@ -19,8 +19,23 @@ type Message = {
 export default function GeminiPanel(props: {
   open: boolean;
   onClose: () => void;
-  question: any;
+  /** وضع الأسئلة (الافتراضي). */
+  question?: any;
   passage?: string;
+  /**
+   * اختيارية: لاستخدام اللوحة في مكان آخر (المحاضرات). إن وُجدت systemPrompt
+   * حلّت محل سياق السؤال، وتُستدعى عند كل إرسال فتأخذ آخر سياق.
+   */
+  systemPrompt?: () => string;
+  /** يعيد تفريغ المحادثة عند تغيّر قيمته (افتراضياً: معرّف السؤال). */
+  resetKey?: unknown;
+  title?: string;
+  emptyText?: string;
+  placeholder?: string;
+  /** أزرار تُرسل نصّها مباشرة من شاشة البداية. */
+  suggestions?: { label: string; prompt: string }[];
+  /** عناصر إضافية تحت الرأس (مثل اختيار نطاق السياق). */
+  extra?: JSX.Element;
 }) {
   const navigate = useNavigate();
   const [messages, setMessages] = createSignal<Message[]>([]);
@@ -32,7 +47,9 @@ export default function GeminiPanel(props: {
   const hasUserKey = () => resolveUserProvider() !== null;
 
   const systemContext = () =>
-    `أنت Nova AI مساعد طبي تعليمي متخصص. المستخدم يدرس هذا السؤال:
+    props.systemPrompt
+      ? props.systemPrompt()
+      : `أنت Nova AI مساعد طبي تعليمي متخصص. المستخدم يدرس هذا السؤال:
 ${props.passage? `النص: ${props.passage ?? ""}` : ""}
 السؤال: ${props.question?.question ?? ""}
 الخيارات: ${props.question?.options?.join(" | ") ?? ""}
@@ -41,8 +58,8 @@ ${props.passage? `النص: ${props.passage ?? ""}` : ""}
 
 أجب بالعربية بشكل مختصر وواضح.`.trim();
 
-  const send = async () => {
-    const text = input().trim();
+  const send = async (override?: string) => {
+    const text = (override ?? input()).trim();
     if (!text || loading() || depleted()) return;
 
     // 1. استخراج السجل *قبل* إضافة الرسالة الجديدة للواجهة
@@ -87,7 +104,7 @@ ${props.passage? `النص: ${props.passage ?? ""}` : ""}
 
   createEffect(
     on(
-      () => props.question?.$id,
+      () => props.resetKey ?? props.question?.$id,
       () => {
         setMessages([]);
         setInput("");
@@ -115,7 +132,7 @@ ${props.passage? `النص: ${props.passage ?? ""}` : ""}
         <div class="flex items-center justify-between border-b border-line-light px-5 py-4 dark:border-line-dark">
           <div class="flex items-center gap-2">
             <span class="text-xl">✨</span>
-            <h3 class="font-bold">مساعد Nova AI</h3>
+            <h3 class="font-bold">{props.title ?? "مساعد Nova AI"}</h3>
             <Show when={hasUserKey()}>
               <span class="rounded-full bg-green-100 px-2 py-0.5 text-[10px] text-green-600 dark:bg-green-900/30 dark:text-green-400">
                 مفتاحك الخاص
@@ -130,12 +147,30 @@ ${props.passage? `النص: ${props.passage ?? ""}` : ""}
           </button>
         </div>
 
+        {props.extra}
+
         {/* Chat */}
         <div class="flex-1 space-y-3 overflow-y-auto p-4">
           <Show when={messages().length === 0}>
             <div class="rounded-2xl bg-base-light p-4 text-center text-sm text-ink-soft-light dark:bg-surface-dark">
-              اسأل عن هذا السؤال أو اطلب شرحاً للإجابة
+              {props.emptyText ?? "اسأل عن هذا السؤال أو اطلب شرحاً للإجابة"}
             </div>
+            <Show when={props.suggestions?.length}>
+              <div class="flex flex-wrap justify-center gap-2">
+                <For each={props.suggestions}>
+                  {(s) => (
+                    <button
+                      type="button"
+                      disabled={loading()}
+                      onClick={() => void send(s.prompt)}
+                      class="rounded-full bg-chip-light px-3 py-1.5 text-xs disabled:opacity-40 dark:bg-surface-dark"
+                    >
+                      {s.label}
+                    </button>
+                  )}
+                </For>
+              </div>
+            </Show>
           </Show>
 
           <For each={messages()}>
@@ -201,7 +236,7 @@ ${props.passage? `النص: ${props.passage ?? ""}` : ""}
             }
           >
             <button
-              onClick={send}
+              onClick={() => void send()}
               disabled={loading() || !input().trim()}
               class="bg-main flex-shrink-0 rounded-full px-4 py-2 text-sm text-white disabled:opacity-40"
             >
@@ -210,8 +245,8 @@ ${props.passage? `النص: ${props.passage ?? ""}` : ""}
             <input
               value={input()}
               onInput={(e) => setInput(e.currentTarget.value)}
-              onKeyDown={(e) => e.key === "Enter" && send()}
-              placeholder="اكتب سؤالك..."
+              onKeyDown={(e) => e.key === "Enter" && void send()}
+              placeholder={props.placeholder ?? "اكتب سؤالك..."}
               class="flex-1 rounded-full bg-chip-light px-4 py-2 text-sm outline-none dark:bg-surface-dark"
               dir="rtl"
             />

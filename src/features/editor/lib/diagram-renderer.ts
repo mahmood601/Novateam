@@ -3,15 +3,26 @@
 // The file name/exports are kept so every caller (editor, A4 preview,
 // print, lecture view) keeps working unchanged.
 //
-// Colors: Pele paints charts with --pele-series-1..8. We feed those from
-// the Nova heading cycle (rose, orange, blue, green, yellow, purple, pink)
-// so diagrams use exactly the same colors as the section headings.
+// Colors: Pele paints charts with --pele-series-1..8. We feed those from the
+// 7 Nova heading colors, starting with the color of the section the diagram
+// belongs to (see diagramSeriesOrder), so charts match their section.
 import { mount, render } from "pele";
-import { NOVA_COLOR_CYCLE, type NovaColor } from "../types/novaAst";
-import { NOVA_COLOR_HEX } from "./novaColors";
+import type { NovaColor } from "../types/novaAst";
+import { NOVA_COLOR_HEX, diagramSeriesOrder } from "./novaColors";
 
 function escapeHtml(s: string) {
   return s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!);
+}
+
+/**
+ * Escapes a value that goes inside a double-quoted HTML attribute. The theme's
+ * --pele-font contains "double quotes" ("Hacen Tunisia", ...): without this the
+ * style="..." attribute ended right there and every --pele-series-* /
+ * --pele-base-* after it was thrown away (charts fell back to Pele's default
+ * #4c78a8 blue).
+ */
+function escapeAttr(s: string) {
+  return s.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
 }
 
 
@@ -33,11 +44,11 @@ function peleTheme(accent?: NovaColor | null, forPrint = false): string {
     "--pele-font": '"Hacen Tunisia", "OoredooArabic-Heavy", "NovaHeading", "Readex Pro Variable", sans-serif',
     "--pele-radius": "10px",
   };
-  // Series 1-7 = the 7 Nova heading colors, in heading order.
-  // Series 8 wraps back to the first color.
+  // Series 1 = the color of the section the diagram sits in; series 2-7 = the
+  // other Nova colors in an easy-to-tell-apart order; series 8 wraps to 1.
+  const order = diagramSeriesOrder(accent);
   for (let i = 0; i < 8; i++) {
-    vars[`--pele-series-${i + 1}`] =
-      NOVA_COLOR_HEX[NOVA_COLOR_CYCLE[i % NOVA_COLOR_CYCLE.length]];
+    vars[`--pele-series-${i + 1}`] = NOVA_COLOR_HEX[order[i % order.length]];
     vars[`--pele-base-${i + 1}`] = vars[`--pele-series-${i + 1}`];
   }
   if (forPrint) vars["--pele-bg"] = "#ffffff";
@@ -77,7 +88,7 @@ export async function renderDiagramToSvg(
     const svg =
       typeof result === "string" ? result : (result as { svg?: string })?.svg;
     if (!svg) throw new Error("empty diagram");
-    return `<div class="pele${forPrint ? " pele-print" : ""}" style="${peleTheme(accent, forPrint)}">${svg}</div>`;
+    return `<div class="pele${forPrint ? " pele-print" : ""}" style="${escapeAttr(peleTheme(accent, forPrint))}">${svg}</div>`;
   } catch {
     return `<pre style="
             color: var(--destructive);
@@ -109,7 +120,7 @@ export async function renderAllDiagramsInContainer(
         sectionColorOf(element),
       );
     } else {
-      element.innerHTML = `<div class="pele" dir="rtl" style="${peleTheme(sectionColorOf(element))}"></div>`;
+      element.innerHTML = `<div class="pele" dir="rtl" style="${escapeAttr(peleTheme(sectionColorOf(element)))}"></div>`;
       const pele = element.querySelector<HTMLElement>(".pele");
       if (pele) {
         mount(pele, code, { zoom: false, padding: 24 });      }
