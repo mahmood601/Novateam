@@ -27,6 +27,17 @@
   margin: 0.6em 0;
 }
 
+/* Formula digits inherit KaTeX's bundled roman face from the root. */
+.katex * {
+  font-family: KaTeX_Main, "Times New Roman", serif !important;
+}
+
+/* Normal text atoms use KaTeX's bundled roman face. */
+.katex .text * {
+  font-style: italic;
+  font-family: KaTeX_Main, "Times New Roman", serif !important;
+}
+
 /* Long formulas scroll sideways inside the editor instead of widening the page.
    (Not applied to print/A4, where Paged.js lays the page out itself.) */
 .ProseMirror [data-type="block-math"] {
@@ -53,7 +64,7 @@
 .inline-math-error,
 .block-math-error {
   color: #dc2626;
-  font-family: ui-monospace, monospace, 'Rubik' !important;
+  font-family: ui-monospace, monospace !important;
   font-size: 0.9em;
   white-space: pre-wrap;
 }

@@ -24,6 +24,13 @@
   ::backdrop,
   ::file-selector-button {
     border-color: var(--color-gray-200, currentColor);
+  }
+
+  :not(.katex, .katex *),
+  :not(.katex, .katex *)::after,
+  :not(.katex, .katex *)::before,
+  :not(.katex, .katex *)::backdrop,
+  :not(.katex, .katex *)::file-selector-button {
     font-family: var(--app-font, 'Readex Pro Variable', sans-serif);
   }
 }
