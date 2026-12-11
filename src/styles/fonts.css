@@ -1,8 +1,7 @@
 @font-face {
   font-display: swap;
   font-family: "OoredooArabic-Heavy";
-  src: url("/print/fonts/OoredooArabic-Heavy.ttf")
-    format("truetype");
+  src: url("/print/fonts/OoredooArabic-Heavy.woff2") format("woff2");
   font-weight: bold;
   ascent-override: 90%;
   descent-override: 20%;
@@ -12,8 +11,7 @@
 @font-face {
   font-display: swap;
   font-family: 'NovaHeading';
-  src: url("/print/fonts/OoredooArabic-Heavy.ttf")
-    format("truetype");
+  src: url("/print/fonts/OoredooArabic-Heavy.woff2") format("woff2");
   font-weight: bold;
   ascent-override: 90%;
   descent-override: 20%;
@@ -23,8 +21,7 @@
 @font-face {
   font-display: swap;
   font-family: 'NovaHeading';
-  src: url("/print/fonts/SourceSans3-Bold.ttf")
-    format("truetype");
+  src: url("/print/fonts/SourceSans3-Bold.woff2") format("woff2");
   font-weight: bold;
   ascent-override: 90%;
   descent-override: 20%;
@@ -33,45 +30,50 @@
 @font-face {
   font-display: swap;
   font-family: 'Hacen Tunisia';
-  src: url("/print/fonts/Hacen\ Tunisia\ Lt.ttf")
-    format("truetype");
+  src: url("/print/fonts/Hacen Tunisia Lt.woff2") format("woff2");
   font-weight: regular;
   ascent-override: 90%;
   descent-override: 20%;
+    /* حصر الخط في الحروف العربية وعلامات الترقيم العربية فقط */
+  unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF;
 }
 
 @font-face {
   font-display: swap;
   font-family: 'Sora';
-  src: url("/print/fonts/Sora-Bold.ttf")
-    format("truetype");
+  src: url("/print/fonts/Sora-Bold.woff2") format("woff2");
   font-weight: bold;
 }
 
 @font-face {
   font-display: swap;
   font-family: 'Recompense';
-  src: url("/print/fonts/RECOMPENSE\ Regular.otf");
+  src: url("/print/fonts/RECOMPENSE Regular.woff2") format("woff2");
 }
 
 @font-face {
   font-display: swap;
   font-family: 'Cooper Arabic';
-  src: url("/print/fonts/CooperArabic.ttf")
-    format("truetype");
+  src: url("/print/fonts/CooperArabic.woff2") format("woff2");
 }
 
 @font-face {
   font-display: swap;
   font-family: 'Rosemery';
-  src: url("/print/fonts/rosemery.ttf")
-    format("truetype");
+  src: url("/print/fonts/rosemery.woff2") format("woff2");
 }
 
 @font-face {
   font-display: swap;
   font-family: 'Rubik';
-  src: url("/print/fonts/Rubik-Regular.ttf")
-    format("truetype");
+  src: url("/print/fonts/Rubik-Regular.woff2") format("woff2");
   font-weight: normal;
+}
+
+@font-face {
+  font-display: swap;
+  font-family: 'Inter';
+  src: url("/print/fonts/Inter-VariableFont_opsz,wght.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 100 900;
 }

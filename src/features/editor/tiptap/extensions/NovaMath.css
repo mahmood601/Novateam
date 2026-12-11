@@ -53,7 +53,7 @@
 .inline-math-error,
 .block-math-error {
   color: #dc2626;
-  font-family: ui-monospace, monospace;
+  font-family: ui-monospace, monospace, 'Rubik' !important;
   font-size: 0.9em;
   white-space: pre-wrap;
 }

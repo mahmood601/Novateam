@@ -751,7 +751,7 @@
 .tiptap {
   * {
     font-family:
-      "Hacen Tunisia", "OoredooArabic-Heavy", "NovaHeading", sans-serif;
+      "Hacen Tunisia", 'Inter',  "OoredooArabic-Heavy", "NovaHeading", sans-serif;
   }
 }
 .dark .lecture-content blockquote,
