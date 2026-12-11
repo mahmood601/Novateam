@@ -16,6 +16,13 @@
   background-color: #fff;
 }
 
+/* Paged.js يتعطل (يقطع الصفحات، يخفي أرقام الصفحات ويزيح الغلاف) إذا ورث
+   direction: rtl من حاوية أب مثل مركز الطباعة. المحتوى rtl عبر .lecture-body. */
+.paged-output,
+.pagedjs_pages {
+  direction: ltr;
+}
+
 /* ---------- إعداد الصفحة ---------- */
 @page {
   size: A4;
@@ -842,6 +849,8 @@
     font-weight: 600;
     opacity: 0.9;
     background: var(--nova-bg-light);
+    padding: 0.1em;
+
   }
   
   h4 {
@@ -849,6 +858,7 @@
     border-bottom: none;
     color: var(--nova-color) !important;
     text-align: center;
+    font-size: 13px;
   }
   h5 {
     border-top: none;

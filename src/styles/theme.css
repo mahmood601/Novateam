@@ -87,6 +87,8 @@
   unicode-bidi: plaintext;
 }
 .pele svg {
+  display: block;
+  margin-inline: auto;
   max-width: 100%;
   height: auto;
   overflow: visible; /* strokes / rounded corners never get clipped */

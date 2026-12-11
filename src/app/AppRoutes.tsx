@@ -1,7 +1,6 @@
-import { Route } from "@solidjs/router";
+import { Navigate, Route, useParams, useSearchParams } from "@solidjs/router";
 import { lazy, Suspense, ParentProps } from "solid-js";
 import SubjectsPage from "../features/shared/pages/SubjectsPage";
-import Login from "../features/shared/pages/Login";
 import AuthCallback from "../features/shared/components/auth/AuthCallback";
 import NotFound from "../features/shared/pages/NotFound";
 import AdminGate from "../features/dashboard/components/AdminGate";
@@ -32,10 +31,26 @@ const Privacy = lazy(() => import("../features/shared/pages/Privacy"));
 const LecturesListPage = lazy(() => import("../features/lectures/pages/LecturesListPage"));
 const LectureViewPage = lazy(() => import("../features/lectures/pages/LectureViewPage"));
 
-// PrintPage used to be imported eagerly. It pulls in tiptap + every editor
-// extension + diagram renderer, so ALL of that was downloaded and executed on every
-// app start just to support the rarely used /print route.
-const PrintPage = lazy(() => import("../features/lectures/pages/PrintPage"));
+// The print center (lecture + questions printing) pulls in tiptap + every editor
+// extension + diagram renderer, so it stays lazy: it is only downloaded when a
+// supervisor opens /dashboard/:subject/print.
+const PrintCenter = lazy(() => import("../features/print/pages/PrintCenter"));
+
+// Old public URLs (/print?subject=..&season=.. and /print/:subject/print-questions)
+// now forward to the supervisors-only print center. Students who follow an old
+// link are bounced by AdminGate.
+function LegacyLecturePrintRedirect() {
+  const [q] = useSearchParams();
+  const href = () =>
+    q.subject
+      ? `/dashboard/${q.subject}/print?tab=lecture${q.season ? `&season=${q.season}` : ""}`
+      : "/dashboard";
+  return <Navigate href={href()} />;
+}
+function LegacyQuestionsPrintRedirect() {
+  const params = useParams();
+  return <Navigate href={`/dashboard/${params.subject}/print?tab=questions`} />;
+}
 
 // Landing is only for signed-out visitors; returning users never need it.
 // It's a public route (outside ProtectedLayout's Suspense), so it brings its own.
@@ -144,9 +159,13 @@ export default function AppRoutes() {
           <Route path="/:subject/edit-quiz" component={QuizEditorRoute} />
           <Route path="/:subject/edit-lecture" component={LectureEditorRoute} />
           <Route path="/:subject/edit-lecture/:season/editor" component={LectureWriterRoute} />
+          {/* مركز الطباعة: طباعة المحاضرة + الأسئلة (للمشرفين فقط عبر AdminGate أعلاه) */}
+          <Route path="/:subject/print" component={PrintCenter} />
         </Route>
 
-        <Route path="/print" component={PrintPage} />
+        {/* روابط الطباعة القديمة → تُحوَّل لمركز الطباعة */}
+        <Route path="/print" component={LegacyLecturePrintRedirect} />
+        <Route path="/print/:subject/print-questions" component={LegacyQuestionsPrintRedirect} />
       </Route>
 
       {/* Catch-all للمسارات غير الموجودة */}

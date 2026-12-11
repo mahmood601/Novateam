@@ -53,10 +53,7 @@ export default function Menu(props: {
               class={itemClass}
               onSelect={() =>
                 navigate(
-                  "/print?subject=" +
-                    props.subjectId +
-                    "&season=" +
-                    props.seasonId,
+                  `/dashboard/${props.subjectId}/print?tab=lecture&season=${props.seasonId}`,
                 )
               }
             >

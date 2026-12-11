@@ -66,6 +66,22 @@ export default function SubjectHub() {
                 </div>
               </button>
             </Show>
+
+            {/* مركز الطباعة (محاضرات + أسئلة) — كل تبويب بداخله يتبع صلاحيته */}
+            <A
+              href={`/dashboard/${subjectId()}/print`}
+              class="flex items-center gap-4 rounded-[2rem] bg-surface-light p-6 text-right shadow-sm transition-all hover:shadow-md active:scale-[0.98] dark:bg-surface-dark"
+            >
+              <span class="text-3xl">🖨️</span>
+              <div>
+                <p class="font-black text-ink-light dark:text-ink-dark">
+                  مركز الطباعة
+                </p>
+                <p class="text-xs text-ink-muted-light">
+                  طباعة المحاضرات والأسئلة (PDF)
+                </p>
+              </div>
+            </A>
           </div>
         </Show>
       </div>

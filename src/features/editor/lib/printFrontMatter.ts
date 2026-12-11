@@ -50,12 +50,11 @@ export function buildTocFromContent(html: string): { html: string; tocRows: stri
   return { html: doc.body.innerHTML, tocRows: rows.join("") };
 }
 
-/** Cover + TOC sections as one HTML string (same markup the print page used). */
-export function buildFrontMatterHtml(
+export type CoverKind = "lecture" | "summary";
+
+function buildLectureCover(
   data: CoverData,
-  tocRows: string,
   doctorName: string,
-  description: string,
 ) {
   return `
     <!-- الغلاف -->
@@ -89,6 +88,61 @@ export function buildFrontMatterHtml(
         </div>
       </div>
     </section>
+  `;
+}
+
+function buildSummaryCover(
+  data: CoverData,
+  doctorName: string,
+) {
+  return `
+    <!-- غلاف الملخص -->
+    <section class="cover cover-summary">
+      <div class="sum-top">
+        <div class="header-box">
+          <div class="logos-box">
+            <img class="nova-logo" src="/print/image1.png" alt="" />
+            <div class="team-box">MEDICAL • TEAM</div>
+          </div>
+          <img class="tartous-logo" src="/print/image3.png" alt="" />
+        </div>
+      </div>
+
+      <div class="sum-title" dir="rtl">${escapeHtml(data.subjectName)}</div>
+
+      <div class="sum-lecture" dir="rtl">
+        <small>ملخص</small>
+        ${escapeHtml(data.lectureNumber || "")}. ${escapeHtml(data.lectureTitle)}
+      </div>
+
+      <div class="sum-card" dir="rtl">
+        <div class="sum-row"><span>الدكتور</span><b>د. <span contenteditable="true" data-field="doctorName">${escapeHtml(doctorName)}</span></b></div>
+        <div class="sum-row"><span>السنة</span><b>السنة ${escapeHtml(data.year)}ة – الفصل ${escapeHtml(data.semester)}</b></div>
+        <div class="sum-row"><span>عدد الصفحات</span><b class="footer-pages-count"></b></div>
+      </div>
+    </section>
+  `;
+}
+
+/**
+ * Cover + TOC sections as one HTML string.
+ * `cover` defaults to "lecture" → output is identical to what it was before
+ * (the editor's A4 preview calls this without the argument).
+ */
+export function buildFrontMatterHtml(
+  data: CoverData,
+  tocRows: string,
+  doctorName: string,
+  description: string,
+  cover: CoverKind = "lecture",
+) {
+  const coverHtml =
+    cover === "summary"
+      ? buildSummaryCover(data, doctorName)
+      : buildLectureCover(data, doctorName);
+
+  return `
+    ${coverHtml}
 
     <!-- جدول المحتويات -->
     <section class="toc">

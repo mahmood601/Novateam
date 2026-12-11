@@ -1,6 +1,6 @@
 // features/lectures/components/Print/LecturePrint.tsx
 
-import { onMount, onCleanup, createSignal, Show } from "solid-js";
+import { onMount, onCleanup, createSignal, createEffect, on, Show } from "solid-js";
 import { Editor, JSONContent } from "@tiptap/core";
 
 import { renderAllDiagramsInContainer } from "@/features/editor/lib/diagram-renderer";
@@ -10,12 +10,16 @@ import { addNovaMath } from "@/features/editor/tiptap/extensions/NovaMath";
 import { extensionsArr } from "@/features/editor/tiptap/extensions/extensionsArr";
 import {
   PAGE_BREAK_CSS,
+  NOVA_PRINT_FIXES_CSS,
   PAGED_PRINT_CSS_URL,
+  RELAXED_BREAKS_CSS,
+  SUMMARY_COVER_CSS,
   stampPageBreaks,
 } from "@/features/editor/lib/pagedShared";
 import {
   buildFrontMatterHtml,
   buildTocFromContent,
+  type CoverKind,
 } from "@/features/editor/lib/printFrontMatter";
 import { escapeHtml, sanitizeHtml } from "@/features/shared/lib/sanitizeHtml";
 
@@ -28,6 +32,10 @@ interface Props {
   semester: string;
   lectureNumber?: string;
   content: JSONContent | null;
+  /** غلاف المحاضرة (القالب الأساسي) أو غلاف الملخص. الافتراضي: المحاضرة. */
+  cover?: CoverKind;
+  /** داخل مركز الطباعة الموحّد: زر الطباعة والسكرول من الصفحة الأم */
+  embedded?: boolean;
 }
 
 function migrateLegacyDiagramNodes<T>(value: T): T {
@@ -73,6 +81,8 @@ async function jsonToPrintHtml(content: JSONContent | null): Promise<string> {
 
 export default function LecturePrint(props: Props) {
   const [ready, setReady] = createSignal(false);
+  // عدد الصفحات المعروضة إن لم نجد نهاية المحاضرة بعد التصفيح (اقتصاص محتمل)
+  const [truncatedAt, setTruncatedAt] = createSignal<number | null>(null);
   let outputEl: HTMLDivElement | undefined;
   let pagedInstance: any = null; // last Previewer, so we can clean up its styles
   let naturalPageWidth = 0; // يُعاد قياسه بعد كل إعادة رندر لأن الـDOM بينبنى من جديد كامل
@@ -108,6 +118,7 @@ export default function LecturePrint(props: Props) {
       cachedTocRows,
       doctorName(),
       description(),
+      props.cover ?? "lecture",
     );
 
     const parsedDocument = new DOMParser().parseFromString(fullHtml, "text/html");
@@ -122,23 +133,48 @@ export default function LecturePrint(props: Props) {
     // true = print-tuned diagram (narrower layout so text isn't scaled down)
     await renderAllDiagramsInContainer(fragment as unknown as HTMLElement, true);
 
-    // Remove the <style> tags the previous Previewer injected into <head>
-    try {
-      pagedInstance?.polisher?.destroy();
-    } catch {}
+    // نسخة نظيفة للمحاولة الثانية (Paged.js يستهلك الـfragment الذي يُعطى له)
+    const pristine = fragment.cloneNode(true) as DocumentFragment;
 
-    if (outputEl) outputEl.innerHTML = ""; // رندر نظيف قبل كل إعادة تصفيح
+    // بصمة نهاية المحاضرة: آخر نص في المصدر يجب أن يظهر في المعاينة
+    const norm = (t: string) => t.replace(/[\s\u200b-\u200f\u202a-\u202e\u2066-\u2069]+/g, "");
+    const srcText = norm(fragment.querySelector(".lecture-body")?.textContent ?? "");
+    const tail = srcText.length >= 12 ? srcText.slice(-25) : "";
+    const isComplete = () => !tail || norm(outputEl?.textContent ?? "").includes(tail);
 
-    const paged = new Previewer();
-    pagedInstance = paged;
-    const flow = await paged.preview(
-      fragment,
-      [
-        PAGED_PRINT_CSS_URL,
-        { "nova-page-break.css": PAGE_BREAK_CSS } as any,
-      ],
-      outputEl,
-    );
+    const layout = async (frag: DocumentFragment, relaxed: boolean) => {
+      // Remove the <style> tags the previous Previewer injected into <head>
+      try {
+        pagedInstance?.polisher?.destroy();
+      } catch {}
+      if (outputEl) outputEl.innerHTML = ""; // رندر نظيف قبل كل إعادة تصفيح
+
+      const paged = new Previewer();
+      pagedInstance = paged;
+      return paged.preview(
+        frag,
+        [
+          PAGED_PRINT_CSS_URL,
+          { "nova-page-break.css": PAGE_BREAK_CSS } as any,
+          {
+            "nova-print-fixes.css":
+              NOVA_PRINT_FIXES_CSS + (relaxed ? RELAXED_BREAKS_CSS : ""),
+          } as any,
+          // غلاف الملخص: stylesheet إضافي فقط عند اختياره، القالب الأساسي لا يتغيّر
+          ...((props.cover ?? "lecture") === "summary"
+            ? [{ "nova-summary-cover.css": SUMMARY_COVER_CSS } as any]
+            : []),
+        ],
+        outputEl,
+      );
+    };
+
+    let flow = await layout(fragment, false);
+    if (!isComplete()) {
+      // المحاولة الثانية: السماح بتقطيع الجداول/الأشكال الطويلة بدل أن يتوقف التصفيح
+      flow = await layout(pristine.cloneNode(true) as DocumentFragment, true);
+    }
+    setTruncatedAt(isComplete() ? null : flow.total);
 
     const pageCount = flow.total;
     outputEl?.querySelectorAll(".footer-pages-count").forEach((el) => {
@@ -184,20 +220,20 @@ export default function LecturePrint(props: Props) {
     const pageEl = outputEl.querySelector<HTMLElement>(".pagedjs_page");
     if (!pagesEl || !pageEl) return;
 
+    // نستخدم zoom بدل transform: يغيّر الـlayout الفعلي (لا حاجة لهوامش سالبة)
+    // ولا يولّد طبقة رسم ضخمة قد تُقصّ في المحاضرات الطويلة على الهاتف.
+    pagesEl.style.transform = "none";
+    pagesEl.style.marginBottom = "0";
+
     if (!naturalPageWidth) {
+      pagesEl.style.zoom = "1";
       naturalPageWidth = pageEl.getBoundingClientRect().width;
     }
     if (!naturalPageWidth) return;
 
-    const available = outputEl.clientWidth;
-    const scale = Math.min(1, available / naturalPageWidth);
-
-    pagesEl.style.transformOrigin = "top center";
-    pagesEl.style.transform = `scale(${scale})`;
+    const scale = Math.min(1, outputEl.clientWidth / naturalPageWidth);
+    pagesEl.style.zoom = String(scale);
     pagesEl.style.marginInline = "auto";
-
-    const naturalHeight = pagesEl.scrollHeight;
-    pagesEl.style.marginBottom = `${-(naturalHeight * (1 - scale))}px`;
   }
 
   let printMql: MediaQueryList | undefined;
@@ -211,6 +247,7 @@ export default function LecturePrint(props: Props) {
     if (!pagesEl) return;
     pagesEl.style.transform = "none";
     pagesEl.style.marginBottom = "0";
+    pagesEl.style.zoom = "1";
   }
 
   onMount(async () => {
@@ -234,16 +271,32 @@ export default function LecturePrint(props: Props) {
     printMql.addEventListener("change", onPrintMediaChange);
   });
 
+  // تغيير الغلاف بعد الرسم الأول → إعادة تصفيح فقط (المحتوى والفهرس مخزّنان مسبقاً)
+  createEffect(
+    on(
+      () => props.cover,
+      () => {
+        if (ready()) renderDocument();
+      },
+      { defer: true },
+    ),
+  );
+
   onCleanup(() => {
     window.removeEventListener("resize", applyResponsiveScale);
     window.removeEventListener("beforeprint", resetScaleForPrint);
     window.removeEventListener("afterprint", applyResponsiveScale);
     printMql?.removeEventListener("change", onPrintMediaChange);
+    // Paged.js injects <style> tags (incl. @page rules) into <head>. Remove them
+    // when leaving, so they don't leak into the questions tab of the print center.
+    try {
+      pagedInstance?.polisher?.destroy();
+    } catch {}
   });
 
   return (
-    <div class="flex flex-1 flex-col h-fit overflow-scroll print:overflow-visible">
-      <Show when={ready()}>
+    <div class="flex flex-col print:block">
+      <Show when={ready() && !props.embedded}>
         <div class="fixed top-4 left-4 z-50 flex gap-3 print:hidden">
           <button
             onClick={() => window.print()}
@@ -255,7 +308,25 @@ export default function LecturePrint(props: Props) {
         </div>
       </Show>
 
-      <div ref={(el) => (outputEl = el)} class="flex-1 flex justify-center p-0 m-0" id="paged-output" />
+      <Show when={truncatedAt() !== null}>
+        <div
+          dir="rtl"
+          role="alert"
+          class="m-3 rounded-xl bg-amber-100 p-3 text-sm font-bold text-amber-900 print:hidden"
+        >
+          ⚠️ تنبيه: لم يُعثر على نهاية المحاضرة في المعاينة (المعروض {truncatedAt()} صفحة).
+          قد يكون جزء منها غير ظاهر، فراجع آخر صفحة قبل الطباعة.
+        </div>
+      </Show>
+
+      <div
+        ref={(el) => (outputEl = el)}
+        class="paged-output flex justify-center p-0 m-0"
+        id="paged-output"
+        // مهم: مركز الطباعة يضع dir="rtl" على الحاويات الأب، وPaged.js يحتاج
+        // اتجاه ltr حول صفحاته (المحتوى نفسه rtl عبر .lecture-body).
+        dir="ltr"
+      />
     </div>
   );
 }
@@ -266,9 +337,10 @@ function buildDocument(
   tocRows: string,
   doctorName: string,
   description: string,
+  cover: CoverKind,
 ) {
   return `
-    ${buildFrontMatterHtml(data, tocRows, doctorName, description)}
+    ${buildFrontMatterHtml(data, tocRows, doctorName, description, cover)}
 
     <!-- Running Header & Footer -->
     <div class="running-header">
