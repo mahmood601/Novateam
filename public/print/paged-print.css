@@ -358,7 +358,7 @@
 .running-header .title-bar {
   height: 0.6cm;
   background: linear-gradient(to right, #ec008c, #991f60);
-  font-family: "OoredooArabic-Heavy", sans-serif;
+  font-family: "OoredooArabic-Heavy", "sora",sans-serif;
   font-size: 10pt;
   flex: 1;
   padding: 3pt 10pt;
@@ -398,7 +398,7 @@
 .running-footer .info-bar {
   height: 0.6cm;
   background: linear-gradient(to right, #ec008c, #991f60);
-  font-family: "OoredooArabic-Heavy";
+  font-family: "OoredooArabic-Heavy", "sora",sans-serif;
   font-size: 10pt;
   flex: 1;
   padding: 3pt 10pt;
