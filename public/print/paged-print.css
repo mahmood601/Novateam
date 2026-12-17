@@ -605,7 +605,7 @@
 /* Light mode: explicit values (transparent bg = sits on the page / card). */
 .lecture-content .pele:not(.pele-print),
 .nova-tiptap-content .pele:not(.pele-print) {
-  --pele-bg: transparent;
+  --pele-bg: #ffffff;
   --pele-fg: #0f172a;
   --pele-muted: #64748b;
   --pele-line: #475569;

@@ -29,13 +29,14 @@
 
 /* Formula digits inherit KaTeX's bundled roman face from the root. */
 .katex * {
-  font-family: KaTeX_Main, "Times New Roman", serif !important;
+  font-family: KaTeX_Main, "Times New Roman", "Rubik", serif !important;
 }
 
 /* Normal text atoms use KaTeX's bundled roman face. */
 .katex .text * {
   font-style: italic;
-  font-family: KaTeX_Main, "Times New Roman", serif !important;
+  font-family: KaTeX_Main, "Times New Roman", "Rubik", serif !important;
+  font-size: 14pt;
 }
 
 /* Long formulas scroll sideways inside the editor instead of widening the page.

@@ -68,7 +68,6 @@
     "solid-toast": "^0.5.0",
     "solid-transition-group": "^0.3.0",
     "tailwindcss": "^4.1.13",
-    "tiptap-solid": "^1.2.1",
     "unified": "^11.0.5"
   },
   "devDependencies": {

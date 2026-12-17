@@ -6,7 +6,6 @@ import {
   onCleanup,
   Show,
 } from "solid-js";
-import { NodeViewWrapper } from "tiptap-solid";
 import type { DiagramNodeViewProps } from "./types";
 import { renderDiagramToSvg } from "@/features/editor/lib/diagram-renderer";
 import { sectionColorAt } from "@/features/editor/lib/sectionColors";
@@ -101,12 +100,14 @@ const DiagramView: Component<DiagramNodeViewProps> = (props) => {
   };
 
   return (
-    <NodeViewWrapper
+    <div
       class="nova-diagram"
       data-drag-handle
       style={{
         "border-radius": "10px",
-        border: props.selected ? "2px solid var(--primary)" : "1px solid var(--border)",
+        border: props.selected
+          ? "2px solid var(--primary)"
+          : "1px solid var(--border)",
         background: "var(--card)",
         margin: "1.25rem 0",
         overflow: "hidden",
@@ -152,7 +153,7 @@ const DiagramView: Component<DiagramNodeViewProps> = (props) => {
       <Show when={isEditing()}>
         <div style={{ padding: "12px" }}>
           <textarea
-          dir="auto"
+            dir="auto"
             ref={textareaRef}
             value={content()}
             onKeyDown={handleKeyDown}
@@ -208,7 +209,9 @@ const DiagramView: Component<DiagramNodeViewProps> = (props) => {
             >
               إلغاء (Esc)
             </button>
-            <span style={{ "font-size": "12px", color: "var(--muted-foreground)" }}>
+            <span
+              style={{ "font-size": "12px", color: "var(--muted-foreground)" }}
+            >
               Cmd/Ctrl + Enter للحفظ
             </span>
           </div>
@@ -258,7 +261,8 @@ const DiagramView: Component<DiagramNodeViewProps> = (props) => {
               style={{
                 "margin-top": "10px",
                 padding: "8px 12px",
-                background: "color-mix(in srgb, var(--destructive) 12%, var(--card))",
+                background:
+                  "color-mix(in srgb, var(--destructive) 12%, var(--card))",
                 color: "var(--destructive)",
                 "border-radius": "6px",
                 "font-size": "13px",
@@ -270,7 +274,7 @@ const DiagramView: Component<DiagramNodeViewProps> = (props) => {
           </Show>
         </div>
       </Show>
-    </NodeViewWrapper>
+    </div>
   );
 };
 

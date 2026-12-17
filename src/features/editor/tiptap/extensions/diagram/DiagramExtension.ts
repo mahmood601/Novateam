@@ -1,8 +1,7 @@
 // src/features/editor/tiptap/extensions/diagram/DiagramExtension.ts
 import { Node, mergeAttributes, nodeInputRule } from "@tiptap/core";
-import { SolidNodeViewRenderer } from "tiptap-solid";
-import DiagramView from "./DiagramView";
 import type { DiagramOptions } from "./types";
+import { solidDiagramNodeView } from "./solidNodeViewRenderer";
 
 export const Diagram = Node.create<DiagramOptions>({
   name: "diagram",
@@ -118,7 +117,7 @@ export const Diagram = Node.create<DiagramOptions>({
   // ─────────────────────────────────────────────
 
   addNodeView() {
-    return SolidNodeViewRenderer(DiagramView);
+    return solidDiagramNodeView;
   },
 
   addCommands() {

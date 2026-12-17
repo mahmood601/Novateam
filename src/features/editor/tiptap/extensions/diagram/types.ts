@@ -1,5 +1,6 @@
 // src/extensions/diagram/types.ts
-import type { Editor, Node } from '@tiptap/core'
+import type { Editor } from "@tiptap/core";
+import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 
 export interface DiagramOptions {
   HTMLAttributes: Record<string, any>
@@ -17,13 +18,12 @@ declare module '@tiptap/core' {
 }
 
 export type DiagramNodeViewProps = {
-  node: Node
-  /** provided by tiptap-solid at runtime; used to find the section color */
-  editor?: Editor
-  getPos?: () => number | undefined
-  updateAttributes: (attrs: Record<string, any>) => void
-  selected: boolean
+  node: ProseMirrorNode;
+  editor?: Editor;
+  getPos?: () => number | undefined;
+  updateAttributes: (attrs: Record<string, any>) => void;
+  selected: boolean;
   extension: {
-    options: DiagramOptions
-  }
-}
+    options: DiagramOptions;
+  };
+};
