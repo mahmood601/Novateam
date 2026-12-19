@@ -20,7 +20,6 @@ import { Snowfall } from "../features/shared/components/Snow/Snowfall";
 
 import { inject } from "@vercel/analytics";
 import { injectSpeedInsights } from "@vercel/speed-insights";
-import ThemeBtn from "@/features/shared/components/Header/ThemeBtn";
 
 export default function App() {
   inject();
@@ -61,7 +60,7 @@ export default function App() {
     <AppErrorBoundary>
       <UserProvider>
         {/* ثلوج متساقطة على كامل الشاشة في فترة الكريسماس */}
-        <Snowfall count={55} />
+        <Snowfall count={25} />
 
         {/* <MaintenanceGate> */}
         <Toaster
