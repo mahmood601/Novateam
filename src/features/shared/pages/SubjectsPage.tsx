@@ -90,9 +90,9 @@ export default function SubjectsPage() {
         </div>
       }
     >
-      <div class="dark:bg-main-dark bg-darker-light-1 flex h-dvh flex-col overflow-hidden px-5 pt-18">
+      <div class="dark:bg-main-dark bg-darker-light-1 relative flex h-dvh flex-col overflow-hidden px-5 pt-18">
         <div
-          class="dark:bg-main-dark bg-darker-light-1 mb-24 flex flex-wrap items-center justify-center gap-4 overflow-y-auto p-2"
+          class="dark:bg-main-dark bg-darker-light-1 mb-24 flex flex-wrap items-center justify-center gap-x-4 gap-y-6 overflow-y-auto px-2 pt-4 pb-2"
           dir="rtl"
         >
           <Loading

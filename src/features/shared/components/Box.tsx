@@ -1,4 +1,10 @@
-import { createEffect, createMemo, createSignal, refresh } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  refresh,
+  Show,
+} from "solid-js";
 import {
   addQuestionsToFirstDB,
   getAnswers,
@@ -6,12 +12,18 @@ import {
 } from "../../quizzes/services/local/indexeddb";
 import { toast } from "solid-sonner";
 import { updateStore } from "../../quizzes/stores/stores/updateStore";
+import { BoxSnowCap } from "./Snow/Snowfall";
+import type { SeasonEventId } from "../lib/seasonalEvents";
 
 export default function Box(props: {
   subject?: string;
   info: string;
   link: string;
   children?: any;
+  /** اختياري: إظهار/إخفاء الثلج المتراكم فوق الصندوق (افتراضياً يتبع مناسبة AppName) */
+  showSnow?: boolean;
+  /** اختياري: لتجربة تأثير موسمي فوراً بدون تغيير تاريخ الجهاز */
+  forceEvent?: SeasonEventId | null;
 }) {
   const [downloadStatus, setDownloadStatus] = createSignal<"pending" | "">("");
 
@@ -65,6 +77,14 @@ export default function Box(props: {
       href={props.link}
       class="hover:border-main dark:border-lighter-dark-2 w-80 transition-transform duration-300 h-45 bg-main-light relative flex justify-between rounded-2xl border p-5 gap-2 shadow-sm hover:-translate-y-1 hover:shadow-xl dark:bg-surface-dark"
     >
+      {/* ثلج متراكم فوق الصندوق في فترة الكريسماس */}
+      <Show when={props.showSnow !== false}>
+        <BoxSnowCap
+          seed={props.subject ?? props.info}
+          forceEvent={props.forceEvent}
+        />
+      </Show>
+
       {/* المعلومات */}
       <div class="flex flex-1 flex-col items-center justify-center gap-2">
         <img

@@ -8,56 +8,19 @@ import {
   Show,
 } from "solid-js";
 import Atom from "../Icons/Atom";
-import './AppNameStyle.css'
+import {
+  resolveActiveEvent,
+  type SeasonEventId,
+} from "../../lib/seasonalEvents";
+import "./AppNameStyle.css";
+
+export type { SeasonEventId };
 
 // One signal drives the whole component:
 //   offline -> atom icon
 //   ok      -> "متصل" (shown for 2s after the connection returns)
 //   nova    -> the app name
 type View = "offline" | "ok" | "nova";
-
-export type SeasonEventId = "christmas" | "new-year" | "ramadan" | "eid";
-
-interface MonthDay {
-  month: number; // 1–12
-  day: number; // 1–31
-}
-
-interface SeasonEvent {
-  id: SeasonEventId;
-  start: MonthDay;
-  end: MonthDay;
-  /** كلاس إضافي يُضاف إلى حاوية الاسم عند تفعيل المناسبة */
-  wrapperClass?: string;
-}
-
-// ── سجلّ المناسبات: أضف أي مناسبة جديدة هنا فقط ───────────────────────────
-const SEASONAL_EVENTS: SeasonEvent[] = [
-  {
-    id: "christmas",
-    start: { month: 12, day: 18 },
-    end: { month: 12, day: 28 },
-    wrapperClass: "nova-christmas",
-  },
-  // أمثلة جاهزة لتفعيلها لاحقاً:
-  // { id: "new-year", start: { month: 12, day: 29 }, end: { month: 1, day: 2 } },
-];
-
-const toMMDD = ({ month, day }: MonthDay) => month * 100 + day;
-
-function getActiveEvent(now = new Date()): SeasonEvent | null {
-  const current = (now.getMonth() + 1) * 100 + now.getDate();
-  return (
-    SEASONAL_EVENTS.find((ev) => {
-      const start = toMMDD(ev.start);
-      const end = toMMDD(ev.end);
-      // يدعم الفترات التي تعبر رأس السنة (مثلاً 12/29 ← 1/2)
-      return start <= end
-        ? current >= start && current <= end
-        : current >= start || current <= end;
-    }) ?? null
-  );
-}
 
 const CONNECTED_DELAY_MS = 2000;
 
@@ -74,13 +37,7 @@ export default function AppName(props: {
   );
   let timeoutId: ReturnType<typeof setTimeout> | undefined;
 
-  const activeEvent = createMemo(() => {
-    if (props.forceEvent === null) return null;
-    if (props.forceEvent) {
-      return SEASONAL_EVENTS.find((ev) => ev.id === props.forceEvent) ?? null;
-    }
-    return getActiveEvent();
-  });
+  const activeEvent = createMemo(() => resolveActiveEvent(props.forceEvent));
 
   const clearTimer = () => {
     if (timeoutId) clearTimeout(timeoutId);

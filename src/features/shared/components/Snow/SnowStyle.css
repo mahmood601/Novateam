@@ -1,0 +1,140 @@
+/* ── تساقط الثلج على كامل الشاشة ──────────────────────────────────────────── */
+.nova-snowfall {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  z-index: 9990;
+  overflow: hidden;
+  pointer-events: none;
+  contain: strict;
+}
+
+.nova-snowflake {
+  position: absolute;
+  top: -12px;
+  left: var(--x, 50%);
+  width: var(--size, 4px);
+  height: var(--size, 4px);
+  border-radius: 9999px;
+  background: radial-gradient(
+    circle at 35% 35%,
+    rgba(255, 255, 255, 0.98) 0%,
+    rgba(197, 207, 216, 0.92) 60%,
+    rgba(159, 185, 212, 0.72) 100%
+  );
+  /* تباين ناعم في الوضع الفاتح */
+  box-shadow:
+    0 0 4px rgba(130, 180, 235, 0.55),
+    0 1px 2px rgba(50, 80, 116, 0.28);
+  opacity: 0;
+  will-change: transform, opacity;
+  animation: nova-screen-snow-fall var(--dur, 9s) linear var(--delay, 0s) infinite;
+}
+
+:is(.dark) .nova-snowflake {
+  background: radial-gradient(
+    circle at 35% 35%,
+    rgba(255, 255, 255, 1) 0%,
+    rgba(235, 245, 255, 0.88) 70%,
+    rgba(210, 230, 255, 0.55) 100%
+  );
+  box-shadow: 0 0 5px rgba(255, 255, 255, 0.45);
+}
+
+@keyframes nova-screen-snow-fall {
+  0% {
+    transform: translate3d(0, -12px, 0);
+    opacity: 0;
+  }
+  8% {
+    opacity: var(--opacity, 0.75);
+  }
+  25% {
+    transform: translate3d(var(--drift, 18px), 26dvh, 0);
+  }
+  50% {
+    transform: translate3d(calc(var(--drift, 18px) * -0.7), 53dvh, 0);
+  }
+  75% {
+    transform: translate3d(calc(var(--drift, 18px) * 0.9), 80dvh, 0);
+    opacity: var(--opacity, 0.75);
+  }
+  100% {
+    transform: translate3d(calc(var(--drift, 18px) * -0.4), 106dvh, 0);
+    opacity: 0;
+  }
+}
+
+/* ── ثلج متراكم فوق الصناديق ────────────────────────────────────────────── */
+.nova-box-snow {
+  position: absolute;
+  top: -7px;
+  left: -2px;
+  right: -2px;
+  height: 22px;
+  z-index: 10;
+  pointer-events: none;
+  overflow: visible;
+  filter: drop-shadow(0 2px 3px rgba(70, 115, 165, 0.22));
+  transition: transform 0.3s ease;
+}
+
+:is(.dark) .nova-box-snow {
+  filter: drop-shadow(0 2px 4px rgba(180, 220, 255, 0.25))
+    drop-shadow(0 1px 1px rgba(0, 0, 0, 0.35));
+}
+
+.nova-box-snow-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+/* لمعان خفيف جداً على حافة الثلج المتراكم */
+.nova-box-snow-puff {
+  position: absolute;
+  top: -2px;
+  width: 5px;
+  height: 5px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.95);
+  box-shadow: 0 0 4px rgba(165, 210, 255, 0.55);
+  opacity: 0.75;
+  animation: nova-snow-glint 3.6s ease-in-out infinite;
+}
+
+.nova-box-snow-puff:nth-child(2) {
+  left: 22%;
+  animation-delay: 0.4s;
+}
+.nova-box-snow-puff:nth-child(3) {
+  left: 63%;
+  width: 4px;
+  height: 4px;
+  animation-delay: 1.8s;
+}
+
+@keyframes nova-snow-glint {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(0.9);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.18);
+  }
+}
+
+/* احترام إعداد تقليل الحركة */
+@media (prefers-reduced-motion: reduce) {
+  .nova-snowflake {
+    display: none;
+  }
+  .nova-box-snow-puff {
+    animation: none;
+    opacity: 0.6;
+  }
+}
