@@ -11,8 +11,8 @@
  * أقل حتى لا نصطدم بحدود الـ tokens. الأرقام في CAPS قابلة للتعديل.
  */
 
-import { createSignal, onCleanup, onMount, Show } from "solid-js";
-import { Sparkles, X } from "lucide-solid";
+import { createSignal, onSettled, Show } from "solid-js";
+import { Sparkles, X } from "@lucide/solid";
 import GeminiPanel from "../../shared/components/GeminiPanel";
 import { resolveUserProvider } from "../../shared/services/ai";
 import {
@@ -56,7 +56,7 @@ export default function LectureAiChat(props: {
 
   const body = () => document.querySelector("[data-lecture-body]");
 
-  onMount(() => {
+  onSettled(() => {
     const onSel = () => {
       const s = window.getSelection();
       const t = s?.toString().trim();
@@ -67,7 +67,7 @@ export default function LectureAiChat(props: {
       }
     };
     document.addEventListener("selectionchange", onSel);
-    onCleanup(() => document.removeEventListener("selectionchange", onSel));
+    return () => document.removeEventListener("selectionchange", onSel);
   });
 
   const caps = () => (resolveUserProvider() === "gemini" ? CAPS.gemini : CAPS.other);

@@ -1,8 +1,9 @@
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "vite";
-import solid from "vite-plugin-solid";
+import solid from "@solidjs/vite-plugin";
 import process from "node:process";
-import devtools from "solid-devtools/vite";
+// solid-devtools is not yet compatible with Solid 2.0
+// import devtools from "solid-devtools/vite";
 import { VitePWA, type VitePWAOptions } from "vite-plugin-pwa";
 import mkcert from "vite-plugin-mkcert";
 import path from "path";
@@ -191,10 +192,7 @@ export default defineConfig({
     mkcert(),
     tailwindcss(),
     solid(),
-    devtools({
-      /* features options - all disabled by default */
-      autoname: true, // e.g. enable autoname
-    }),
+    // devtools({ autoname: true }), // re-enable once solid-devtools supports Solid 2.0
     VitePWA(pwaOptions),
   ],
   resolve: {

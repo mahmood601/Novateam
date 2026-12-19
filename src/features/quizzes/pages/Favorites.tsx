@@ -1,4 +1,4 @@
-import { createSignal, onMount, For, Show, Setter, createResource } from "solid-js";
+import { createMemo, createSignal, onSettled, For, Show, Setter } from "solid-js";
 import { useParams } from "@solidjs/router";
 import type { Favorite } from "../services/local/indexeddb";
 import {
@@ -11,7 +11,7 @@ import {
   removeFavorite,
   updateFavoriteNote,
 } from "../services/local/indexeddb";
-import toast from "solid-toast";
+import { toast } from "solid-sonner";
 import Loading from "../../shared/components/Loading";
 import LeftArrow from "../../shared/components/Icons/LeftArrow";
 
@@ -33,7 +33,7 @@ export default function FavoritesPage() {
     }
   }
 
-  onMount(() => {
+  onSettled(() => {
     load(subject);
   });
 
@@ -79,36 +79,33 @@ function FavBox(props: { fav: Favorite; setFavorites: Setter<Favorite[]> }) {
   ); 
 
   
-  const [yearSubjects] = createResource(
-      () => yearKey(),
-      async (year) => {
-        if (!year) return [];
-        return getSubjectsByYear(year);
-      },
-    );
+  const yearSubjects = createMemo(() =>
+    yearKey() ? getSubjectsByYear(yearKey()!) : Promise.resolve([]),
+  );
   const snapshot = props.fav.snapshot;
 
 
   // resolve season name (ensure we set a string, not an object)
-  const [yearName] = createResource(
-     () => snapshot?.year_id,
-     (yearId) => getYearName(snapshot?.subject, yearId ?? null),
-   );
+  const yearName = createMemo(() =>
+    snapshot?.year_id
+      ? getYearName(snapshot.subject, snapshot.year_id)
+      : Promise.resolve(null),
+  );
  
-   const [seasonName] = createResource(
-     () => snapshot?.season_id,
-     (seasonId) => getSeasonName(snapshot?.subject, seasonId ?? null),
-   );
+  const seasonName = createMemo(() =>
+    snapshot?.season_id
+      ? getSeasonName(snapshot.subject, snapshot.season_id)
+      : Promise.resolve(null),
+  );
 
   // ✅ تُفتح المقالة فقط عند الضغط على tag "مقالة"
   const [passageOpen, setPassageOpen] = createSignal(false);
-  const [passage] = createResource(
-    () => (passageOpen() && snapshot?.passage_id ? snapshot.passage_id : null),
-    async (passageId) => {
+  const passage = createMemo(async () => {
+      const passageId = passageOpen() ? snapshot?.passage_id : null;
+      if (!passageId) return undefined;
       await syncPassagesOfflineFirst(snapshot?.subject ?? "");
       return getPassageById(passageId);
-    },
-  );
+    });
  
 
   const handleRemove = async (qid: string) => {
@@ -189,7 +186,7 @@ function FavBox(props: { fav: Favorite; setFavorites: Setter<Favorite[]> }) {
             {(option, index) => (
               <p
                 dir="rtl"
-                classList={{
+                class={{
                   "bg-main rounded-md p-1 text-white":
                     snapshot?.correctIndex == index(),
                   "bg-red-500 rounded-md p-1 text-white":

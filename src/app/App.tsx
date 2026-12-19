@@ -1,18 +1,17 @@
 import "@/styles/index.css";
 import "@/styles/rainbow.css";
-import { Router } from "@solidjs/router";
+import { Router } from "./AppRoutes";
 import Layout from "../features/shared/components/Layout";
 import "@fontsource-variable/readex-pro/wght.css";
 import "@fontsource/cairo";
 import { UserProvider } from "../features/shared/context/user";
-import { Toaster } from "solid-toast";
+import { Toaster } from "solid-sonner";
 // import "solid-devtools";
 
-import AppRoutes from "./AppRoutes";
 import PWAProvider from "../features/shared/components/PWAProvider";
 import { initShapeTheme } from "../features/shared/hooks/useShapeTheme";
 import AppErrorBoundary from "../features/shared/components/ErrorBoundary";
-import { onCleanup, onMount } from "solid-js";
+import { createSignal, flush, onSettled } from "solid-js";
 import { checkAndMigrateIfNeeded } from "../features/quizzes/services/local/indexeddb/sync";
 import { applyStoredFont } from "../features/shared/services/local/customFont";
 import UpdatePanel from "../features/shared/components/updates/UpdatePanel";
@@ -20,13 +19,21 @@ import UpdatePanel from "../features/shared/components/updates/UpdatePanel";
 
 import { inject } from "@vercel/analytics";
 import { injectSpeedInsights } from "@vercel/speed-insights";
+import ThemeBtn from "@/features/shared/components/Header/ThemeBtn";
 
 export default function App() {
   inject();
   injectSpeedInsights();
+  const [theme, setTheme] = createSignal<"light" | "dark">(
+    localStorage.getItem("theme") || ("light" as any),
+  );
+  flush();
 
-  const handleVisbilityChange = () => {
-    if (document.visibilityState === "visible") {
+  const handleVisibilityChange = () => {
+    if (
+      document.visibilityState === "visible" &&
+      "serviceWorker" in navigator
+    ) {
       navigator.serviceWorker.getRegistrations().then((registrations) => {
         for (const registration of registrations) {
           if (registration.waiting) {
@@ -37,26 +44,42 @@ export default function App() {
     }
   };
 
-  onMount(() => {
+  onSettled(() => {
     initShapeTheme(); // يطبّق شكل أشكال المحاضرات المحفوظ
     applyStoredFont(); // يطبّق خط التطبيق المخصص إن وُجد (لا يوقف باقي الإقلاع)
     void checkAndMigrateIfNeeded();
 
-    document.addEventListener("visibilitychange", handleVisbilityChange);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
   });
 
-  onCleanup(() =>
-    document.removeEventListener("visibilitychange", handleVisbilityChange),
-  );
   return (
     <AppErrorBoundary>
       <UserProvider>
         {/* <MaintenanceGate> */}
-        <Toaster />
+        <Toaster
+          theme={theme()}
+          richColors
+          position="top-center"
+          duration={3500}
+          gap={12}
+          offset={24}
+          mobileOffset={{
+            top: "calc(env(safe-area-inset-top) + 16px)",
+            left: 16,
+            right: 16,
+          }}
+          hotkey={["altKey", "KeyT"]}
+          dir="rtl"
+          swipeDirections={["top", "left", "right"]}
+          containerAriaLabel="الإشعارات"
+        />
+
         <UpdatePanel />
-        <Router root={Layout as any}>
-          <AppRoutes />
-        </Router>
+        <Router>{(props) => <Layout {...props} />}</Router>
         {/* </MaintenanceGate> */}
         <PWAProvider />
       </UserProvider>

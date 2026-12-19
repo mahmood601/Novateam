@@ -1,4 +1,4 @@
-import { createSignal, onCleanup, onMount } from "solid-js";
+import { createSignal, onCleanup, onSettled } from "solid-js";
 
 /**
  * Tracks the *visual* viewport (the part of the page that is actually
@@ -37,7 +37,7 @@ export function useKeyboardToolbar() {
     setTop(Math.round(vv.offsetTop));
   };
 
-  onMount(() => {
+  onSettled(() => {
     updatePosition();
 
     window.visualViewport?.addEventListener("resize", updatePosition);

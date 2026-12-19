@@ -5,7 +5,7 @@
  * مرتبة من الأصعب للأسهل مع عدد مرات الخطأ
  */
 
-import { createResource, createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, For, isPending, Show } from "solid-js";
 import { useNavigate, useParams } from "@solidjs/router";
 import {
   getWeakQuestions,
@@ -20,8 +20,8 @@ export default function WeakQuestionsPage() {
   const { subject } = useParams();
   const navigate = useNavigate();
 
-  const [weakQuestions] = createResource(() => getWeakQuestions(subject, 50));
-  const [stats] = createResource(() => getSubjectStats(subject));
+  const weakQuestions = createMemo(() => getWeakQuestions(subject, 50));
+  const stats = createMemo(() => getSubjectStats(subject));
 
   return (
     <div class="bg-main-light dark:bg-main-dark min-h-screen" dir="rtl">
@@ -43,7 +43,7 @@ export default function WeakQuestionsPage() {
       {/* Content */}
       <div class="p-4 space-y-3 pb-10">
         <Show
-          when={!weakQuestions.loading}
+          when={!isPending(() => weakQuestions())}
           fallback={<Loading />}
         >
           <Show

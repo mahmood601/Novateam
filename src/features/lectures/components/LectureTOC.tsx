@@ -3,10 +3,9 @@ import {
   Show,
   createEffect,
   createSignal,
-  on,
   onCleanup,
 } from "solid-js";
-import { ChevronDown } from "lucide-solid";
+import { ChevronDown } from "@lucide/solid";
 import type { LectureTocEntry } from "../lib/lectureContentHtml";
 
 interface Props {
@@ -41,49 +40,47 @@ export default function LectureTOC(props: Props) {
   // window, so listen on that element and compare heading positions
   // against its top edge.
   createEffect(
-    on(
-      () => props.entries,
-      (entries) => {
-        if (entries.length === 0) {
-          setActiveId("");
-          return;
-        }
-        const scroller = document.querySelector<HTMLElement>(".lecture-content");
-        if (!scroller) return;
+    () => props.entries,
+    (entries) => {
+      if (entries.length === 0) {
+        setActiveId("");
+        return;
+      }
+      const scroller = document.querySelector<HTMLElement>(".lecture-content");
+      if (!scroller) return;
 
-        let frame = 0;
-        const update = () => {
-          frame = 0;
-          if (navLock) return;
-          const top = scroller.getBoundingClientRect().top;
-          const atBottom =
-            scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 4;
-          let current = entries[0].id;
-          if (atBottom) {
-            current = entries[entries.length - 1].id;
-          } else {
-            for (const entry of entries) {
-              const el = document.getElementById(entry.id);
-              if (!el) continue;
-              if (el.getBoundingClientRect().top - top <= ACTIVE_OFFSET) {
-                current = entry.id;
-              } else break;
-            }
+      let frame = 0;
+      const update = () => {
+        frame = 0;
+        if (navLock) return;
+        const top = scroller.getBoundingClientRect().top;
+        const atBottom =
+          scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 4;
+        let current = entries[0].id;
+        if (atBottom) {
+          current = entries[entries.length - 1].id;
+        } else {
+          for (const entry of entries) {
+            const el = document.getElementById(entry.id);
+            if (!el) continue;
+            if (el.getBoundingClientRect().top - top <= ACTIVE_OFFSET) {
+              current = entry.id;
+            } else break;
           }
-          setActiveId(current);
-        };
-        const onScroll = () => {
-          if (!frame) frame = requestAnimationFrame(update);
-        };
+        }
+        setActiveId(current);
+      };
+      const onScroll = () => {
+        if (!frame) frame = requestAnimationFrame(update);
+      };
 
-        update();
-        scroller.addEventListener("scroll", onScroll, { passive: true });
-        onCleanup(() => {
-          scroller.removeEventListener("scroll", onScroll);
-          if (frame) cancelAnimationFrame(frame);
-        });
-      },
-    ),
+      update();
+      scroller.addEventListener("scroll", onScroll, { passive: true });
+      return () => {
+        scroller.removeEventListener("scroll", onScroll);
+        if (frame) cancelAnimationFrame(frame);
+      };
+    },
   );
 
   // scrollTop that puts `el` TARGET_GAP px below the scroller's top edge.

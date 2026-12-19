@@ -7,7 +7,6 @@ import "./UpdatePanel.css";
  */
 
 import { For, Show, createSignal } from "solid-js";
-import { Transition } from "solid-transition-group";
 import {
   updateStore,
   setUpdateStore,
@@ -16,7 +15,7 @@ import {
   type QuestionChange,
 } from "../../../quizzes/stores/stores/updateStore";
 import { applyUpdate, applyAllUpdates } from "../../../quizzes/services/questionUpdates";
-import toast from "solid-toast";
+import { toast } from "solid-sonner";
 
 // ─── Badge (الزر الذي يفتح اللوحة) ───────────────────────────────────────────
 
@@ -24,7 +23,7 @@ export function UpdateBadge() {
   return (
     <Show when={updateStore.pending.length > 0}>
       <button
-        onClick={() => setUpdateStore("panelOpen", true)}
+        onClick={() => setUpdateStore((draft) => { draft.panelOpen = true; })}
         class="update-badge"
         title="يوجد تحديثات للأسئلة"
         aria-label={`${totalChanges()} تغيير متاح`}
@@ -45,14 +44,13 @@ export default function UpdatePanel() {
       <Show when={updateStore.panelOpen}>
         <div
           class="update-overlay"
-          onClick={() => setUpdateStore("panelOpen", false)}
+          onClick={() => setUpdateStore((draft) => { draft.panelOpen = false; })}
         />
       </Show>
 
       {/* Drawer */}
       <div
-        class="update-drawer"
-        classList={{ "update-drawer--open": updateStore.panelOpen }}
+        class={["update-drawer", { "update-drawer--open": updateStore.panelOpen }]}
         dir="rtl"
       >
         {/* Header */}
@@ -69,10 +67,14 @@ export default function UpdatePanel() {
                 class="update-btn update-btn--primary"
                 disabled={updateStore.applying}
                 onClick={async () => {
-                  await applyAllUpdates();
-                  toast.success("تم تحديث جميع المواد ✓");
-                  if (updateStore.pending.length === 0) {
-                    setUpdateStore("panelOpen", false);
+                  const allOk = await applyAllUpdates();
+                  if (allOk) {
+                    toast.success("تم تحديث جميع المواد ✓");
+                    setUpdateStore((draft) => {
+                      draft.panelOpen = false;
+                    });
+                  } else {
+                    toast.error("فشل تحديث بعض المواد، حاول مجدداً");
                   }
                 }}
               >
@@ -86,7 +88,7 @@ export default function UpdatePanel() {
 
             <button
               class="update-btn update-btn--ghost"
-              onClick={() => setUpdateStore("panelOpen", false)}
+              onClick={() => setUpdateStore((draft) => { draft.panelOpen = false; })}
               aria-label="إغلاق"
             >
               ✕

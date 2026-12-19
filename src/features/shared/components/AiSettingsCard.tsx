@@ -7,8 +7,8 @@
  * اختيار التبويب = اختيار المزود المستخدم (مزود واحد نشط في كل مرة).
  */
 
-import { createSignal, For, onMount, Show } from "solid-js";
-import toast from "solid-toast";
+import { createSignal, For, onSettled, Show } from "solid-js";
+import { toast } from "solid-sonner";
 import {
   PROVIDER_IDS,
   PROVIDERS,
@@ -59,7 +59,7 @@ function ProviderPanel(props: { id: AIProviderId }) {
     setLoading(false);
   };
 
-  onMount(() => void fetchModels());
+  onSettled(() => void fetchModels());
 
   const save = () => {
     const key = input().trim();

@@ -1,6 +1,5 @@
-import { createResource, createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, For, isPending, Show } from "solid-js";
 import { getSubjectsOfflineFirst } from "../../quizzes/services/local/indexeddb";
-import { A } from "@solidjs/router";
 import { useUser } from "../../shared/context/user";
 
 const YEARS = [
@@ -13,10 +12,7 @@ const YEARS = [
 export default function Dashboard() {
   const { can, canAny } = useUser();
   const [yearKey, setYearKey] = createSignal<string>("second");
-  const [subjects] = createResource(
-    () => yearKey(),
-    (year) => getSubjectsOfflineFirst(year),
-  );
+  const subjects = createMemo(() => getSubjectsOfflineFirst(yearKey()));
 
   // Only subjects where I hold a quiz or lecture grant (super-admin sees all)
   const visible = () =>
@@ -28,30 +24,30 @@ export default function Dashboard() {
       <div class="mx-auto flex h-full max-w-lg flex-col overflow-hidden pt-22 pb-22">
         <div class="mb-4 flex flex-wrap justify-center gap-3">
           <Show when={canAny("quiz", "publish")}>
-            <A
+            <a
               href="/dashboard/classifier"
               class="flex shrink-0 items-center justify-center rounded-full bg-gradient-to-r from-cyan-400 to-blue-500 p-4 text-white shadow-md"
             >
               <span class="text-2xl">🧠</span>
-            </A>
+            </a>
           </Show>
 
           <Show when={canAny("subjects", "manage")}>
-            <A
+            <a
               href="/dashboard/manage"
               class="flex shrink-0 items-center justify-center rounded-full bg-gradient-to-r from-cyan-400 to-blue-500 p-4 text-white shadow-md"
             >
               <span class="text-2xl">🛠️</span>
-            </A>
+            </a>
           </Show>
 
           <Show when={canAny("admins", "manage")}>
-            <A
+            <a
               href="/dashboard/admins"
               class="flex shrink-0 items-center justify-center rounded-full bg-gradient-to-r from-fuchsia-400 to-purple-500 p-4 text-white shadow-md"
             >
               <span class="text-2xl">👥</span>
-            </A>
+            </a>
           </Show>
         </div>
 
@@ -85,7 +81,7 @@ export default function Dashboard() {
           </p>
 
           <Show
-            when={!subjects.loading}
+            when={!isPending(() => subjects())}
             fallback={
               <div class="text-ink-muted-light animate-pulse py-8 text-center">
                 جاري التحميل... ⏳
@@ -106,7 +102,7 @@ export default function Dashboard() {
               <div class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pl-1">
                 <For each={visible()}>
                   {(sub) => (
-                    <A
+                    <a
                       href={`/dashboard/${sub.id}`}
                       class="border-line-light bg-base-light dark:border-line-dark dark:bg-base-dark flex items-center gap-3 rounded-2xl border p-4 text-right transition-all hover:border-cyan-200 hover:bg-cyan-50 hover:shadow-sm dark:hover:border-cyan-700 dark:hover:bg-cyan-900/20"
                     >
@@ -120,7 +116,7 @@ export default function Dashboard() {
                         <p class="text-ink-muted-light text-[11px]">{sub.id}</p>
                       </div>
                       <span class="text-slate-300 dark:text-slate-600">←</span>
-                    </A>
+                    </a>
                   )}
                 </For>
               </div>

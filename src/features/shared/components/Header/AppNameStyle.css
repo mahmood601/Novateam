@@ -1,0 +1,78 @@
+/* حركة خفيفة لقبعة سانتا */
+.nova-santa-hat {
+  transform-origin: bottom center;
+  animation: nova-hat-sway 3.2s ease-in-out infinite;
+}
+
+@keyframes nova-hat-sway {
+  0%,
+  100% {
+    transform: rotate(-14deg);
+  }
+  50% {
+    transform: rotate(-6deg);
+  }
+}
+
+/* تساقط ثلج ناعم خلف/حول كلمة Nova */
+.nova-snow {
+  position: absolute;
+  inset: -6px -10px;
+  overflow: hidden;
+  pointer-events: none;
+  border-radius: 9999px;
+}
+
+.nova-snow i {
+  position: absolute;
+  top: -4px;
+  width: 3px;
+  height: 3px;
+  border-radius: 9999px;
+  background: currentColor;
+  opacity: 0.45;
+  animation: nova-snow-fall 2.6s linear infinite;
+}
+
+.nova-snow i:nth-child(1) {
+  left: 14%;
+  animation-delay: 0s;
+}
+.nova-snow i:nth-child(2) {
+  left: 38%;
+  animation-delay: 0.7s;
+  width: 2px;
+  height: 2px;
+}
+.nova-snow i:nth-child(3) {
+  left: 66%;
+  animation-delay: 1.3s;
+}
+.nova-snow i:nth-child(4) {
+  left: 86%;
+  animation-delay: 1.9s;
+  width: 2px;
+  height: 2px;
+}
+
+@keyframes nova-snow-fall {
+  0% {
+    transform: translateY(0) translateX(0);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.55;
+  }
+  100% {
+    transform: translateY(34px) translateX(4px);
+    opacity: 0;
+  }
+}
+
+/* احترام إعداد تقليل الحركة */
+@media (prefers-reduced-motion: reduce) {
+  .nova-santa-hat,
+  .nova-snow i {
+    animation: none;
+  }
+}

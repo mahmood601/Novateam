@@ -1,5 +1,5 @@
 import { supabase } from "../../shared/services/supabase";
-import toast from "solid-toast";
+import { toast } from "solid-sonner";
 import { PassageUI } from "./types";
 
 export async function getPassages(subjectId: string): Promise<PassageUI[]> {

@@ -1,18 +1,24 @@
 import { useNavigate } from "@solidjs/router";
 import { useUser } from "../../shared/context/user";
 import { isSuperAdminRole } from "../../shared/lib/roles";
-import { createEffect, JSX, Show } from "solid-js";
+import { createEffect, Show } from "solid-js";
 
 // Nested inside AdminGate; only super-admin may see the children.
-export default function SuperAdminGate(props: { children?: JSX.Element }) {
+export default function SuperAdminGate(props: { children?: Element }) {
   const { user } = useUser();
   const navigate = useNavigate();
-
-  createEffect(() => {
-    if (user() && !isSuperAdminRole(user()?.role)) {
-      navigate("/dashboard", { replace: true });
-    }
-  });
+  createEffect(
+    () => {
+      const current = user();
+      return Boolean(current && !isSuperAdminRole(current.role));
+    },
+    (shouldRedirect) => {
+      if (shouldRedirect) {
+        navigate("/dashboard", { replace: true });
+      }
+    },
+    { defer: true }
+  );
 
   return (
     <Show

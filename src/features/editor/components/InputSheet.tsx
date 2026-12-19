@@ -2,8 +2,8 @@
 // doctor name). It lives in the editor's bottom dock, so it sits right
 // above the keyboard on phones.
 
-import { createSignal, For, onMount, Show } from "solid-js";
-import { X } from "lucide-solid";
+import { createSignal, For, onSettled, Show } from "solid-js";
+import { X } from "@lucide/solid";
 
 export type InputField = {
   key: string;
@@ -39,7 +39,7 @@ export default function InputSheet(props: { request: InputRequest }) {
   );
   let firstInput: HTMLInputElement | undefined;
 
-  onMount(() => {
+  onSettled(() => {
     // Small delay so the sheet is laid out before the keyboard opens.
     setTimeout(() => {
       firstInput?.focus();

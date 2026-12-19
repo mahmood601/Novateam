@@ -1,14 +1,12 @@
 import {
   For,
-  Index,
   Show,
   createEffect,
   createMemo,
   createSignal,
-  on,
   onCleanup,
 } from "solid-js";
-import { X } from "lucide-solid";
+import { X } from "@lucide/solid";
 import {
   blockSnippet,
   isNoteBlock,
@@ -91,15 +89,13 @@ export default function LectureNotes(props: Props) {
 
   // ---- load notes whenever the lecture changes ----
   createEffect(
-    on(
-      () => [props.subjectId, props.seasonId] as const,
-      ([subjectId, seasonId]) => {
-        setNotes(loadNotes(subjectId, seasonId));
-        setEditing(null);
-        setListOpen(false);
-        setSaveError(false);
-      },
-    ),
+    () => [props.subjectId, props.seasonId] as const,
+    ([subjectId, seasonId]) => {
+      setNotes(loadNotes(subjectId, seasonId));
+      setEditing(null);
+      setListOpen(false);
+      setSaveError(false);
+    },
   );
 
   // ---- block positions ----
@@ -122,30 +118,28 @@ export default function LectureNotes(props: Props) {
   // Re-read the blocks every time the lecture HTML is re-injected, and keep
   // positions in sync while images / diagrams / fonts change the layout.
   createEffect(
-    on(
-      () => [props.container, props.tick] as const,
-      ([el]) => {
-        if (!el) {
-          blocks = [];
-          setGeometry([]);
-          setSnippets([]);
-          return;
-        }
-        blocks = Array.from(el.children) as HTMLElement[];
-        setSnippets(blocks.map(blockSnippet));
-        schedule();
+    () => [props.container, props.tick] as const,
+    ([el]) => {
+      if (!el) {
+        blocks = [];
+        setGeometry([]);
+        setSnippets([]);
+        return;
+      }
+      blocks = Array.from(el.children) as HTMLElement[];
+      setSnippets(blocks.map(blockSnippet));
+      schedule();
 
-        const ro = new ResizeObserver(schedule);
-        ro.observe(el);
-        blocks.forEach((b) => ro.observe(b));
-        window.addEventListener("resize", schedule);
-        void document.fonts?.ready.then(schedule);
-        onCleanup(() => {
-          ro.disconnect();
-          window.removeEventListener("resize", schedule);
-        });
-      },
-    ),
+      const ro = new ResizeObserver(schedule);
+      ro.observe(el);
+      blocks.forEach((b) => ro.observe(b));
+      window.addEventListener("resize", schedule);
+      void document.fonts?.ready.then(schedule);
+      return () => {
+        ro.disconnect();
+        window.removeEventListener("resize", schedule);
+      };
+    },
   );
 
   // ---- which block is hovered / tapped (drives the add-note button) ----
@@ -153,44 +147,47 @@ export default function LectureNotes(props: Props) {
   // hovered (mouse) or tapped (touch, where hover does not exist).
   const [hoverIdx, setHoverIdx] = createSignal<number | null>(null);
 
-  createEffect(() => {
-    const el = props.container;
-    if (!el) return;
+  createEffect(
+    () => props.container,
+    (el) => {
+      if (!el) return;
 
-    // Top-level block (direct child of the container) that holds `target`.
-    const blockOf = (target: EventTarget | null) => {
-      let n = target as HTMLElement | null;
-      while (n && n.parentElement !== el) n = n.parentElement;
-      return n ? blocks.indexOf(n) : -1;
-    };
-    // Touch browsers also fire EMULATED mouse events after a tap. Without
-    // this guard, tapping the button itself made the emulated mouseleave of
-    // the paragraph hide the button before the click reached it.
-    let touchMode = false;
-    const onPointerDown = (e: PointerEvent) => {
-      touchMode = e.pointerType !== "mouse";
-    };
-    const onOver = (e: MouseEvent) => {
-      if (touchMode && e.type === "mouseover") return;
-      const i = blockOf(e.target);
-      setHoverIdx(i >= 0 ? i : null);
-    };
-    const onLeave = () => {
-      if (!touchMode) setHoverIdx(null);
-    };
+      // Top-level block (direct child of the container) that holds `target`.
+      const blockOf = (target: EventTarget | null) => {
+        let n = target as HTMLElement | null;
+        while (n && n.parentElement !== el) n = n.parentElement;
+        return n ? blocks.indexOf(n) : -1;
+      };
+      // Touch browsers also fire EMULATED mouse events after a tap. Without
+      // this guard, tapping the button itself made the emulated mouseleave of
+      // the paragraph hide the button before the click reached it.
+      let touchMode = false;
+      const onPointerDown = (e: PointerEvent) => {
+        touchMode = e.pointerType !== "mouse";
+      };
+      const onOver = (e: MouseEvent) => {
+        if (touchMode && e.type === "mouseover") return;
+        const i = blockOf(e.target);
+        setHoverIdx(i >= 0 ? i : null);
+      };
+      const onLeave = () => {
+        if (!touchMode) setHoverIdx(null);
+      };
 
-    window.addEventListener("pointerdown", onPointerDown, true);
-    el.addEventListener("mouseover", onOver);
-    el.addEventListener("click", onOver); // touch: tap a paragraph
-    el.addEventListener("mouseleave", onLeave);
-    onCleanup(() => {
-      window.removeEventListener("pointerdown", onPointerDown, true);
-      el.removeEventListener("mouseover", onOver);
-      el.removeEventListener("click", onOver);
-      el.removeEventListener("mouseleave", onLeave);
-      setHoverIdx(null);
-    });
-  });
+      window.addEventListener("pointerdown", onPointerDown, true);
+      el.addEventListener("mouseover", onOver);
+      el.addEventListener("click", onOver); // touch: tap a paragraph
+      el.addEventListener("mouseleave", onLeave);
+
+      return () => {
+        window.removeEventListener("pointerdown", onPointerDown, true);
+        el.removeEventListener("mouseover", onOver);
+        el.removeEventListener("click", onOver);
+        el.removeEventListener("mouseleave", onLeave);
+        setHoverIdx(null);
+      };
+    },
+  );
 
   // ---- which note belongs to which block ----
   const resolved = createMemo(() => {
@@ -232,7 +229,8 @@ export default function LectureNotes(props: Props) {
 
     if (!text) {
       // Saving an empty note on an existing one = delete it.
-      if (existing && !persist(notes().filter((n) => n.id !== existing.id))) return;
+      if (existing && !persist(notes().filter((n) => n.id !== existing.id)))
+        return;
       setEditing(null);
       return;
     }
@@ -266,16 +264,19 @@ export default function LectureNotes(props: Props) {
   };
 
   // Esc closes whichever sheet is open.
-  createEffect(() => {
-    if (editing() === null && !listOpen()) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      setEditing(null);
-      setListOpen(false);
-    };
-    window.addEventListener("keydown", onKey);
-    onCleanup(() => window.removeEventListener("keydown", onKey));
-  });
+  createEffect(
+    () => editing() !== null || listOpen(),
+    (isOpen) => {
+      if (!isOpen) return;
+      const onKey = (e: KeyboardEvent) => {
+        if (e.key !== "Escape") return;
+        setEditing(null);
+        setListOpen(false);
+      };
+      window.addEventListener("keydown", onKey);
+      return () => window.removeEventListener("keydown", onKey);
+    },
+  );
 
   const editingNote = () => {
     const block = editing();
@@ -290,7 +291,7 @@ export default function LectureNotes(props: Props) {
     <>
       {/* Gutter buttons — one per block, aligned to the block's top */}
       <div ref={layerEl} class="nova-notes-layer">
-        <Index each={geometry()}>
+        <For each={geometry()} keyed={false}>
           {(g, i) => (
             <Show when={g().show}>
               <Show when={resolved().byBlock.has(i)}>
@@ -301,21 +302,29 @@ export default function LectureNotes(props: Props) {
               </Show>
               <button
                 type="button"
-                class="nova-note-btn"
-                classList={{
-                  "has-note": resolved().byBlock.has(i),
-                  "is-hover": hoverIdx() === i,
-                }}
+                class={[
+                  "nova-note-btn",
+                  {
+                    "has-note": resolved().byBlock.has(i),
+                    "is-hover": hoverIdx() === i,
+                  },
+                ]}
                 style={{ top: `${g().top}px` }}
-                aria-label={resolved().byBlock.has(i) ? "عرض الملاحظة" : "إضافة ملاحظة"}
-                title={resolved().byBlock.has(i) ? "ملاحظتك على هذه الفقرة" : "إضافة ملاحظة"}
+                aria-label={
+                  resolved().byBlock.has(i) ? "عرض الملاحظة" : "إضافة ملاحظة"
+                }
+                title={
+                  resolved().byBlock.has(i)
+                    ? "ملاحظتك على هذه الفقرة"
+                    : "إضافة ملاحظة"
+                }
                 onClick={() => openEditor(i)}
               >
                 <PencilIcon />
               </button>
             </Show>
           )}
-        </Index>
+        </For>
       </div>
 
       {/* Shows only once the user has at least one note on this lecture */}
@@ -341,8 +350,10 @@ export default function LectureNotes(props: Props) {
             dir="rtl"
             role="dialog"
             aria-label="ملاحظة"
-            class="dark:bg-lighter-dark-1 w-full max-w-md rounded-t-3xl bg-surface-light p-4 pb-6"
-            style={{ "padding-bottom": "max(1.5rem, env(safe-area-inset-bottom))" }}
+            class="dark:bg-lighter-dark-1 bg-surface-light w-full max-w-md rounded-t-3xl p-4 pb-6"
+            style={{
+              "padding-bottom": "max(1.5rem, env(safe-area-inset-bottom))",
+            }}
             onClick={(e) => e.stopPropagation()}
           >
             <div class="mb-2 flex items-center justify-between">
@@ -365,7 +376,7 @@ export default function LectureNotes(props: Props) {
               rows={5}
               value={draft()}
               placeholder="اكتب ملاحظتك هنا… (تُحفظ على هذا الجهاز فقط)"
-              class="focus:border-main dark:border-lighter-dark-2 w-full resize-none rounded-xl border-2 border-line-light bg-transparent p-3 outline-none"
+              class="focus:border-main dark:border-lighter-dark-2 border-line-light w-full resize-none rounded-xl border-2 bg-transparent p-3 outline-none"
               style={{ "font-size": "16px" }}
               onInput={(e) => setDraft(e.currentTarget.value)}
             />
@@ -420,8 +431,10 @@ export default function LectureNotes(props: Props) {
             dir="rtl"
             role="dialog"
             aria-label="ملاحظاتي"
-            class="dark:bg-lighter-dark-1 flex max-h-[80dvh] w-full max-w-md flex-col rounded-t-3xl bg-surface-light p-4"
-            style={{ "padding-bottom": "max(1.5rem, env(safe-area-inset-bottom))" }}
+            class="dark:bg-lighter-dark-1 bg-surface-light flex max-h-[80dvh] w-full max-w-md flex-col rounded-t-3xl p-4"
+            style={{
+              "padding-bottom": "max(1.5rem, env(safe-area-inset-bottom))",
+            }}
             onClick={(e) => e.stopPropagation()}
           >
             <div class="mb-3 flex items-center justify-between">
@@ -441,7 +454,7 @@ export default function LectureNotes(props: Props) {
                 {({ note, block }) => {
                   const orphan = () => resolved().ready && block === -1;
                   return (
-                    <li class="dark:border-lighter-dark-2 rounded-xl border border-line-light p-3">
+                    <li class="dark:border-lighter-dark-2 border-line-light rounded-xl border p-3">
                       <button
                         type="button"
                         class="block w-full text-start"
@@ -449,7 +462,9 @@ export default function LectureNotes(props: Props) {
                         onClick={() => jumpTo(block)}
                       >
                         <span class="nova-note-quote">{note.snip}</span>
-                        <span class="mt-1 block whitespace-pre-wrap text-sm">{note.text}</span>
+                        <span class="mt-1 block text-sm whitespace-pre-wrap">
+                          {note.text}
+                        </span>
                       </button>
                       <div class="mt-2 flex items-center gap-3 text-xs">
                         <Show

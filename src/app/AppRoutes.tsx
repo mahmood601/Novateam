@@ -1,5 +1,11 @@
-import { Navigate, Route, useParams, useSearchParams } from "@solidjs/router";
-import { lazy, Suspense, ParentProps } from "solid-js";
+import {
+  createRouter,
+  defineRoutes,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from "@solidjs/router";
+import { lazy, Loading, onSettled, type ParentProps } from "solid-js";
 import SubjectsPage from "../features/shared/pages/SubjectsPage";
 import AuthCallback from "../features/shared/components/auth/AuthCallback";
 import NotFound from "../features/shared/pages/NotFound";
@@ -30,54 +36,42 @@ const WeakQuestionsPage = lazy(() => import("../features/quizzes/pages/WeakQuest
 const Privacy = lazy(() => import("../features/shared/pages/Privacy"));
 const LecturesListPage = lazy(() => import("../features/lectures/pages/LecturesListPage"));
 const LectureViewPage = lazy(() => import("../features/lectures/pages/LectureViewPage"));
-
-// The print center (lecture + questions printing) pulls in tiptap + every editor
-// extension + diagram renderer, so it stays lazy: it is only downloaded when a
-// supervisor opens /dashboard/:subject/print.
 const PrintCenter = lazy(() => import("../features/print/pages/PrintCenter"));
 
-// Old public URLs (/print?subject=..&season=.. and /print/:subject/print-questions)
-// now forward to the supervisors-only print center. Students who follow an old
-// link are bounced by AdminGate.
 function LegacyLecturePrintRedirect() {
   const [q] = useSearchParams();
-  const href = () =>
-    q.subject
+  const navigate = useNavigate();
+  onSettled(() => {
+    const href = q.subject
       ? `/dashboard/${q.subject}/print?tab=lecture${q.season ? `&season=${q.season}` : ""}`
       : "/dashboard";
-  return <Navigate href={href()} />;
-}
-function LegacyQuestionsPrintRedirect() {
-  const params = useParams();
-  return <Navigate href={`/dashboard/${params.subject}/print?tab=questions`} />;
+    navigate(href, { replace: true });
+  });
+  return null;
 }
 
-// Landing is only for signed-out visitors; returning users never need it.
-// It's a public route (outside ProtectedLayout's Suspense), so it brings its own.
+function LegacyQuestionsPrintRedirect() {
+  const params = useParams();
+  const navigate = useNavigate();
+  onSettled(() => {
+    navigate(`/dashboard/${params.subject}/print?tab=questions`, { replace: true });
+  });
+  return null;
+}
+
 const LandingLazy = lazy(() => import("@/features/shared/pages/Landing"));
 function LandingRoute() {
   return (
-    <Suspense fallback={null}>
+    <Loading fallback={null}>
       <LandingLazy />
-    </Suspense>
+    </Loading>
   );
 }
 
-/**
- * غلاف يحمي المسارات. The shared layout owns the content Suspense boundary so
- * the application chrome remains mounted while a lazy page loads.
- */
 function ProtectedLayout(props: ParentProps) {
-  return (
-    <AuthGate>
-      {props.children}
-    </AuthGate>
-  );
+  return <AuthGate>{props.children}</AuthGate>;
 }
 
-// ── Permission-aware route wrappers ──────────────────────────────────────────
-// AdminGate only checks "is this person staff at all?". These check the actual
-// grant. They are a UI convenience: Postgres (RLS) enforces the same rules.
 function ManageGate(props: ParentProps) {
   return (
     <PermGate scope="subjects" min="manage" any>
@@ -85,6 +79,7 @@ function ManageGate(props: ParentProps) {
     </PermGate>
   );
 }
+
 const ManageSectionsRoute = () => (
   <PermGate scope="subjects" min="manage" subjectParam>
     <ManageSections />
@@ -110,66 +105,70 @@ const ManageAdminsRoute = () => (
     <ManageAdmins />
   </PermGate>
 );
-// The question classifier edits questions, so it follows the "quiz" grant
-// (publisher level or higher) instead of being open to every admin.
 const ClassifierRoute = () => (
   <PermGate scope="quiz" min="publish" any>
     <ClassifierPage />
   </PermGate>
 );
 
-export default function AppRoutes() {
-  return (
-    <>
-      {/* ========== صفحات عامة (بدون تسجيل) ========== */}
-      <Route path="/landing" component={LandingRoute} />
-      <Route path="/auth/callback" component={AuthCallback} />
-      <Route path="/privacy" component={Privacy} />
+export const routes = defineRoutes([
+  // ========== صفحات عامة (بدون تسجيل) ==========
+  { path: "/landing", component: LandingRoute },
+  { path: "/auth/callback", component: AuthCallback },
+  { path: "/privacy", component: Privacy },
 
-      {/* ========== المسارات المحمية تحت غلاف موحد ========== */}
-      <Route path="/" component={ProtectedLayout}>
-        <Route path="/" component={SubjectsPage} />
-        <Route path="/profile" component={Profile} />
-        <Route path="/search" component={SearchPage} />
-        <Route path="/stats" component={StatsPage} />
-        <Route path="/settings" component={Settings} />
-        <Route path="/status" component={StatusPage} />
+  // ========== المسارات المحمية تحت غلاف موحد ==========
+  {
+    path: "/",
+    component: ProtectedLayout,
+    children: [
+      { path: "/", component: SubjectsPage },
+      { path: "/profile", component: Profile },
+      { path: "/search", component: SearchPage },
+      { path: "/stats", component: StatsPage },
+      { path: "/settings", component: Settings },
+      { path: "/status", component: StatusPage },
 
-        <Route path="/:subject" component={SelectMenu} />
-        <Route path="/:subject/weak" component={WeakQuestionsPage} />
-        <Route path="/:subject/favorite" component={FavoritesPage} />
-        <Route path="/:subject/lectures" component={LecturesListPage} />
-        <Route path="/:subject/lectures/:seasonId" component={LectureViewPage} />
-        <Route path="/:subject/quiz" component={Quiz} />
-        <Route path="/:subject/:section" component={Quiz} />
+      { path: "/:subject", component: SelectMenu },
+      { path: "/:subject/weak", component: WeakQuestionsPage },
+      { path: "/:subject/favorite", component: FavoritesPage },
+      { path: "/:subject/lectures", component: LecturesListPage },
+      { path: "/:subject/lectures/:seasonId", component: LectureViewPage },
+      { path: "/:subject/quiz", component: Quiz },
+      { path: "/:subject/:section", component: Quiz },
 
-        {/* مسارات الـ Dashboard */}
-        <Route path="/dashboard" component={AdminGate}>
-          <Route path="/" component={Dashboard} />
-          {/* أداة تصنيف الأسئلة متاحة من داخل لوحة الأدمن */}
-          <Route path="/classifier" component={ClassifierRoute} />
-          {/* Needs a "subjects" grant (super-admins always pass) */}
-          <Route path="/manage" component={ManageGate}>
-            <Route path="/" component={ManageSubjects} />
-            <Route path="/:subject" component={ManageSectionsRoute} />
-          </Route>
-          {/* Needs the "admins" grant: promote / grant / demote */}
-          <Route path="/admins" component={ManageAdminsRoute} />
-          <Route path="/:subject" component={SectionPicker} />
-          <Route path="/:subject/edit-quiz" component={QuizEditorRoute} />
-          <Route path="/:subject/edit-lecture" component={LectureEditorRoute} />
-          <Route path="/:subject/edit-lecture/:season/editor" component={LectureWriterRoute} />
-          {/* مركز الطباعة: طباعة المحاضرة + الأسئلة (للمشرفين فقط عبر AdminGate أعلاه) */}
-          <Route path="/:subject/print" component={PrintCenter} />
-        </Route>
+      // مسارات الـ Dashboard
+      {
+        path: "/dashboard",
+        component: AdminGate,
+        children: [
+          { path: "/", component: Dashboard },
+          { path: "/classifier", component: ClassifierRoute },
+          {
+            path: "/manage",
+            component: ManageGate,
+            children: [
+              { path: "/", component: ManageSubjects },
+              { path: "/:subject", component: ManageSectionsRoute },
+            ],
+          },
+          { path: "/admins", component: ManageAdminsRoute },
+          { path: "/:subject", component: SectionPicker },
+          { path: "/:subject/edit-quiz", component: QuizEditorRoute },
+          { path: "/:subject/edit-lecture", component: LectureEditorRoute },
+          { path: "/:subject/edit-lecture/:season/editor", component: LectureWriterRoute },
+          { path: "/:subject/print", component: PrintCenter },
+        ],
+      },
 
-        {/* روابط الطباعة القديمة → تُحوَّل لمركز الطباعة */}
-        <Route path="/print" component={LegacyLecturePrintRedirect} />
-        <Route path="/print/:subject/print-questions" component={LegacyQuestionsPrintRedirect} />
-      </Route>
+      // روابط الطباعة القديمة → تُحوَّل لمركز الطباعة
+      { path: "/print", component: LegacyLecturePrintRedirect },
+      { path: "/print/:subject/print-questions", component: LegacyQuestionsPrintRedirect },
+    ],
+  },
 
-      {/* Catch-all للمسارات غير الموجودة */}
-      <Route path="*" component={NotFound} />
-    </>
-  );
-}
+  // Catch-all للمسارات غير الموجودة
+  { path: "*", component: NotFound },
+]);
+
+export const Router = createRouter({ routes });

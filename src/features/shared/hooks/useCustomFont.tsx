@@ -1,4 +1,4 @@
-import { createSignal, onMount } from "solid-js";
+import { createSignal, onSettled } from "solid-js";
 import {
   getCustomFont,
   saveCustomFont,
@@ -13,10 +13,16 @@ export function useCustomFont() {
   const [isSaving, setIsSaving] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
 
-  onMount(async () => {
-    const record = await getCustomFont();
-    setFontName(record?.name ?? null);
+onSettled(() => {
+  let cancelled = false;
+  void getCustomFont().then((record) => {
+    if (!cancelled) setFontName(record?.name ?? null);
   });
+  return () => {
+    cancelled = true;
+  };
+});
+
 
   async function uploadFont(file: File) {
     setError(null);

@@ -1,5 +1,5 @@
 import { createSignal, For, Show } from "solid-js";
-import toast from "solid-toast";
+import { toast } from "solid-sonner";
 import { supabase } from "../../shared/services/supabase";
 import type { Section } from "../services/types";
 import { setQuestionsStatus } from "../services/questions";

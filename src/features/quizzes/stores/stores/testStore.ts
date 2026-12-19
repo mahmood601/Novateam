@@ -1,4 +1,4 @@
-import { createStore } from "solid-js/store";
+import { createStore } from "solid-js";
 
 export const [stateStore, setStateStore] = createStore({
   numberOfCorrect: 0,

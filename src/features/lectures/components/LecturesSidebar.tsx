@@ -1,5 +1,4 @@
-import { createResource, createMemo, For, Show } from "solid-js";
-import { A } from "@solidjs/router";
+import { createMemo, For, isPending, Show } from "solid-js";
 import { syncAndGetLectures } from "../services/local/indexeddb/lectures";
 import {
   syncAndGetSections,
@@ -13,16 +12,12 @@ interface Props {
 
 export default function LecturesSidebar(props: Props) {
   // قائمة المحاضرات (metadata من الكاش المحلي، stale-while-revalidate)
-  const [lectures] = createResource(
-    () => props.subjectId,
-    (subjectId) => syncAndGetLectures(subjectId),
-  );
+  const lectures = createMemo(() => syncAndGetLectures(props.subjectId));
 
   // أسماء الفصول (sections بنوع season) — نفس الجدول المحلي اللي تستخدمه
   // الكويزات أصلاً، عشان نعرض اسم حقيقي بدل "الفصل 3"
-  const [seasons] = createResource(
-    () => props.subjectId,
-    (subjectId) => syncAndGetSections(subjectId).then(() => getSeasons(subjectId)),
+  const seasons = createMemo(() =>
+    syncAndGetSections(props.subjectId).then(() => getSeasons(props.subjectId)),
   );
 
   const seasonName = (seasonId: number) =>
@@ -40,7 +35,7 @@ export default function LecturesSidebar(props: Props) {
     >
 
       <Show
-        when={!lectures.loading}
+        when={!isPending(() => lectures())}
         fallback={<p class="p-4 text-sm opacity-60">جاري التحميل...</p>}
       >
         <Show
@@ -53,14 +48,12 @@ export default function LecturesSidebar(props: Props) {
             <For each={sortedLectures()}>
               {(lecture) => (
                 <li>
-                  <A
+                  <a
                     href={`/${props.subjectId}/lectures/${lecture.season_id}`}
-                    end
-                    class="block rounded-lg px-3 py-2 text-sm opacity-80 transition hover:bg-[var(--sidebar-accent)] hover:opacity-100"
-                    activeClass="bg-[var(--sidebar-accent)] font-bold opacity-100"
+                    class="block rounded-lg px-3 py-2 text-sm opacity-80 transition hover:bg-[var(--sidebar-accent)] hover:opacity-100 aria-[current=page]:bg-[var(--sidebar-accent)] aria-[current=page]:font-bold aria-[current=page]:opacity-100"
                   >
                     {seasonName(lecture.season_id)}
-                  </A>
+                  </a>
                 </li>
               )}
             </For>

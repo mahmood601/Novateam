@@ -1,4 +1,4 @@
-import { A, useNavigate, useParams } from "@solidjs/router";
+import { useNavigate, useParams } from "@solidjs/router";
 import { Show } from "solid-js";
 import { useUser } from "../../shared/context/user";
 
@@ -32,7 +32,7 @@ export default function SubjectHub() {
         >
           <div class="flex flex-col gap-4">
             <Show when={canQuiz()}>
-              <A
+              <a
                 href={`/dashboard/${subjectId()}/edit-quiz`}
                 class="flex items-center gap-4 rounded-[2rem] bg-surface-light p-6 text-right shadow-sm transition-all hover:shadow-md active:scale-[0.98] dark:bg-surface-dark"
               >
@@ -45,7 +45,7 @@ export default function SubjectHub() {
                     الأسئلة، المقالات، والمقترحات
                   </p>
                 </div>
-              </A>
+              </a>
             </Show>
 
             <Show when={canLecture()}>
@@ -68,7 +68,7 @@ export default function SubjectHub() {
             </Show>
 
             {/* مركز الطباعة (محاضرات + أسئلة) — كل تبويب بداخله يتبع صلاحيته */}
-            <A
+            <a
               href={`/dashboard/${subjectId()}/print`}
               class="flex items-center gap-4 rounded-[2rem] bg-surface-light p-6 text-right shadow-sm transition-all hover:shadow-md active:scale-[0.98] dark:bg-surface-dark"
             >
@@ -81,7 +81,7 @@ export default function SubjectHub() {
                   طباعة المحاضرات والأسئلة (PDF)
                 </p>
               </div>
-            </A>
+            </a>
           </div>
         </Show>
       </div>

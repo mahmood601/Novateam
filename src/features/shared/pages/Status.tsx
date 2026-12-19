@@ -6,7 +6,7 @@
  * لا تتطلب تسجيل دخول
  */
 
-import { createMemo, createResource, createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, Errored, For, isPending, refresh, Show } from "solid-js";
 import { supabase } from "../services/supabase";
 
 type SubjectRow = { id: string; name: string };
@@ -88,22 +88,18 @@ async function fetchSections(): Promise<SubjectSections[]> {
 }
 
 export default function SectionsPage() {
-  const [data, { refetch }] = createResource(fetchSections);
+  const data = createMemo(fetchSections);
   const [activeId, setActiveId] = createSignal<string | null>(null);
 
-  // اختر أول مادة تلقائياً
-  createMemo(() => {
+  // اختر أول مادة تلقائياً بدون كتابة signal داخل createMemo
+  const active = createMemo(() => {
     const list = data();
-    if (list && list.length > 0 && activeId() === null) {
-      setActiveId(list[0].id);
-    }
+    if (!list || list.length === 0) return null;
+    return list.find((s) => s.id === activeId()) ?? list[0];
   });
 
-  const active = createMemo(
-    () => data()?.find((s) => s.id === activeId()) ?? null,
-  );
-
   return (
+    <Errored fallback={<div class="mx-4 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-500 dark:bg-red-900/20">حدث خطأ أثناء تحميل البيانات</div>}>
     <div class="bg-darker-light-1 dark:bg-main-dark min-h-screen" dir="rtl">
       <div class="mx-auto max-w-xl">
         {/* ─── Header ─── */}
@@ -112,12 +108,12 @@ export default function SectionsPage() {
             <h1 class="text-lg font-bold">تصنيف الأقسام</h1>
             <p class="text-xs text-ink-muted-light">الدورات والفصول لكل مادة</p>
           </div>
-          <RefreshButton loading={data.loading} onClick={refetch} />
+          <RefreshButton loading={isPending(() => data())} onClick={() => refresh(data)} />
         </header>
 
         {/* ─── Tabs (المواد) ─── */}
 
-        <Show when={!data.loading} fallback={<TabsSkeleton />}>
+        <Show when={!isPending(() => data())} fallback={<TabsSkeleton />}>
           <div class="scrollbar-none w-11/12 justify-self-center rounded-full bg-darker-light-2 dark:bg-lighter-dark-2 flex content-center gap-2 overflow-x-auto px-2 py-2 mb-3">
             <For each={data()}>
               {(subject) => (
@@ -128,10 +124,10 @@ export default function SectionsPage() {
                   class="flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-bold whitespace-nowrap transition"
                   style={{
                     background:
-                      activeId() === subject.id
+                      active()?.id === subject.id
                         ? "var(--color-main)"
                         : "",
-                    color: activeId() === subject.id ? "#fff" : undefined,
+                    color: active()?.id === subject.id ? "#fff" : undefined,
                   }}
                 >
                   {subject.name}
@@ -192,11 +188,10 @@ export default function SectionsPage() {
                   <For each={subject().years}>
                     {(year, idx) => (
                       <div
-                        class="flex items-center gap-3 py-2.5"
-                        classList={{
+                        class={["flex items-center gap-3 py-2.5", {
                           "border-b border-darker-light-1 dark:border-lighter-dark-2":
                             idx() < subject().years.length - 1,
-                        }}
+                        }]}
                       >
                         <span class="text-sm">{YEAR_EMOJIS[idx() % YEAR_EMOJIS.length]}</span>
                         <span class="flex-1 text-sm font-bold">{year.name}</span>
@@ -226,21 +221,17 @@ export default function SectionsPage() {
           )}
         </Show>
 
-        <Show when={data.loading}>
+        <Show when={isPending(() => data())}>
           <ContentSkeleton />
         </Show>
 
-        <Show when={data.error}>
-          <div class="mx-4 rounded-2xl bg-red-50 dark:bg-red-900/20 px-4 py-3 text-sm text-red-500">
-            حدث خطأ أثناء تحميل البيانات
-          </div>
-        </Show>
 
         <p class="pb-4 text-center text-[11px] text-ink-muted-light">
           يتحدث مباشرة من قاعدة البيانات
         </p>
       </div>
     </div>
+    </Errored>
   );
 }
 
@@ -256,11 +247,10 @@ function SeasonsCard(props: { seasons: SeasonEntry[] }) {
         <For each={props.seasons}>
           {(season, idx) => (
             <div
-              class="flex items-center gap-3 py-2.5"
-              classList={{
+              class={["flex items-center gap-3 py-2.5", {
                 "border-b border-darker-light-1 dark:border-lighter-dark-2":
                   idx() < props.seasons.length - 1,
-              }}
+              }]}
             >
               <span class="text-sm">{SEASON_BULLET}</span>
               <span class="flex-1 truncate text-xs">{season.name}</span>
@@ -320,8 +310,7 @@ function RefreshButton(props: { loading: boolean; onClick: () => void }) {
         stroke-width="2"
         stroke-linecap="round"
         stroke-linejoin="round"
-        class="size-4"
-        classList={{ "animate-spin": props.loading }}
+        class={["size-4", { "animate-spin": props.loading }]}
       >
         <path d="M21 12a9 9 0 1 1-2.64-6.36" />
         <path d="M21 3v6h-6" />

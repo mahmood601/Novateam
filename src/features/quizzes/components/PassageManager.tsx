@@ -1,4 +1,4 @@
-import { createResource, createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, For, refresh, Show } from "solid-js";
 import { deletePassage, getPassages, updatePassage } from "../services/passages";
 import type { PassageUI } from "../services/types";
 import { useUser } from "../../shared/context/user";
@@ -8,7 +8,7 @@ export function PassageManager(props: { subjectId: string }) {
   // passages have no draft/pending state: editing needs "publish", deleting "manage"
   const canEditPassage = () => can("quiz", props.subjectId, "publish");
   const canDeletePassage = () => can("quiz", props.subjectId, "manage");
-  const [passages, { refetch }] = createResource(() => getPassages(props.subjectId));
+  const passages = createMemo(() => getPassages(props.subjectId));
   const [editingId, setEditingId] = createSignal<string | null>(null);
   const [editText, setEditText] = createSignal("");
   const [savingId, setSavingId] = createSignal<string | null>(null);
@@ -25,12 +25,12 @@ export function PassageManager(props: { subjectId: string }) {
     setSavingId(null);
     if (!ok) return; // keep the editor open so the text isn't lost
     setEditingId(null);
-    refetch();
+    refresh(passages);
   };
 
   const handleDelete = async (id: string) => {
     if (!confirm("هل أنت متأكد من حذف هذه المقالة؟ سيتم إلغاء ربطها بجميع الأسئلة.")) return;
-    if (await deletePassage(id)) refetch();
+    if (await deletePassage(id)) refresh(passages);
   };
 
   return (

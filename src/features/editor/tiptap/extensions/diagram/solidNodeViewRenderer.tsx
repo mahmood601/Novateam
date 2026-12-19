@@ -1,4 +1,4 @@
-import { render } from "solid-js/web";
+import { render } from "@solidjs/web";
 import { createSignal } from "solid-js";
 import type { NodeViewRenderer } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
@@ -10,10 +10,9 @@ export const solidDiagramNodeView: NodeViewRenderer = ({
   getPos,
   extension,
 }) => {
-  const [currentNode, setCurrentNode] = createSignal(node);
-  const [selected, setSelected] = createSignal(false);
-
-  const mount = document.createElement("div");
+  const dom = document.createElement("div");
+  dom.setAttribute("data-node-view-wrapper", "");
+  dom.setAttribute("contenteditable", "false");
 
   const getPosition = () => {
     try {
@@ -40,33 +39,35 @@ export const solidDiagramNodeView: NodeViewRenderer = ({
     editor.view.dispatch(transaction);
   };
 
-  const dispose = render(
-    () => (
-      <DiagramView
-        node={currentNode()}
-        editor={editor}
-        getPos={getPosition}
-        updateAttributes={updateAttributes}
-        selected={selected()}
-        extension={extension}
-      />
-    ),
-    mount,
-  );
+  let destroyed = false;
+  let dispose: (() => void) | undefined;
+  let latestNode = node;
+  let latestSelected = false;
+  let setCurrentNode: ((n: ProseMirrorNode) => void) | undefined;
+  let setSelected: ((s: boolean) => void) | undefined;
 
-  const dom = mount.firstElementChild as HTMLElement | null;
+  // Defer createSignal + render() out of any Solid onSettled/effect scope.
+  queueMicrotask(() => {
+    if (destroyed) return;
 
-  if (!dom) {
-    dispose();
-    throw new Error("Diagram NodeView failed to mount");
-  }
+    dispose = render(() => {
+      const [currentNode, setNode] = createSignal(latestNode);
+      const [selected, setSel] = createSignal(latestSelected);
+      setCurrentNode = setNode;
+      setSelected = setSel;
 
-  // Preserve the NodeView wrapper behavior.
-  dom.setAttribute("data-node-view-wrapper", "");
-  dom.setAttribute("contenteditable", "false");
-
-  // Move the actual Solid root to become Tiptap's NodeView DOM.
-  mount.removeChild(dom);
+      return (
+        <DiagramView
+          node={currentNode()}
+          editor={editor}
+          getPos={getPosition}
+          updateAttributes={updateAttributes}
+          selected={selected()}
+          extension={extension}
+        />
+      );
+    }, dom);
+  });
 
   return {
     dom,
@@ -76,19 +77,22 @@ export const solidDiagramNodeView: NodeViewRenderer = ({
         return false;
       }
 
-      setCurrentNode(updatedNode);
+      latestNode = updatedNode;
+      setCurrentNode?.(updatedNode);
       return true;
     },
 
     selectNode() {
-      setSelected(true);
+      latestSelected = true;
+      setSelected?.(true);
     },
 
     deselectNode() {
-      setSelected(false);
+      latestSelected = false;
+      setSelected?.(false);
     },
 
-    stopEvent({ target, event }) {
+    stopEvent({ target }) {
       const element =
         target instanceof Element
           ? target
@@ -110,7 +114,8 @@ export const solidDiagramNodeView: NodeViewRenderer = ({
     },
 
     destroy() {
-      dispose();
+      destroyed = true;
+      dispose?.();
       dom.remove();
     },
   };

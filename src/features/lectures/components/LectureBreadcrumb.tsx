@@ -1,6 +1,5 @@
 import { For, Show } from "solid-js";
-import { A } from "@solidjs/router";
-import { ChevronLeft } from "lucide-solid";
+import { ChevronLeft } from "@lucide/solid";
 
 export interface BreadcrumbItem {
   label: string;
@@ -24,9 +23,9 @@ export default function LectureBreadcrumb(props: Props) {
               when={item.href}
               fallback={<span class="lecture-breadcrumb__current">{item.label}</span>}
             >
-              <A href={item.href!} class="lecture-breadcrumb__link shrink-0 text-nowrap overflow-hidden w-1/8">
+              <a href={item.href!} class="lecture-breadcrumb__link shrink-0 text-nowrap overflow-hidden w-1/8">
                 {item.label}
-              </A>
+              </a>
             </Show>
           </>
         )}

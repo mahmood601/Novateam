@@ -1,5 +1,5 @@
-import { createResource, createSignal, For, Show } from "solid-js";
-import toast from "solid-toast";
+import { createMemo, createSignal, Errored, For, isPending, refresh, Show } from "solid-js";
+import { toast } from "solid-sonner";
 import { useUser } from "../../shared/context/user";
 import {
   demoteUser,
@@ -50,8 +50,8 @@ export default function ManageAdmins() {
   const isSuper = () => user()?.role === "super-admin";
   const canDelegate = () => isSuper() || can("admins", null, "manage");
 
-  const [staff, { refetch }] = createResource(listStaff);
-  const [subjects] = createResource(listAllSubjects);
+  const staff = createMemo(listStaff);
+  const subjects = createMemo(listAllSubjects);
 
   const subjectName = (id: string | null) =>
     id === null ? "كل المواد" : (subjects()?.find((s) => s.id === id)?.name ?? id);
@@ -66,9 +66,8 @@ export default function ManageAdmins() {
     window.clearTimeout(timer);
     timer = window.setTimeout(() => setQuery(v.trim()), 300);
   };
-  const [hits] = createResource(
-    () => (query().length >= 2 ? query() : null),
-    searchUsersByName,
+  const hits = createMemo(() =>
+    query().length >= 2 ? searchUsersByName(query()) : Promise.resolve([]),
   );
 
   // ── what the form may offer (server re-checks everything) ─────
@@ -115,7 +114,7 @@ export default function ManageAdmins() {
     }
     toast.success("تم منح الصلاحية ✅");
     setForm(null);
-    refetch();
+    refresh(staff);
   };
 
   const revoke = async (g: Grant) => {
@@ -126,7 +125,7 @@ export default function ManageAdmins() {
       return;
     }
     toast.success("تم سحب الصلاحية");
-    refetch();
+    refresh(staff);
   };
 
   const demote = async (m: StaffMember) => {
@@ -137,7 +136,7 @@ export default function ManageAdmins() {
       return;
     }
     toast.success("تم التخفيض");
-    refetch();
+    refresh(staff);
   };
 
   // ── which buttons to show (the RPCs enforce the same rules) ───
@@ -308,15 +307,10 @@ export default function ManageAdmins() {
         </Show>
 
         <Show
-          when={!staff.loading}
+          when={!isPending(() => staff())}
           fallback={<p class="py-6 text-center text-ink-muted-light">جاري التحميل... ⏳</p>}
         >
-          <Show
-            when={!staff.error}
-            fallback={
-              <p class="py-6 text-center text-red-400">تعذر تحميل القائمة</p>
-            }
-          >
+          <Errored fallback={<p class="py-6 text-center text-red-400">تعذر تحميل القائمة</p>}>
             <div class="flex flex-col gap-3">
               <For each={staff()}>
                 {(m) => (
@@ -411,7 +405,7 @@ export default function ManageAdmins() {
                 )}
               </For>
             </div>
-          </Show>
+          </Errored>
         </Show>
       </div>
     </div>

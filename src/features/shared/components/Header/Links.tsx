@@ -1,4 +1,4 @@
-import { A, useLocation } from "@solidjs/router";
+import { useLocation } from "@solidjs/router";
 import { createMemo, For, Match, Show, Switch } from "solid-js";
 import { useUser } from "../../context/user";
 import { isAdminRole } from "../../lib/roles";
@@ -8,7 +8,7 @@ import {
   LayoutGrid,
   Settings,
   UserRound,
-} from "lucide-solid";
+} from "@lucide/solid";
 
 export function Links() {
   const { user } = useUser();
@@ -43,7 +43,7 @@ export function Links() {
                     !(
                       user() &&
                       !isAdminRole(user()?.role) &&
-                      link.route == "dashboard"
+                      link.route === "/dashboard"
                     )
                   }
                 >
@@ -52,18 +52,18 @@ export function Links() {
                       !(
                         user() &&
                         !isAdminRole(user()?.role) &&
-                        link.route == "dashboard"
+                        link.route === "/dashboard"
                       )
                     }
                   >
-                    <A
+                    <a
                       href={link.route}
                       class="flex flex-col items-center justify-center gap-1 transition-all duration-200"
                       replace={link.route !== "/"}
                     >
                       <link.icon size={18} />
                       <span class="text-xs">{link.name}</span>
-                    </A>
+                    </a>
                   </Show>
                 </Match>
               </Switch>

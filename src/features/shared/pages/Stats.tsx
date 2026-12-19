@@ -1,4 +1,4 @@
-import { createResource, createSignal, For, Show, Suspense } from "solid-js";
+import { createMemo, createSignal, For, Show, Loading } from "solid-js";
 import {
   getAnswers,
   getFavorites,
@@ -134,13 +134,11 @@ function StatCard(props: {
 }) {
   return (
     <div
-      class="dark:bg-lighter-dark-1 flex flex-col items-center justify-center gap-1 rounded-2xl bg-surface-light p-4 shadow-sm"
-      classList={{ "ring-2 ring-main/30": props.accent }}
+      class={["dark:bg-lighter-dark-1 flex flex-col items-center justify-center gap-1 rounded-2xl bg-surface-light p-4 shadow-sm", { "ring-2 ring-main/30": props.accent }]}
     >
       <span class="text-2xl">{props.icon}</span>
       <span
-        class="text-2xl font-bold"
-        classList={{ "text-main": !!props.accent }}
+        class={["text-2xl font-bold", { "text-main": !!props.accent }]}
       >
         {props.value}
       </span>
@@ -162,8 +160,7 @@ function SubjectRow(props: { stat: SubjectStat; rank: number }) {
 
   return (
     <div
-      class="dark:bg-lighter-dark-1 cursor-pointer rounded-2xl bg-surface-light shadow-sm transition-all duration-200 select-none"
-      classList={{ "ring-2 ring-main/20": open() }}
+      class={["dark:bg-lighter-dark-1 cursor-pointer rounded-2xl bg-surface-light shadow-sm transition-all duration-200 select-none", { "ring-2 ring-main/20": open() }]}
       onClick={() => setOpen(!open())}
     >
       <div class="flex items-center gap-3 p-4">
@@ -245,7 +242,7 @@ function EmptyState() {
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
 export default function StatsPage() {
-  const [data] = createResource(buildStats);
+  const data = createMemo(buildStats);
 
   return (
     <div
@@ -258,7 +255,7 @@ export default function StatsPage() {
         <p class="mt-1 text-sm text-ink-muted-light">تتبع مستوى تقدمك في كل مادة</p>
       </div>
 
-      <Suspense
+      <Loading
         fallback={
           <div class="flex items-center justify-center py-20 overflow-auto">
             <div class="text-main h-10 w-10 animate-spin rounded-full border-4 border-current border-t-transparent" />
@@ -359,7 +356,7 @@ export default function StatsPage() {
             )}
           </Show>
         </div>
-      </Suspense>
+      </Loading>
     </div>
   );
 }

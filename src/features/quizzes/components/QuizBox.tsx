@@ -2,8 +2,7 @@ import { createSignal, For, Show } from "solid-js";
 import ImageLightbox from "./ImageLightbox";
 
 export default function QuizBox(props: any) {
-  // seasonName / yearName now arrive as plain props (looked up once by the page).
-  // They used to be two createResource calls PER QUESTION.
+  // seasonName / yearName arrive as plain props (looked up once by the page).
 
   const [lightboxOpen, setLightboxOpen] = createSignal(false);
 
@@ -73,6 +72,8 @@ export default function QuizBox(props: any) {
           <img
             src={props.currentQuestion.image_url}
             alt="صورة السؤال"
+            loading="lazy"
+            decoding="async"
             class="max-h-52 w-full object-contain bg-base-light dark:bg-base-dark"
           />
           <p class="py-1 text-center text-[10px] text-ink-muted-light">
@@ -91,7 +92,7 @@ export default function QuizBox(props: any) {
 
       {/* الخيارات — options[] مصفوفة */}
       <ul
-        classList={{
+        class={{
           "space-y-3 mt-1": true,
           "pointer-events-none": props.isDisabled,
         }}
@@ -100,7 +101,7 @@ export default function QuizBox(props: any) {
           {(opt, i) => (
             <button
               onClick={() => props.onSelect(props.question, i(), opt)}
-              class={`flex w-full flex-row-reverse items-center rounded-xl border-2 p-4 transition-all ${
+              class={`flex w-full flex-row-reverse items-center rounded-xl border-2 p-4 transition-colors ${
                 props.isDisabled && props.question.correctIndex == i()
                   ? "border-main bg-main-50 dark:bg-main/20"
                   : "border-line-light dark:border-line-dark"

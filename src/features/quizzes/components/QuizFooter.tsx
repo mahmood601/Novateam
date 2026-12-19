@@ -1,4 +1,4 @@
-import { createSignal, Show, Suspense } from "solid-js";
+import { createSignal, Show, Loading } from "solid-js";
 import FavoriteButton from "./Favorite";
 import GeminiPanel from "../../shared/components/GeminiPanel";
 import { quizDisplayMode, setQuizDisplayMode } from "../utils/quizDisplayMode";
@@ -137,7 +137,7 @@ export default function QuizFooter(props: {
           />
 
           {/* زر تعديل السؤال — يظهر فقط للأدمن */}
-          <Suspense>
+          <Loading>
             <Show when={canEditHere()}>
               <button
                 onClick={() => setEditOpen(true)}
@@ -157,15 +157,17 @@ export default function QuizFooter(props: {
                 </svg>
               </button>
 
-              <AdminEditPanel
-                open={editOpen()}
-                onClose={() => setEditOpen(false)}
-                subjectId={props.subjectId!}
-                question={props.currentQuestion}
-                onQuestionChanged={() => props.onQuestionChanged?.()}
-              />
+              <Show when={editOpen()}>
+                <AdminEditPanel
+                  open={editOpen()}
+                  onClose={() => setEditOpen(false)}
+                  subjectId={props.subjectId!}
+                  question={props.currentQuestion}
+                  onQuestionChanged={() => props.onQuestionChanged?.()}
+                />
+              </Show>
             </Show>
-          </Suspense>
+          </Loading>
 
           <SuggestSection
             questionId={props.currentQuestion.$id}

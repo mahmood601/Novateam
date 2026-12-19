@@ -3,8 +3,7 @@ import {
   Accessor,
   createContext,
   createSignal,
-  onCleanup,
-  onMount,
+  onSettled,
   Setter,
   useContext,
 } from "solid-js";
@@ -24,6 +23,7 @@ type User = {
   email: string;
   name: string;
   role: Role;
+  year?: string | null;
 };
 
 type FetchUserOpts = { silent?: boolean };
@@ -118,11 +118,39 @@ function clearCachedGrants() {
   }
 }
 
+// ─── Return path after OAuth redirect ────────────────────────────────────────
+const RETURN_TO_KEY = "auth_return_to";
+
+function saveReturnTo() {
+  try {
+    sessionStorage.setItem(
+      RETURN_TO_KEY,
+      `${location.pathname}${location.search}`,
+    );
+  } catch {
+    // ignore
+  }
+}
+
+function restoreReturnTo() {
+  try {
+    const returnTo = sessionStorage.getItem(RETURN_TO_KEY);
+    if (!returnTo) return;
+    sessionStorage.removeItem(RETURN_TO_KEY);
+    if (`${location.pathname}${location.search}` !== returnTo) {
+      window.history.replaceState({}, "", returnTo);
+    }
+  } catch {
+    // ignore
+  }
+}
+
 export function UserProvider(props: any) {
-  const [user, setUser] = createSignal<User | null>(readCachedUser());
+  const initialUser = readCachedUser();
+  const [user, setUser] = createSignal<User | null>(initialUser);
   const [isLoading, setIsLoading] = createSignal(false);
   const [grants, setGrants] = createSignal<Grant[]>(
-    readCachedGrants(user()?.id),
+    readCachedGrants(initialUser?.id),
   );
 
   const can = (
@@ -166,58 +194,33 @@ export function UserProvider(props: any) {
     return true;
   };
 
-  const login = async (provider: string) => {
-    const { data, error } = await supabase.auth.signInWithOAuth({
-      provider: provider as any,
-      options: {
-        redirectTo: `${location.origin}/`,
-        // جوجل يحتاج هذه النطاقات. مزوّد تلجرام يحدّد نطاقاته (openid profile) في لوحة Supabase،
-        // وطلب "email" منه يرفضه Telegram لأنه لا يملك هذا النطاق.
-        ...(provider === "google" ? { scopes: "email profile openid" } : {}),
-        skipBrowserRedirect: true, // ← لا تحوّل الـ tab الحالي
-      },
-    });
+const login = async (provider: string) => {
+  saveReturnTo();
 
-    if (error || !data.url) {
-      console.error("login failed:", provider, error); // كان الفشل صامتًا فيصعب تشخيص إعداد مزوّد جديد
-      return;
-    }
+  const { data, error } = await supabase.auth.signInWithOAuth({
+    provider: provider as any,
+    options: {
+      redirectTo: `${location.origin}/`,
+      ...(provider === "google" ? { scopes: "email profile openid" } : {}),
+      skipBrowserRedirect: true,
+    },
+  });
 
-    // افتح Google في popup منفصل — لا يُلوّث الـ history
-    const popup = window.open(
-      data.url,
-      "oauth_popup",
-      "width=500,height=600,scrollbars=yes,resizable=yes",
-    );
+  if (error || !data.url) {
+    console.error("login failed:", provider, error);
+    return;
+  }
 
-    // استمع لإغلاق الـ popup (بعد إتمام تسجيل الدخول)
-    const timer = setInterval(async () => {
-      if (popup?.closed) {
-        clearInterval(timer);
-        await fetchUser(); // ← أعد جلب الـ session بعد الإغلاق
-        return;
-      }
+  // يستبدل صفحة الدخول الحالية في الـ history بدل ما يضيف فوقها
+  window.location.replace(data.url);
+};
 
-      // تحقق من الـ session — إذا كان المستخدم قد سجّل دخول، أغلق الـ popup تلقائياً
-      try {
-        const {
-          data: { session },
-        } = await supabase.auth.getSession();
-        if (session?.user) {
-          popup?.close(); // أغلق الـ popup فوراً
-          clearInterval(timer);
-          await fetchUser(); // أعد جلب البيانات
-        }
-      } catch {
-        // ignore
-      }
-    }, 500);
-  };
 
   const logout = async () => {
     clearCachedUser();
     clearCachedGrants();
     setUser(null);
+    setGrants([]);
     await supabase.auth.signOut();
   };
 
@@ -245,17 +248,23 @@ export function UserProvider(props: any) {
       // ── Online with a session → refresh the profile ──
       const name =
         authUser.user_metadata?.full_name ?? authUser.user_metadata?.name ?? "";
+      const authEmail = authUser.email?.trim() ?? "";
+      const localYear = localStorage.getItem("year") ?? undefined;
 
       // Best effort: failing to upsert the row must not log anyone out.
       try {
-        await ensureUserExists({ userId: authUser.id, name });
+        await ensureUserExists({
+          userId: authUser.id,
+          name,
+          year: localYear,
+        });
       } catch (e) {
         console.warn("ensureUserExists failed (non-fatal):", e);
       }
 
       const { data: userData, error } = await supabase
         .from("users")
-        .select("name, role")
+        .select("name, role, year")
         .eq("id", authUser.id)
         .single();
 
@@ -270,19 +279,30 @@ export function UserProvider(props: any) {
           // but DON'T persist this guess. The next successful fetch fixes it.
           setUser({
             id: authUser.id,
-            email: authUser.email ?? "",
+            email: authEmail,
             name,
             role: "student",
+            year: localYear ?? null,
           });
         }
         return;
       }
 
+      // Sync year from Supabase into localStorage if present
+      const remoteYear =
+        typeof userData.year === "string" && userData.year.length > 0
+          ? userData.year
+          : null;
+      if (remoteYear && localStorage.getItem("year") !== remoteYear) {
+        localStorage.setItem("year", remoteYear);
+      }
+
       const userInfo: User = {
         id: authUser.id,
-        email: authUser.email ?? "",
+        email: authEmail,
         name: userData.name ?? "",
         role: parseRole(userData.role),
+        year: remoteYear ?? localYear ?? null,
       };
 
       writeCachedUser(userInfo);
@@ -297,16 +317,21 @@ export function UserProvider(props: any) {
     }
   };
 
-  onMount(() => {
+  onSettled(() => {
     fetchUser({ silent: !!user() });
 
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === "SIGNED_OUT") {
         // The only moment we're allowed to forget the user.
         clearCachedUser();
-    clearCachedGrants();
+        clearCachedGrants();
         setUser(null);
+        setGrants([]);
         return;
+      }
+
+      if (event === "SIGNED_IN" && session?.user) {
+        restoreReturnTo();
       }
 
       if (event === "TOKEN_REFRESHED" || event === "INITIAL_SESSION") return;
@@ -318,11 +343,11 @@ export function UserProvider(props: any) {
       }
     });
 
-    onCleanup(() => data.subscription.unsubscribe());
+    return () => data.subscription.unsubscribe();
   });
 
   return (
-    <UserContext.Provider
+    <UserContext
       value={{
         user,
         setUser,
@@ -337,6 +362,6 @@ export function UserProvider(props: any) {
       }}
     >
       {props.children}
-    </UserContext.Provider>
+    </UserContext>
   );
 }

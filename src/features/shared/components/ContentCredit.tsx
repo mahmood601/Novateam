@@ -1,5 +1,5 @@
-import { createResource, Show } from "solid-js";
-import { Clock, UserRound } from "lucide-solid";
+import { createEffect, createSignal, Show } from "solid-js";
+import { Clock, UserRound } from "@lucide/solid";
 import { getAuthorName } from "../services/authors";
 
 const dateFmt = new Intl.DateTimeFormat("ar-u-nu-latn", { dateStyle: "medium" });
@@ -22,38 +22,70 @@ interface Props {
 }
 
 // سطر صغير هادئ: 👤 أضافه: فلان · 🕒 آخر تعديل: 5 نوفمبر 2026
-// أي جزء ناقص (offline، RLS، بيانات قديمة) يُخفى بدل ما يظهر فراغ أو خطأ.
+// يجلب الأسماء في الخلفية بدون حجب تحميل الصفحة أو <Loading>.
 export default function ContentCredit(props: Props) {
-  const [author] = createResource(
-    () => props.createdBy ?? null,
-    getAuthorName,
-    { initialValue: null },
+  const [authorName, setAuthorName] = createSignal<string | null>(null);
+  const [editorName, setEditorName] = createSignal<string | null>(null);
+
+  createEffect(
+    () => props.createdBy,
+    (id) => {
+      if (!id) {
+        setAuthorName(null);
+        return;
+      }
+      let cancelled = false;
+      getAuthorName(id)
+        .then((name) => {
+          if (!cancelled) setAuthorName(name);
+        })
+        .catch(() => {
+          if (!cancelled) setAuthorName(null);
+        });
+      return () => {
+        cancelled = true;
+      };
+    },
   );
-  const [editor] = createResource(
-    () =>
-      props.updatedBy && props.updatedBy !== props.createdBy
-        ? props.updatedBy
-        : null,
-    getAuthorName,
-    { initialValue: null },
+
+  createEffect(
+    () => (props.updatedBy && props.updatedBy !== props.createdBy ? props.updatedBy : null),
+    (id) => {
+      if (!id) {
+        setEditorName(null);
+        return;
+      }
+      let cancelled = false;
+      getAuthorName(id)
+        .then((name) => {
+          if (!cancelled) setEditorName(name);
+        })
+        .catch(() => {
+          if (!cancelled) setEditorName(null);
+        });
+      return () => {
+        cancelled = true;
+      };
+    },
   );
+
   const date = () => formatArabicDate(props.updatedAt);
 
   return (
-    <Show when={author.latest || editor.latest || date()}>
+    <Show when={authorName() || editorName() || date()}>
       <div
         dir="rtl"
         class={`flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] opacity-60 ${props.class ?? ""}`}
       >
-        <Show when={author.latest}>
+        <Show when={authorName()}>
           <span class="inline-flex items-center gap-1">
             <UserRound size={12} />
-            {props.addedLabel ?? "أضافه"}: <b class="font-bold">{author.latest}</b>
+            {props.addedLabel ?? "أضافه"}: <b class="font-bold">{authorName()}</b>
           </span>
         </Show>
-        <Show when={editor.latest}>
+        <Show when={editorName()}>
           <span class="inline-flex items-center gap-1">
-            عدّله: <b class="font-bold">{editor.latest}</b>
+            عدّله: <b class="font-bold">{editorName()}</b>
           </span>
         </Show>
         <Show when={date()}>

@@ -1,4 +1,5 @@
-import { Show, JSX, createEffect } from "solid-js";
+import { Show, createEffect } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import { useNavigate } from "@solidjs/router";
 import { useUser } from "../context/user";
 
@@ -10,12 +11,16 @@ export default function AuthGate(props: Props) {
   const { user, isLoading } = useUser();
   const navigate = useNavigate();
 
-  createEffect(() => {
-    // غير مسجل → يروح للـ Landing
-    if (!isLoading() && !user()) {
+  // غير مسجل → يروح للـ Landing
+createEffect(
+  () => !isLoading() && !user(),
+  (shouldRedirect) => {
+    if (shouldRedirect) {
       navigate("/landing", { replace: true });
     }
-  });
+  }
+);
+
 
   return (
     <Show

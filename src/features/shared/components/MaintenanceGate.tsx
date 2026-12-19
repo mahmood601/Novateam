@@ -1,4 +1,4 @@
-import { createResource, createSignal, Show } from "solid-js";
+import { createMemo, createSignal, isPending, Show } from "solid-js";
 import { supabase } from "../services/supabase";
 import { useUser } from "../context/user";
 import { isAdminRole } from "../lib/roles";
@@ -59,7 +59,7 @@ async function checkAccess(): Promise<Access> {
 }
 
 export default function MaintenanceGate(props: { children: any }) {
-  const [access] = createResource(checkAccess);
+  const access = createMemo(checkAccess);
 
   // صفحة /status عامة — لا تخضع لوضع الصيانة
   if (
@@ -73,7 +73,7 @@ export default function MaintenanceGate(props: { children: any }) {
     <Show
       when={import.meta.env.DEV || access() === "open"}
       fallback={
-        <Show when={access.loading} fallback={<MaintenanceScreen />}>
+        <Show when={isPending(() => access())} fallback={<MaintenanceScreen />}>
           <div class="fixed inset-0 flex items-center justify-center">
             <span>...</span>
           </div>
@@ -96,7 +96,7 @@ function MaintenanceScreen() {
     >
       <div
         class="fixed top-0 left-0 h-8 w-8"
-        on:dblclick={(e) => {
+        onDblClick={(e) => {
           e.stopPropagation();
           setShowSecret(true);
           login("google");

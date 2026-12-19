@@ -1,5 +1,5 @@
-import { createResource, createSignal, For, Show } from "solid-js";
-import toast from "solid-toast";
+import { createMemo, createSignal, For, Show } from "solid-js";
+import { toast } from "solid-sonner";
 import { deleteQuestionImage, uploadQuestionImage } from "../../shared/services/imageUpload";
 import { insertQuestion, updateQuestion } from "../services/questions";
 import { insertPassage, getPassages } from "../services/passages";
@@ -28,7 +28,7 @@ export function ManualForm(props: {
   const [imageUrl, setImageUrl] = createSignal<string | null>(props.editQuestion?.image_url ?? null);
   const [imageUploading, setImageUploading] = createSignal(false);
 
-  const [passages] = createResource(() => getPassages(props.subjectId));
+  const passages = createMemo(() => getPassages(props.subjectId));
   const [passageId, setPassageId] = createSignal<string | null>(props.editQuestion?.passage_id ?? null);
   const [newPassageText, setNewPassageText] = createSignal("");
   const [showNewPassage, setShowNewPassage] = createSignal(false);

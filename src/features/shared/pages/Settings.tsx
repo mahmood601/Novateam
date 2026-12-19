@@ -1,5 +1,5 @@
-import { createSignal, For, onMount, Show } from "solid-js";
-import toast from "solid-toast";
+import { createSignal, For, onSettled, Show } from "solid-js";
+import { toast } from "solid-sonner";
 import { useUser } from "../context/user";
 import { supabase } from "../services/supabase";
 import { isAdminRole } from "../lib/roles";
@@ -21,18 +21,28 @@ export default function Settings() {
   const [showNameReady, setShowNameReady] = createSignal(false);
   const [showNameSaving, setShowNameSaving] = createSignal(false);
 
-  onMount(async () => {
+  onSettled(() => {
     const id = user()?.id;
     if (!id || !navigator.onLine) return;
-    const { data } = await supabase
-      .from("users")
-      .select("show_author_name")
-      .eq("id", id)
-      .maybeSingle();
-    if (data) {
-      setShowName(data.show_author_name !== false);
-      setShowNameReady(true);
-    }
+
+    let cancelled = false;
+    const loadShowName = async () => {
+      const { data } = await supabase
+        .from("users")
+        .select("show_author_name")
+        .eq("id", id)
+        .maybeSingle();
+      if (!cancelled && data) {
+        setShowName(data.show_author_name !== false);
+        setShowNameReady(true);
+      }
+    };
+
+    void loadShowName();
+
+    return () => {
+      cancelled = true;
+    };
   });
 
   const toggleShowName = async () => {
@@ -201,7 +211,7 @@ export default function Settings() {
               >
                 <span
                   class={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-all ${
-                    showName() ? "right-0.5" : "right-[1.375rem]"
+                    showName() ? "right-0.5" : "right-5.5"
                   }`}
                 />
               </button>

@@ -1,4 +1,4 @@
-import { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import { DropdownMenu } from "@kobalte/core/dropdown-menu";
 import {
   EllipsisVertical,
@@ -7,7 +7,7 @@ import {
   FileUp,
   Printer,
   UserPen,
-} from "lucide-solid";
+} from "@lucide/solid";
 import { useNavigate } from "@solidjs/router";
 
 const itemClass =

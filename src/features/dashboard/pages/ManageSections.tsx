@@ -1,6 +1,6 @@
-import { createResource, createSignal, For, Show } from "solid-js";
-import { A, useParams } from "@solidjs/router";
-import toast from "solid-toast";
+import { createMemo, createSignal, For, isPending, refresh, Show } from "solid-js";
+import { useParams } from "@solidjs/router";
+import { toast } from "solid-sonner";
 import {
   createSection,
   deleteSection,
@@ -19,8 +19,8 @@ export default function ManageSections() {
   const params = useParams();
   const subjectId = () => params.subject!;
 
-  const [subject] = createResource(subjectId, getSubject);
-  const [sections, { refetch }] = createResource(subjectId, listSections);
+  const subject = createMemo(() => getSubject(subjectId()));
+  const sections = createMemo(() => listSections(subjectId()));
 
   const [form, setForm] = createSignal<FormState | null>(null);
   const [editingId, setEditingId] = createSignal<number | null>(null);
@@ -47,7 +47,7 @@ export default function ManageSections() {
     if (!res.ok) return void toast.error(res.error);
     toast.success("تم الحفظ ✓");
     setForm(null);
-    refetch();
+    refresh(sections);
   };
 
   const remove = async (s: SectionRow) => {
@@ -55,7 +55,7 @@ export default function ManageSections() {
     const res = await deleteSection(s);
     if (!res.ok) return void toast.error(res.error);
     toast.success("تم الحذف ✓");
-    refetch();
+    refresh(sections);
   };
 
   const group = (type: SectionRow["type"]) =>
@@ -88,7 +88,7 @@ export default function ManageSections() {
   return (
     <div class="min-h-dvh bg-base-light px-5 dark:bg-base-dark" dir="rtl">
       <div class="mx-auto flex max-w-lg flex-col gap-4 pt-22 pb-28">
-        <A href="/dashboard/manage" class="text-xs text-ink-muted-light">← المواد</A>
+        <a href="/dashboard/manage" class="text-xs text-ink-muted-light">← المواد</a>
         <div class="flex items-center justify-between">
           <h1 class="text-xl font-black text-ink-light dark:text-ink-dark">
             أقسام: {subject()?.name ?? subjectId()}
@@ -150,7 +150,7 @@ export default function ManageSections() {
           )}
         </Show>
 
-        <Show when={!sections.loading} fallback={<p class="py-6 text-center text-ink-muted-light">جاري التحميل... ⏳</p>}>
+        <Show when={!isPending(() => sections())} fallback={<p class="py-6 text-center text-ink-muted-light">جاري التحميل... ⏳</p>}>
           {Group({ title: "📖 الفصول / المحاضرات", type: "season" })}
           {Group({ title: "📅 السنوات الامتحانية", type: "year" })}
         </Show>
