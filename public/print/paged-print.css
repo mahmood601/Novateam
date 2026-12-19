@@ -820,7 +820,7 @@
     color: #000;
     border: 5px solid var(--nova-bg-strong);
     background-color: var(--nova-bg-light);
-    margin-top: 0.2em;
+    margin-top: 0.7em;
     margin-bottom: 0.1em;
     break-after: avoid;
   }
@@ -858,7 +858,6 @@
     border-bottom: none;
     color: var(--nova-color) !important;
     text-align: center;
-    font-size: 13px;
   }
   h5 {
     border-top: none;
@@ -1203,7 +1202,7 @@
 
   break-inside: avoid;
   position: relative;
-  margin: 1.5rem 0;
+  margin: 1rem 0;
   padding: 1rem 1.25rem 1rem 1.15rem;
   border-radius: 0.65rem;
   border-right: 4px solid var(--callout-color);
@@ -1727,7 +1726,7 @@ div.nova-cards > ul > li::marker {
   color: var(--shape-accent);
   font-family: "OoredooArabic-Heavy", sans-serif;
   font-weight: 700;
-  margin-bottom: 0.65rem;
+  margin-bottom: 0.3rem;
 }
 
 .nova-steps[data-title]::before {
