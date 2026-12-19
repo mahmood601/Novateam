@@ -115,6 +115,11 @@ function loadInitial(): { preset: PresetId; overrides: Overrides } {
 }
 
 const initial = loadInitial();
+// Synchronous mirrors so DOM updates, localStorage writes, and rapid consecutive
+// edits never read stale signal values before Solid 2.0 flushes.
+let currentPreset: PresetId = initial.preset;
+let currentOverrides: Overrides = initial.overrides;
+
 const [preset, setPresetSignal] = createSignal<PresetId>(initial.preset);
 const [overrides, setOverridesSignal] = createSignal<Overrides>(initial.overrides);
 // Bumped after every apply so UI that reads computed defaults re-reads them.
@@ -124,12 +129,11 @@ const [version, setVersion] = createSignal(0);
 
 const root = () => document.documentElement;
 
-function applyAll() {
+function applyAll(nextPreset: PresetId, nextOverrides: Overrides) {
   const el = root();
-  el.setAttribute("data-theme", preset());
-  const o = overrides();
+  el.setAttribute("data-theme", nextPreset);
   for (const name of ALLOWED) {
-    if (o[name]) el.style.setProperty(`--color-${name}`, o[name]);
+    if (nextOverrides[name]) el.style.setProperty(`--color-${name}`, nextOverrides[name]);
     else el.style.removeProperty(`--color-${name}`);
   }
   // Browser / PWA bar follows the main color.
@@ -138,16 +142,25 @@ function applyAll() {
   setVersion((v) => v + 1);
 }
 
-function persist() {
-  write(THEME_KEY, preset());
-  write(OVERRIDES_KEY, Object.keys(overrides()).length ? JSON.stringify(overrides()) : null);
+function persist(nextPreset: PresetId, nextOverrides: Overrides) {
+  write(THEME_KEY, nextPreset);
+  write(OVERRIDES_KEY, Object.keys(nextOverrides).length ? JSON.stringify(nextOverrides) : null);
   write(LEGACY_CUSTOM_KEY, null);
+}
+
+function commit(nextPreset: PresetId, nextOverrides: Overrides) {
+  currentPreset = nextPreset;
+  currentOverrides = nextOverrides;
+  setPresetSignal(nextPreset);
+  setOverridesSignal(nextOverrides);
+  applyAll(nextPreset, nextOverrides);
+  persist(nextPreset, nextOverrides);
 }
 
 /** Call once at startup, before the first render, so there is no color flash. */
 export function initColors() {
-  applyAll();
-  persist(); // also completes the legacy-format migration
+  applyAll(currentPreset, currentOverrides);
+  persist(currentPreset, currentOverrides); // also completes the legacy-format migration
 }
 
 // ───────────── Reading values ─────────────
@@ -188,35 +201,25 @@ export function useColors() {
 
 /** Pick a ready-made brand preset. Hand-picked brand colors are cleared. */
 export function setPreset(id: PresetId) {
-  const next = { ...overrides() };
+  const next = { ...currentOverrides };
   for (const n of BRAND_NAMES) delete next[n];
-  setOverridesSignal(next);
-  setPresetSignal(id);
-  applyAll();
-  persist();
+  commit(id, next);
 }
 
 export function setColor(name: string, hex: string) {
   if (!ALLOWED.has(name) || !HEX.test(hex)) return;
-  setOverridesSignal({ ...overrides(), [name]: hex.toLowerCase() });
-  applyAll();
-  persist();
+  commit(currentPreset, { ...currentOverrides, [name]: hex.toLowerCase() });
 }
 
 export function resetColor(name: string) {
-  const next = { ...overrides() };
+  const next = { ...currentOverrides };
   delete next[name];
-  setOverridesSignal(next);
-  applyAll();
-  persist();
+  commit(currentPreset, next);
 }
 
 /** Back to the stock look: removes every override and the preset choice. */
 export function resetAllColors() {
-  setOverridesSignal({});
-  setPresetSignal("Ola");
-  applyAll();
-  persist();
+  commit("Ola", {});
 }
 
 // ───────────── Export / import ─────────────
@@ -224,7 +227,7 @@ export function resetAllColors() {
 const FILE_TAG = "nova-colors";
 
 export function exportColors(): string {
-  return JSON.stringify({ app: FILE_TAG, version: 1, preset: preset(), colors: overrides() }, null, 2);
+  return JSON.stringify({ app: FILE_TAG, version: 1, preset: currentPreset, colors: currentOverrides }, null, 2);
 }
 
 /** Returns how many colors were applied, or throws on an invalid file. */
@@ -239,9 +242,6 @@ export function importColors(text: string): number {
     throw new Error("هذا الملف ليس ملف ألوان من Nova");
   }
   const clean = cleanOverrides(data.colors);
-  setOverridesSignal(clean);
-  setPresetSignal(isPreset(data.preset) ? data.preset : "Ola");
-  applyAll();
-  persist();
+  commit(isPreset(data.preset) ? data.preset : "Ola", clean);
   return Object.keys(clean).length;
 }

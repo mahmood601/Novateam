@@ -90,10 +90,7 @@ export default function LectureResumeBar(props: Props) {
     <Show when={pending()}>
       <div class="lecture-resume" dir="rtl" role="status">
         <button type="button" class="lecture-resume__go" onClick={resume}>
-          <span class="lecture-resume__title">متابعة من حيث توقفت</span>
-          <Show when={label()}>
-            <span class="lecture-resume__sub">{label()}</span>
-          </Show>
+          <span class="lecture-resume__title">متابعة من {label()}</span>
         </button>
         <button
           type="button"
