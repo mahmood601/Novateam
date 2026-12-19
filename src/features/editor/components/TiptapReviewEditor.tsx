@@ -89,6 +89,7 @@ import "../styles/editor.css";
 import "../styles/a4-preview.css";
 import "../../../../public/print/paged-print.css";
 import { extensionsArr } from "../tiptap/extensions/extensionsArr";
+import { getCurrentTextDirection } from "../tiptap/extensions/NovaTextDirection";
 import {
   renderMathPreview,
   setMathEditHandler,
@@ -1438,6 +1439,10 @@ export default function TiptapReviewEditor(props: {
       return editor.getAttributes("image").align === align;
     return editor?.isActive({ textAlign: align }) ?? false;
   };
+  const currentDirection = () => {
+    tick();
+    return getCurrentTextDirection(editor);
+  };
   const currentAlignIcon = () =>
     textAlignCommands.find((item) => isTextAlign(item.align))?.icon ??
     AlignRight;
@@ -1933,6 +1938,37 @@ export default function TiptapReviewEditor(props: {
                 </DropdownMenu.Content>
               </DropdownMenu.Portal>
             </DropdownMenu>
+
+            {divider}
+            {/* Text direction toggle (RTL / LTR) */}
+            <button
+              type="button"
+              class={[
+                tbBtn,
+                "min-w-10 px-1.5 text-xs font-semibold",
+                { active: currentDirection() === "rtl" },
+              ]}
+              title="اتجاه النص: من اليمين إلى اليسار (RTL)"
+              aria-label="اتجاه النص من اليمين إلى اليسار"
+              aria-pressed={currentDirection() === "rtl"}
+              onClick={() => editor?.chain().focus().setTextDirection("rtl").run()}
+            >
+              RTL
+            </button>
+            <button
+              type="button"
+              class={[
+                tbBtn,
+                "min-w-10 px-1.5 text-xs font-semibold",
+                { active: currentDirection() === "ltr" },
+              ]}
+              title="اتجاه النص: من اليسار إلى اليمين (LTR)"
+              aria-label="اتجاه النص من اليسار إلى اليمين"
+              aria-pressed={currentDirection() === "ltr"}
+              onClick={() => editor?.chain().focus().setTextDirection("ltr").run()}
+            >
+              LTR
+            </button>
           </div>
         </Show>
 

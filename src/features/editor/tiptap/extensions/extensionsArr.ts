@@ -19,6 +19,7 @@ import {
   NovaSummary,
 } from "./NovaShapes";
 import { NovaBlockStyle } from "./NovaBlockStyle";
+import { NovaTextDirection } from "./NovaTextDirection";
 import { NovaHeading } from "./NovaHeadingExtension";
 import { NovaQuiz } from "./NovaQuiz";
 import { NovaPageBreak } from "./NovaPageBreak";
@@ -62,6 +63,7 @@ export const extensionsArr = [
   NovaSummary,
   NovaShapeTitleEditor,
   NovaBlockStyle,
+  NovaTextDirection,
   NovaQuiz,
   NovaPageBreak,
   TextStyleKit.configure({ lineHeight: false }), // color, backgroundColor, fontFamily, fontSize

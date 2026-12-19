@@ -721,7 +721,7 @@
     text-align: center;
     p {
       color: #fff;
-      font-family: "OoredooArabic-Heavy", sans-serif !important;
+      font-family: "OoredooArabic-Heavy", sans-serif;
     }
   }
 
@@ -749,10 +749,15 @@
 }
 .pagedjs_pages,
 .tiptap {
-  * {
-    font-family:
-      "Hacen Tunisia", 'Inter',  "OoredooArabic-Heavy", "NovaHeading", sans-serif;
-  }
+  font-family:
+    "Hacen Tunisia", "Inter", "OoredooArabic-Heavy", "NovaHeading", sans-serif;
+}
+
+/* Override Tailwind @layer base font-family without blocking font inheritance
+   from inline TextStyle spans (e.g. <span style="font-family: ..."><strong>). */
+.pagedjs_pages :not(:where(.katex, .katex *, code, pre, pre *)),
+.tiptap :not(:where(.katex, .katex *, code, pre, pre *)) {
+  font-family: inherit;
 }
 .dark .lecture-content blockquote,
 .dark tiptap blockquote p,
@@ -1927,4 +1932,101 @@ div.nova-cards > ul > li::marker {
 [data-shape-theme="square"] .nova-chips > ul > li,
 [data-shape-theme="square"] .nova-chips > ol > li {
   border-radius: 0.25rem;
+}
+
+/* ---------- تبديل اتجاه النص (RTL / LTR) ---------- */
+.pagedjs_pages [dir="ltr"],
+.tiptap [dir="ltr"],
+.lecture-content [dir="ltr"] {
+  direction: ltr;
+}
+
+.pagedjs_pages [dir="rtl"],
+.tiptap [dir="rtl"],
+.lecture-content [dir="rtl"] {
+  direction: rtl;
+}
+
+.pagedjs_pages p[dir="ltr"],
+.pagedjs_pages ul[dir="ltr"],
+.pagedjs_pages ol[dir="ltr"],
+.tiptap p[dir="ltr"],
+.tiptap ul[dir="ltr"],
+.tiptap ol[dir="ltr"],
+.lecture-content p[dir="ltr"],
+.lecture-content ul[dir="ltr"],
+.lecture-content ol[dir="ltr"] {
+  text-align: left;
+}
+
+.pagedjs_pages p[dir="rtl"],
+.pagedjs_pages ul[dir="rtl"],
+.pagedjs_pages ol[dir="rtl"],
+.tiptap p[dir="rtl"],
+.tiptap ul[dir="rtl"],
+.tiptap ol[dir="rtl"],
+.lecture-content p[dir="rtl"],
+.lecture-content ul[dir="rtl"],
+.lecture-content ol[dir="rtl"] {
+  text-align: right;
+}
+
+.pagedjs_pages blockquote[dir="ltr"],
+.tiptap blockquote[dir="ltr"],
+.lecture-content blockquote[dir="ltr"] {
+  direction: ltr;
+  text-align: left;
+  border-right: none;
+  border-left: 4px solid var(--nova-color, #999);
+  padding-right: 0;
+  padding-left: 1em;
+  margin-left: 0;
+}
+
+.pagedjs_pages .nova-note[dir="ltr"],
+.tiptap .nova-note[dir="ltr"],
+.lecture-content .nova-note[dir="ltr"] {
+  direction: ltr;
+  text-align: left;
+  border-right: none;
+  border-left: 4px solid var(--callout-color);
+  padding: 1rem 1.15rem 1rem 1.25rem;
+}
+
+.pagedjs_pages h5[dir="ltr"],
+.pagedjs_pages h6[dir="ltr"],
+.tiptap h5[dir="ltr"],
+.tiptap h6[dir="ltr"],
+.lecture-content h5[dir="ltr"],
+.lecture-content h6[dir="ltr"] {
+  text-align: left;
+  border-right: none;
+  border-left: 5px solid var(--nova-bg-strong);
+}
+
+.pagedjs_pages h6[dir="ltr"],
+.tiptap h6[dir="ltr"],
+.lecture-content h6[dir="ltr"] {
+  border-left-width: 2px;
+}
+
+.pagedjs_pages td[dir="ltr"],
+.pagedjs_pages th[dir="ltr"],
+.tiptap td[dir="ltr"],
+.tiptap th[dir="ltr"],
+.lecture-content td[dir="ltr"],
+.lecture-content th[dir="ltr"],
+.pagedjs_pages h1[dir="ltr"],
+.pagedjs_pages h2[dir="ltr"],
+.pagedjs_pages h3[dir="ltr"],
+.pagedjs_pages h4[dir="ltr"],
+.tiptap h1[dir="ltr"],
+.tiptap h2[dir="ltr"],
+.tiptap h3[dir="ltr"],
+.tiptap h4[dir="ltr"],
+.lecture-content h1[dir="ltr"],
+.lecture-content h2[dir="ltr"],
+.lecture-content h3[dir="ltr"],
+.lecture-content h4[dir="ltr"] {
+  direction: ltr;
 }

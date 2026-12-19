@@ -60,6 +60,7 @@ import {
 } from "../tiptap/extensions/table/TableCellAttributes";
 import BoxStylePanel from "./BoxStylePanel";
 import { styleTargets } from "../tiptap/extensions/NovaBlockStyle";
+import { getCurrentTextDirection, type TextDirection } from "../tiptap/extensions/NovaTextDirection";
 import WordColorPicker from "./WordColorPicker";
 import { previewColor, sectionHexesOf } from "../lib/sectionColors";
 
@@ -213,6 +214,10 @@ createEffect(
     v === null ? null : (previewColor(v, sectionHexes()) ?? null);
 
   const isSubscript = () => ed()?.isActive("subscript") ?? false;
+  const currentDirection = (): TextDirection => getCurrentTextDirection(ed());
+  const setTextDirection = (dir: TextDirection) => {
+    ed()?.chain().focus().setTextDirection(dir).run();
+  };
   const isSuperscript = () => ed()?.isActive("superscript") ?? false;
 
   const isInTable = () => ed()?.isActive("table") ?? false;
@@ -418,6 +423,37 @@ createEffect(
                 onClick={() => setPanel("elementFormat")}
               />
             </Show>
+            <div class="border-darker-light-2 dark:border-lighter-dark-2 my-1 border-t" />
+            <div class="flex w-full items-center gap-2 px-1 py-1.5">
+              <button
+                type="button"
+                class={[
+                  "hover:bg-darker-light-1 dark:hover:bg-lighter-dark-2 flex flex-1 items-center justify-center gap-2 rounded py-2 text-sm",
+                  { "bg-darker-light-1 dark:bg-lighter-dark-2": currentDirection() === "rtl" },
+                ]}
+                title="اتجاه من اليمين إلى اليسار (RTL)"
+                aria-label="اتجاه من اليمين إلى اليسار"
+                aria-pressed={currentDirection() === "rtl"}
+                onClick={() => setTextDirection("rtl")}
+              >
+                <span class="font-medium">RTL</span>
+                <span class="text-xs opacity-70">يمين ← يسار</span>
+              </button>
+              <button
+                type="button"
+                class={[
+                  "hover:bg-darker-light-1 dark:hover:bg-lighter-dark-2 flex flex-1 items-center justify-center gap-2 rounded py-2 text-sm",
+                  { "bg-darker-light-1 dark:bg-lighter-dark-2": currentDirection() === "ltr" },
+                ]}
+                title="اتجاه من اليسار إلى اليمين (LTR)"
+                aria-label="اتجاه من اليسار إلى اليمين"
+                aria-pressed={currentDirection() === "ltr"}
+                onClick={() => setTextDirection("ltr")}
+              >
+                <span class="font-medium">LTR</span>
+                <span class="text-xs opacity-70">يسار → يمين</span>
+              </button>
+            </div>
             <div class="border-darker-light-2 dark:border-lighter-dark-2 my-1 border-t" />
             <div class="flex w-full items-center gap-2 px-1 py-1.5">
               <button
