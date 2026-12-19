@@ -1,5 +1,5 @@
 import { supabase } from "./supabase";
-import toast from "solid-toast";
+import { toast } from "solid-sonner";
 import { Section } from "../../quizzes/services/types";
 
 export async function getSections(subjectId: string): Promise<Section[]> {

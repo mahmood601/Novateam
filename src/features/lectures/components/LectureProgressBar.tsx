@@ -1,11 +1,11 @@
-import { createSignal, onCleanup, onMount } from "solid-js";
+import { createSignal, onSettled } from "solid-js";
 
 // Thin reading-progress bar under the app header. Reads the lecture
 // scroller (`.lecture-content`), not the window.
 export default function LectureProgressBar() {
   const [ratio, setRatio] = createSignal(0);
 
-  onMount(() => {
+  onSettled(() => {
     const scroller = document.querySelector<HTMLElement>(".lecture-content");
     if (!scroller) return;
     let frame = 0;
@@ -19,10 +19,10 @@ export default function LectureProgressBar() {
     };
     update();
     scroller.addEventListener("scroll", onScroll, { passive: true });
-    onCleanup(() => {
+    return () => {
       scroller.removeEventListener("scroll", onScroll);
       if (frame) cancelAnimationFrame(frame);
-    });
+    };
   });
 
   return (

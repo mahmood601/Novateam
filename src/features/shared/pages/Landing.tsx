@@ -217,14 +217,18 @@ function Oauth() {
   const user = useUser().user;
   const navigate = useNavigate();
 
-  createEffect(() => {
-    if (user()) {
+createEffect(
+  () => Boolean(user()),
+  (isSignedIn) => {
+    if (isSignedIn) {
       navigate("/", { replace: true });
     }
-  });
+  }
+);
+
 
   return (
-    <button type="submit" on:click={() => login("google")} class="btn-primary">
+    <button type="submit" onClick={() => login("google")} class="btn-primary">
       Google
       <img src="/app/google.svg" class="h-10 rounded-full bg-white" />
     </button>

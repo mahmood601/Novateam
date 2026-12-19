@@ -1,5 +1,5 @@
-import { type JSX, Show } from "solid-js";
-import { A, useParams } from "@solidjs/router";
+import { Show } from "solid-js";
+import { useParams } from "@solidjs/router";
 import { useUser } from "../../shared/context/user";
 import type { Level, Scope } from "../../shared/lib/permissions";
 
@@ -15,7 +15,7 @@ export default function PermGate(props: {
   min?: Level;
   subjectParam?: boolean;
   any?: boolean;
-  children?: JSX.Element;
+  children?: Element;
 }) {
   const { user, can, canAny } = useUser();
   const params = useParams();
@@ -39,12 +39,12 @@ export default function PermGate(props: {
             <p class="font-bold text-ink-light dark:text-ink-dark">
               ليس لديك صلاحية لهذه الصفحة
             </p>
-            <A
+            <a
               href="/dashboard"
               class="rounded-2xl bg-gradient-to-r from-cyan-400 to-blue-500 px-5 py-2 text-sm font-bold text-white"
             >
               العودة للوحة التحكم
-            </A>
+            </a>
           </div>
         }
       >

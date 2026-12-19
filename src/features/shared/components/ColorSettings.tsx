@@ -3,7 +3,7 @@
 // styles/colors.css. This file is only the UI.
 
 import { For, Show } from "solid-js";
-import toast from "solid-toast";
+import { toast } from "solid-sonner";
 import {
   BRAND_TOKENS,
   NEUTRAL_TOKENS,

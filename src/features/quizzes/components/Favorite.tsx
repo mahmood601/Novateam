@@ -1,46 +1,46 @@
-import { createEffect, createSignal, onCleanup, onMount, Show } from "solid-js";
+import { createEffect, createSignal, Show } from "solid-js";
 import {
   addFavoriteForQuestion,
   removeFavorite,
   updateFavoriteNote,
   getFavorite,
 } from "../services/local/indexeddb";
-import toast from "solid-toast";
+import { toast } from "solid-sonner";
 
 export default function FavoriteButton(props: any) {
   const [active, setActive] = createSignal(false);
   const [note, setNote] = createSignal<string | undefined>(undefined);
 
-  let mounted = true;
-  onMount(() => {
-    mounted = true;
-  });
-  onCleanup(() => {
-    mounted = false;
-  });
-
-  createEffect(async () => {
-    const qid = props.question?.$id;
-    if (!qid) {
-      setActive(false);
-      setNote(undefined);
-      return;
-    }
-
-    try {
-      const fav = await getFavorite(qid);
-      if (!mounted) return;
-      if (fav) {
-        setActive(true);
-        setNote(fav.note);
-      } else {
+  createEffect(
+    () => props.question?.$id,
+    (qid) => {
+      if (!qid) {
         setActive(false);
         setNote(undefined);
+        return;
       }
-    } catch (err) {
-      console.error("failed to read favorite:", err);
-    }
-  });
+
+      let cancelled = false;
+      getFavorite(qid)
+        .then((fav) => {
+          if (cancelled) return;
+          if (fav) {
+            setActive(true);
+            setNote(fav.note);
+          } else {
+            setActive(false);
+            setNote(undefined);
+          }
+        })
+        .catch((err) => {
+          console.error("failed to read favorite:", err);
+        });
+
+      return () => {
+        cancelled = true;
+      };
+    },
+  );
 
   const handleAdd = async (e: MouseEvent) => {
     e.stopPropagation();
@@ -87,12 +87,12 @@ export default function FavoriteButton(props: any) {
   };
 
   return (
-    <div class={props.class} on:click={(e) => e.stopPropagation()}>
+    <div class={props.class} onClick={(e) => e.stopPropagation()}>
       <Show
         when={active()}
         fallback={
           <button
-            on:click={handleAdd}
+            onClick={handleAdd}
             class="relative flex items-center justify-center rounded-full p-2 transition hover:scale-105"
             aria-label="Save question to favorites"
           >
@@ -126,7 +126,7 @@ export default function FavoriteButton(props: any) {
       >
         <div class="flex">
           <button
-            on:click={handleRemove}
+            onClick={handleRemove}
             class="text-main flex items-center justify-center rounded-full p-2 transition hover:scale-105"
             aria-label="Remove from favorites"
           >
@@ -145,7 +145,7 @@ export default function FavoriteButton(props: any) {
           </button>
 
           <button
-            on:click={handleEditNote}
+            onClick={handleEditNote}
             title={note() ? "تعديل الملاحظة" : "إضافة ملاحظة"}
             class="dark:text-ink-dark text-ink-soft-light hover:text-ink-light"
           >

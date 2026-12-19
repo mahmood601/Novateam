@@ -9,7 +9,7 @@
 // fills 1/9 of the available width, ~30px on a 360px phone) and only
 // gets a max-width cap on larger screens.
 
-import { Check, X } from "lucide-solid";
+import { Check, X } from "@lucide/solid";
 import { For, Show } from "solid-js";
 import {
   SECTION_NEUTRAL_HEXES,
@@ -78,8 +78,7 @@ export default function WordColorPicker(props: {
                   title={shade.label}
                   aria-label={shade.label}
                   aria-pressed={active()}
-                  class="border-darker-light-2 dark:border-lighter-dark-2 relative h-9 w-full touch-manipulation rounded-md border active:scale-90"
-                  classList={{ "ring-2 ring-offset-1 z-10": active() }}
+                  class={["border-darker-light-2 dark:border-lighter-dark-2 relative h-9 w-full touch-manipulation rounded-md border active:scale-90", { "ring-2 ring-offset-1 z-10": active() }]}
                   style={{
                     "background-color": hex(),
                     "--tw-ring-color": "var(--color-main)",
@@ -181,10 +180,9 @@ function Swatch(props: {
       title={props.swatch.label}
       aria-label={props.swatch.label}
       aria-pressed={props.active}
-      class={`border-darker-light-2 dark:border-lighter-dark-2 relative aspect-square w-full touch-manipulation rounded-sm border active:scale-90 ${props.class ?? ""}`}
-      classList={{
+      class={[`border-darker-light-2 dark:border-lighter-dark-2 relative aspect-square w-full touch-manipulation rounded-sm border active:scale-90 ${props.class ?? ""}`, {
         "ring-2 ring-offset-1 z-10": props.active,
-      }}
+      }]}
       style={{
         "background-color": props.swatch.value,
         // ring color follows the app accent so it works in light + dark

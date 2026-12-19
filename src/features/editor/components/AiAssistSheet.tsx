@@ -3,10 +3,10 @@
 // the selection / insert below it. Logic lives in ../lib/aiAssist.ts; this
 // file is only the UI, in the same dock style as the other sheets.
 
-import { createSignal, For, Match, onCleanup, onMount, Show, Switch } from "solid-js";
+import { createSignal, For, Match, onCleanup, onSettled, Show, Switch } from "solid-js";
 import type { Editor } from "@tiptap/core";
-import { Sparkles, X } from "lucide-solid";
-import toast from "solid-toast";
+import { Sparkles, X } from "@lucide/solid";
+import { toast } from "solid-sonner";
 import Markdown from "../../shared/components/Markdown";
 import {
   PROVIDERS,
@@ -43,7 +43,7 @@ export default function AiAssistSheet(props: {
   const providerLabel = () =>
     provider ? `${PROVIDERS[provider].label} · ${getModel(provider)}` : "";
 
-  onMount(() => {
+  onSettled(() => {
     const e = props.editor();
     if (e) setTarget(captureTarget(e));
   });

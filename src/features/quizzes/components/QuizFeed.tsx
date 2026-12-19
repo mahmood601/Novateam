@@ -1,6 +1,9 @@
-import { createEffect, For, on, onCleanup, onMount, Show } from "solid-js";
+import { createEffect, For, onCleanup, onSettled, Show } from "solid-js";
 import QuizBox from "./QuizBox";
-import { quizDisplayMode, type QuizDisplayMode } from "../utils/quizDisplayMode";
+import {
+  quizDisplayMode,
+  type QuizDisplayMode,
+} from "../utils/quizDisplayMode";
 import type { Question, Passage } from "../services/local/indexeddb";
 
 const AUTO_ADVANCE_DELAY = 700;
@@ -12,7 +15,7 @@ type FeedProps = {
   sectionNames: Map<number, string>;
   subject: string;
   subjectName: string;
-  answeredMap: Map<string, { selectedIndex: number; isCorrect: boolean }>;
+  answeredMap: Record<string, { selectedIndex: number; isCorrect: boolean }>;
   weakAttemptsMap?: Map<string, number>;
   startIndex: number;
   onSelect: (q: Question, optIdx: number, content: string) => void;
@@ -58,7 +61,7 @@ function FeedAxis(props: FeedProps & { axis: QuizDisplayMode }) {
     slideEls.forEach((el) => el && observer!.observe(el));
   };
 
-  onMount(() => {
+  onSettled(() => {
     setupObserver();
     requestAnimationFrame(() => {
       if (props.startIndex > 0) scrollToIndex(props.startIndex, false);
@@ -68,10 +71,8 @@ function FeedAxis(props: FeedProps & { axis: QuizDisplayMode }) {
   onCleanup(() => observer?.disconnect());
 
   createEffect(
-    on(
-      () => props.questions.length,
-      () => setupObserver(),
-    ),
+    () => props.questions.length,
+    () => setupObserver(),
   );
 
   // إصلاح: بعد أي refetch (تعديل سؤال من الأدمن، أو تغيير فلتر) بترجع
@@ -82,14 +83,12 @@ function FeedAxis(props: FeedProps & { axis: QuizDisplayMode }) {
   // مرة تتغير فيها مصفوفة الأسئلة نفسها (مو بس طولها). defer:true عشان
   // ما تشتغل زيادة عن onMount بالتحميل الأول.
   createEffect(
-    on(
       () => props.questions,
       () => {
         setupObserver();
         requestAnimationFrame(() => scrollToIndex(props.startIndex, false));
       },
       { defer: true },
-    ),
   );
 
   const handleSelect = (
@@ -108,7 +107,7 @@ function FeedAxis(props: FeedProps & { axis: QuizDisplayMode }) {
     <div
       ref={containerEl}
       dir="ltr"
-      classList={{
+      class={{
         "flex h-full w-full overscroll-contain": true,
         "flex-row-reverse snap-x snap-mandatory overflow-x-auto overflow-y-hidden":
           props.axis === "horizontal",
@@ -118,12 +117,12 @@ function FeedAxis(props: FeedProps & { axis: QuizDisplayMode }) {
     >
       <For each={props.questions}>
         {(q, i) => {
-          const answered = () => props.answeredMap.get(q.$id);
+          const answered = () => props.answeredMap[q.$id];
           return (
             <div
               ref={(el) => (slideEls[i()] = el)}
               data-idx={i()}
-              classList={{
+              class={{
                 "w-full flex-shrink-0 snap-start pt-2 pb-8": true,
                 "min-h-full": props.axis === "vertical",
                 "h-full overflow-y-auto": props.axis === "horizontal",
@@ -143,8 +142,14 @@ function FeedAxis(props: FeedProps & { axis: QuizDisplayMode }) {
                     handleSelect(qq, optIdx, content, i())
                   }
                   passage={passageFor(q)}
-                  seasonName={q.season_id ? props.sectionNames.get(q.season_id) : undefined}
-                  yearName={q.year_id ? props.sectionNames.get(q.year_id) : undefined}
+                  seasonName={
+                    q.season_id
+                      ? props.sectionNames.get(q.season_id)
+                      : undefined
+                  }
+                  yearName={
+                    q.year_id ? props.sectionNames.get(q.year_id) : undefined
+                  }
                   weakAttempts={props.weakAttemptsMap?.get(q.$id)}
                 />
               </div>

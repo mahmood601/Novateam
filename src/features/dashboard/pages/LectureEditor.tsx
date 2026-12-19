@@ -1,6 +1,16 @@
-import { createMemo, createResource, createSignal, For, Show } from "solid-js";
-import toast from "solid-toast";
-import { A, useParams } from "@solidjs/router";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  createStore,
+  For,
+  latest,
+  Loading,
+  refresh,
+  Show,
+} from "solid-js";
+import { toast } from "solid-sonner";
+import { useParams } from "@solidjs/router";
 import { getSeasonsFromRemote } from "../../shared/services/sections";
 import {
   getLectureStatuses,
@@ -16,14 +26,31 @@ const STATUS_LABEL: Record<string, { text: string; cls: string }> = {
 };
 
 export default function LectureEditor() {
-  const subjectId = useParams().subject!;
+  const params = useParams();
+  const subjectId = () => params.subject!;
   const { user, can } = useUser();
-  const [seasons] = createResource(() => getSeasonsFromRemote(subjectId));
-  const [statuses, { refetch }] = createResource(() =>
-    getLectureStatuses(subjectId),
+  const seasons = createMemo(() => getSeasonsFromRemote(subjectId()));
+  const statuses = createMemo(() => getLectureStatuses(subjectId()));
+
+  // تعديلات محلية فورية على الحالة — تمنع إعادة تحميل القائمة عند النشر/إلغاء النشر
+  const [statusOverrides, setStatusOverrides] = createStore<
+    Record<number, string>
+  >({});
+
+  // تصفير التعديلات المحلية عند الانتقال لمادة أخرى
+  createEffect(
+    () => subjectId(),
+    () => {
+      setStatusOverrides((draft) => {
+        for (const key of Object.keys(draft)) delete draft[Number(key)];
+      });
+    },
   );
 
-  const canPublish = () => can("lecture", subjectId, "publish");
+  const getStatus = (id: number) =>
+    statusOverrides[id] ?? latest(statuses)?.get(id);
+
+  const canPublish = () => can("lecture", subjectId(), "publish");
 
   const changeStatus = async (
     seasonId: number,
@@ -33,7 +60,7 @@ export default function LectureEditor() {
       return;
     }
     const { error } = await updateLectureStatus(
-      subjectId,
+      subjectId(),
       seasonId,
       next,
       user()?.id,
@@ -42,13 +69,14 @@ export default function LectureEditor() {
       toast.error(error.message);
       return;
     }
+    // تحديث البطاقة وحدها دون refresh
+    setStatusOverrides((draft) => {
+      draft[seasonId] = next;
+    });
     toast.success(next === "published" ? "تم نشر المحاضرة ✓" : "أُلغي النشر");
-    refetch();
   };
 
   // ── Bulk selection ──────────────────────────────────────────────
-  // Only seasons that already HAVE a saved lecture can be selected: a season
-  // without a row has no status to change.
   const [selected, setSelected] = createSignal<Set<number>>(new Set<number>());
   const [busy, setBusy] = createSignal(false);
 
@@ -57,7 +85,7 @@ export default function LectureEditor() {
   const selectableIds = createMemo(() =>
     visibleSeasons()
       .map((s) => s.id as number)
-      .filter((id) => statuses()?.has(id)),
+      .filter((id) => getStatus(id) !== undefined),
   );
   const allSelected = () =>
     selectableIds().length > 0 &&
@@ -74,11 +102,10 @@ export default function LectureEditor() {
   const clearSelection = () => setSelected(new Set<number>());
 
   const bulkChange = async (next: "published" | "draft") => {
-    // Skip lectures already in the target state: the counts stay honest.
     const ids = [...selected()].filter((id) =>
       next === "published"
-        ? statuses()?.get(id) !== "published"
-        : statuses()?.get(id) === "published",
+        ? getStatus(id) !== "published"
+        : getStatus(id) === "published",
     );
     if (ids.length === 0) {
       toast.error(
@@ -97,7 +124,7 @@ export default function LectureEditor() {
 
     setBusy(true);
     const { count, error } = await updateLecturesStatus(
-      subjectId,
+      subjectId(),
       ids,
       next,
       user()?.id,
@@ -114,56 +141,59 @@ export default function LectureEditor() {
     }
     const verb = next === "published" ? "نُشرت" : "أُلغي نشر";
     if (count < ids.length) {
-      toast.error(`${verb} ${count} من ${ids.length} فقط — لا تملك صلاحية الباقي`);
+      toast.error(
+        `${verb} ${count} من ${ids.length} فقط — لا تملك صلاحية الباقي`,
+      );
+      // الحالة النادرة: لا نعرف أي IDs نجحت فعلياً، فنزامن بدون وميض بفضل latest()
+      refresh(statuses);
     } else {
+      // تحديث كل المحاضرات المحددة محلياً دون refresh
+      setStatusOverrides((draft) => {
+        for (const id of ids) draft[id] = next;
+      });
       toast.success(`${verb} ${count} محاضرة ✓`);
     }
     clearSelection();
-    refetch();
   };
 
   return (
-    <div class="flex h-dvh w-full flex-col items-center overflow-hidden justify-center gap-5 px-5 pt-22 pb-22">
-      <Show
-        when={seasons.loading}
-        fallback={
-          <Show
-            when={(seasons() ?? []).length > 0}
-            fallback={
-              <div class="text-muted-foreground rounded-4xl border border-dashed px-4 py-10 text-center text-sm dark:bg-surface-dark">
-                لا توجد فصول متاحة الآن.
-              </div>
-            }
-          >
-            <div class="flex min-h-0 flex-1 w-full flex-col gap-3 py-2 overflow-y-scroll">
-              <Show when={canPublish() && selectableIds().length > 0}>
-                <button
-                  onClick={toggleAll}
-                  class="self-start rounded-xl bg-chip-light px-3 py-1.5 text-xs font-bold text-ink-soft-light hover:bg-darker-light-2 dark:bg-chip-dark"
-                >
-                  {allSelected() ? "إلغاء تحديد الكل" : "تحديد الكل"}
-                </button>
-              </Show>
-              <For each={visibleSeasons()}>
-                {(season) => {
-                  const status = () => statuses()?.get(season.id) as string | undefined;
-                  return (
-                    <div class="flex flex-col gap-2">
-                     <div class="flex items-center gap-3">
-                      {/* Checkbox is a SIBLING of the link, not inside it:
-                          clicking it must select, not navigate. */}
+    <div class="flex h-dvh w-full flex-col items-center justify-center gap-5 overflow-hidden px-5 pt-22 pb-22">
+      <Loading on={subjectId()} fallback={<LectureEditorSkeleton />}>
+        <Show
+          when={(seasons() ?? []).length > 0}
+          fallback={
+            <div class="text-muted-foreground dark:bg-surface-dark rounded-4xl border border-dashed px-4 py-10 text-center text-sm">
+              لا توجد فصول متاحة الآن.
+            </div>
+          }
+        >
+          <div class="flex min-h-0 w-full flex-1 flex-col gap-3 overflow-y-scroll py-2">
+            <Show when={canPublish() && selectableIds().length > 0}>
+              <button
+                onClick={toggleAll}
+                class="bg-chip-light text-ink-soft-light hover:bg-darker-light-2 dark:bg-chip-dark self-start rounded-xl px-3 py-1.5 text-xs font-bold"
+              >
+                {allSelected() ? "إلغاء تحديد الكل" : "تحديد الكل"}
+              </button>
+            </Show>
+            <For each={visibleSeasons()}>
+              {(season) => {
+                const status = () => getStatus(season.id) as string | undefined;
+                return (
+                  <div class="flex flex-col gap-2">
+                    <div class="flex items-center gap-3">
                       <Show when={canPublish() && status()}>
                         <input
                           type="checkbox"
                           checked={selected().has(season.id)}
                           onChange={() => toggle(season.id)}
-                          class="h-5 w-5 shrink-0 accent-main"
+                          class="accent-main h-5 w-5 shrink-0"
                           aria-label={`تحديد ${season.name}`}
                         />
                       </Show>
-                      <A
-                        href={`/dashboard/${subjectId}/edit-lecture/${season.id}/editor`}
-                        class="min-w-0 flex-1 hover:border-main dark:border-lighter-dark-2 bg-main-light relative flex flex-row-reverse items-center justify-between gap-2 rounded-2xl border p-5 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-xl dark:bg-surface-dark"
+                      <a
+                        href={`/dashboard/${subjectId()}/edit-lecture/${season.id}/editor`}
+                        class="hover:border-main dark:border-lighter-dark-2 bg-main-light dark:bg-surface-dark relative flex min-w-0 flex-1 flex-row-reverse items-center justify-between gap-2 rounded-2xl border p-5 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-xl"
                       >
                         <div class="flex flex-col items-end gap-1">
                           <p class="text-foreground text-right text-sm font-bold">
@@ -180,39 +210,36 @@ export default function LectureEditor() {
                         <span class="bg-main text-main-light h-fit rounded-full px-3 py-1 text-xs font-bold transition">
                           فتح
                         </span>
-                      </A>
-                     </div>
-
-                      {/* Approving is a publisher action. Buttons live OUTSIDE the
-                          link on purpose: a button inside <a> is invalid HTML. */}
-                      <Show when={canPublish() && status() && status() !== "published"}>
-                        <button
-                          onClick={() => changeStatus(season.id, "published")}
-                          class="rounded-xl bg-green-50 py-1.5 text-xs font-bold text-green-600 hover:bg-green-100 dark:bg-green-900/20"
-                        >
-                          نشر ✓
-                        </button>
-                      </Show>
-                      <Show when={canPublish() && status() === "published"}>
-                        <button
-                          onClick={() => changeStatus(season.id, "draft")}
-                          class="rounded-xl bg-chip-light py-1.5 text-xs font-bold text-ink-soft-light hover:bg-darker-light-2 dark:bg-chip-dark"
-                        >
-                          إلغاء النشر
-                        </button>
-                      </Show>
+                      </a>
                     </div>
-                  );
-                }}
-              </For>
-            </div>
-          </Show>
-        }
-      >
-        <div class="text-muted-foreground rounded-3xl px-4 py-10 text-center text-sm shadow-md dark:bg-surface-dark">
-          جاري تحميل الفصول...
-        </div>
-      </Show>
+
+                    <Show
+                      when={
+                        canPublish() && status() && status() !== "published"
+                      }
+                    >
+                      <button
+                        onClick={() => changeStatus(season.id, "published")}
+                        class="rounded-xl bg-green-50 py-1.5 text-xs font-bold text-green-600 hover:bg-green-100 dark:bg-green-900/20"
+                      >
+                        نشر ✓
+                      </button>
+                    </Show>
+                    <Show when={canPublish() && status() === "published"}>
+                      <button
+                        onClick={() => changeStatus(season.id, "draft")}
+                        class="bg-chip-light text-ink-soft-light hover:bg-darker-light-2 dark:bg-chip-dark rounded-xl py-1.5 text-xs font-bold"
+                      >
+                        إلغاء النشر
+                      </button>
+                    </Show>
+                  </div>
+                );
+              }}
+            </For>
+          </div>
+        </Show>
+      </Loading>
 
       <Show when={canPublish() && selected().size > 0}>
         <div
@@ -247,6 +274,37 @@ export default function LectureEditor() {
           </div>
         </div>
       </Show>
+    </div>
+  );
+}
+
+function LectureEditorSkeleton() {
+  return (
+    <div
+      class="flex min-h-0 w-full flex-1 flex-col gap-3 overflow-hidden py-2"
+      aria-busy="true"
+      aria-live="polite"
+    >
+      {/* زر تحديد الكل */}
+      <div class="bg-chip-light dark:bg-chip-dark h-7 w-24 animate-pulse self-start rounded-xl" />
+
+      <For each={[0, 1, 2, 3, 4]}>
+        {() => (
+          <div class="flex flex-col gap-2">
+            <div class="flex items-center gap-3">
+              <div class="bg-chip-light dark:bg-chip-dark h-5 w-5 shrink-0 animate-pulse rounded" />
+              <div class="dark:border-lighter-dark-2 bg-main-light dark:bg-surface-dark flex min-w-0 flex-1 flex-row-reverse items-center justify-between gap-2 rounded-2xl border p-5 shadow-sm">
+                <div class="flex flex-col items-end gap-2">
+                  <div class="bg-chip-light dark:bg-chip-dark h-4 w-36 animate-pulse rounded" />
+                  <div class="bg-chip-light dark:bg-chip-dark h-4 w-16 animate-pulse rounded-full" />
+                </div>
+                <div class="bg-chip-light dark:bg-chip-dark h-6 w-12 animate-pulse rounded-full" />
+              </div>
+            </div>
+            <div class="bg-chip-light dark:bg-chip-dark h-7 w-full animate-pulse rounded-xl" />
+          </div>
+        )}
+      </For>
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { createSignal, Show } from "solid-js";
-import toast from "solid-toast";
+import { toast } from "solid-sonner";
 import { copyDiagnosticsToClipboard } from "../services/diagnostics";
 
 /**

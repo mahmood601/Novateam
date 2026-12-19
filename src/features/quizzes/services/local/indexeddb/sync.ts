@@ -1,4 +1,4 @@
-import toast from "solid-toast";
+import { toast } from "solid-sonner";
 import { db, SCHEMA_KEY, SCHEMA_VERSION } from "./db";
 import { clearAnswers } from "./answers";
 import { clearPassages } from "./passage";

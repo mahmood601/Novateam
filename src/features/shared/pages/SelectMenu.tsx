@@ -1,9 +1,8 @@
-import { useParams, A } from "@solidjs/router";
-import { createResource, createSignal, For, onMount, Show } from "solid-js";
-import { TransitionGroup } from "solid-transition-group";
+import { useParams } from "@solidjs/router";
+import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import { getFavorites, syncAndGetSections } from "../../quizzes/services/local/indexeddb";
 import { Tabs } from "@kobalte/core/tabs";
-import { CirclePlay } from "lucide-solid";
+import { CirclePlay } from "@lucide/solid";
 import { preloadLectureRenderer } from "../../lectures/lib/lectureContentHtml";
 
 // Warms the lecture page chunk (small) as soon as the browser is idle.
@@ -11,13 +10,14 @@ const preloadLecturePage = () =>
   void import("../../lectures/pages/LectureViewPage");
 
 export default function SelectMenu() {
-  const subject = `${useParams<{ subject: string }>().subject}`;
+  const params = useParams<{ subject: string }>();
+  const subject = () => params.subject;
 
   // sections من Supabase (تحتوي على id حقيقي) — لسه محتاجينها لتبويب
   // "المحاضرات" (اختيار فصل محدد)، مو لأسئلة الدورات بعد ما صارت
   // الفلترة (فصل/سنة/مفضلة/صعبة) كلها داخل الكويز نفسه.
-  const [sections] = createResource(async () => syncAndGetSections(subject));
-  const [favorites] = createResource(() => getFavorites(subject));
+  const sections = createMemo(async () => syncAndGetSections(subject()));
+  const favorites = createMemo(() => getFavorites(subject()));
 
   const seasons = () =>
     sections()
@@ -26,14 +26,14 @@ export default function SelectMenu() {
 
   const [activeIndex, setActiveIndex] = createSignal<number | null>(null);
 
-  onMount(() => {
+  onSettled(() => {
     const idle = (window as any).requestIdleCallback ?? ((f: () => void) => setTimeout(f, 800));
     idle(preloadLecturePage);
   });
 
   return (
     <div class="bg-main-light dark:bg-main-dark flex h-dvh w-screen justify-center gap-3 overflow-hidden pt-16 text-center">
-      <Tabs class="flex min-h-0 flex-1 flex-col items-center">
+      <Tabs defaultValue="quizzes" class="flex min-h-0 flex-1 flex-col items-center">
         <Tabs.List class="dark:bg-lighter-dark-1 group dark:border-lighter-dark-2 border-darker-light-2 relative mb-3 flex w-fit flex-row-reverse justify-between rounded-2xl border p-2 shadow-sm transition-all duration-300">
           <Tabs.Trigger class="dark:text-ink-dark z-10 p-2" value="lectures">
             المحاضرات
@@ -55,7 +55,7 @@ export default function SelectMenu() {
             activeIndex={activeIndex}
             setActiveIndex={setActiveIndex}
             dropdown={false}
-            link="quiz"
+            link={`/${subject()}/quiz`}
           ></SectionBox>
 
           {/* المفضلة */}
@@ -75,13 +75,13 @@ export default function SelectMenu() {
               }
             >
               <div class="flex w-11/12 items-center gap-2">
-                <A
-                  href="favorite"
+                <a
+                  href={`/${subject()}/favorite`}
                   dir="rtl"
                   class="bg-main m-2 flex-1 rounded-md p-2 text-center"
                 >
                   {favorites()?.length + " سؤال بالمفضلة"}
-                </A>
+                </a>
               </div>
             </Show>
           </SectionBox>
@@ -93,7 +93,7 @@ export default function SelectMenu() {
             activeIndex={activeIndex}
             setActiveIndex={setActiveIndex}
             dropdown={false}
-            link="weak"
+            link={`/${subject()}/weak`}
           ></SectionBox>
         </Tabs.Content>
         <Tabs.Content
@@ -102,8 +102,8 @@ export default function SelectMenu() {
         >
           <For each={seasons().filter((s) => s.name !== "غير مصنف")}>
             {(section) => (
-              <A
-                href={`lectures/${section.id}`}
+              <a
+                href={`/${subject()}/lectures/${section.id}`}
                 // Pressing intent: the heavy Tiptap renderer starts
                 // downloading ~100ms before the click lands.
                 onPointerEnter={preloadLectureRenderer}
@@ -112,7 +112,7 @@ export default function SelectMenu() {
               >
                 <p>{section.name}</p>
                 <CirclePlay class="text-main rotate-180 text-right text-wrap transition-colors duration-200 hover:scale-110" />
-              </A>
+              </a>
             )}
           </For>
         </Tabs.Content>
@@ -155,9 +155,7 @@ function SectionBox(props: {
             >
               <div class="bg-darker-light-2 dark:bg-lighter-dark-2 mt-5 flex max-h-30 flex-col items-center overflow-y-auto rounded-2xl">
                 <Show when={isActive()}>
-                  <TransitionGroup name="dropdown">
                     {props.children}
-                  </TransitionGroup>
                 </Show>
               </div>
             </div>
@@ -165,13 +163,13 @@ function SectionBox(props: {
         }
         when={!props.dropdown}
       >
-        <A
+        <a
           onClick={() => props.setActiveIndex(isActive() ? null : props.index)}
           class="dark:text-ink-dark w-full"
           href={props.link!}
         >
           <p class="text-center text-lg font-bold">{props.text}</p>
-        </A>
+        </a>
       </Show>
     </div>
   );

@@ -1,4 +1,4 @@
-import toast from "solid-toast";
+import { toast } from "solid-sonner";
 import { supabase } from "./supabase";
 
 export const trasnlationMap: Record<string, string> = {

@@ -1,4 +1,5 @@
-import { JSX, Show } from "solid-js";
+import { Loading, Show } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import Header from "./Header/Header";
 import { useIsRouting, useLocation } from "@solidjs/router";
 import { Links } from "./Header/Links";
@@ -40,7 +41,15 @@ export default function Layout(props: { children: JSX.Element }) {
           {location() === "/" || isMainPages() ? <Links /> : null}
         </>
       )}
-      {props.children}
+      <Loading
+        fallback={
+          <div class="flex min-h-[60vh] items-center justify-center">
+            <span class="border-main h-8 w-8 animate-spin rounded-full border-2 border-t-transparent" />
+          </div>
+        }
+      >
+        {props.children}
+      </Loading>
     </div>
   );
 }

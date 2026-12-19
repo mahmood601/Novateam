@@ -1,5 +1,5 @@
-import { createResource, Show } from "solid-js";
-import { Send } from "lucide-solid";
+import { createMemo, Show } from "solid-js";
+import { Send } from "@lucide/solid";
 import ContentCredit from "../../shared/components/ContentCredit";
 import { getLectureCredit } from "../../shared/services/authors";
 import { db } from "../../quizzes/services/local/indexeddb/db";
@@ -13,9 +13,9 @@ interface Props {
 
 // آخر عنصر في صفحة عرض المحاضرة: من أضافها + آخر تعديل + تواصل مع الفريق.
 export default function LectureFooter(props: Props) {
-  const [credit] = createResource(
-    () => [props.subjectId, props.seasonId] as const,
-    async ([subjectId, seasonId]) => {
+  const credit = createMemo(async () => {
+    const subjectId = props.subjectId;
+    const seasonId = props.seasonId;
       const remote = await getLectureCredit(subjectId, seasonId);
       if (remote) return remote;
       // offline: على الأقل تاريخ آخر تعديل من الكاش المحلي
@@ -27,8 +27,7 @@ export default function LectureFooter(props: Props) {
       return local
         ? { created_by: null, updated_by: null, updated_at: local.updated_at }
         : null;
-    },
-  );
+  });
 
   return (
     <footer dir="rtl" class="lecture-footer">

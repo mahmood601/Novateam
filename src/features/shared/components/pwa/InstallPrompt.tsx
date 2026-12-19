@@ -1,8 +1,8 @@
-import { createEffect, createSignal, onCleanup, onMount } from "solid-js";
+import { createEffect, createSignal, onSettled } from "solid-js";
 import { setInstallPromptVisible } from "../../../quizzes/stores/stores/installPromptState";
 import { useUser } from "../../context/user";
-import toast from "solid-toast";
-import { Download, X } from "lucide-solid";
+import { toast } from "solid-sonner";
+import { Download, X } from "@lucide/solid";
 
 interface BeforeInstallPromptEvent extends Event {
   readonly platforms: string[];
@@ -41,7 +41,7 @@ export default function InstallPrompt() {
     createSignal<BeforeInstallPromptEvent | null>(null);
   let shown = false;
 
-  onMount(() => {
+  onSettled(() => {
     // The old permanent "don't ask again" flag is replaced by a timed snooze.
     try {
       localStorage.removeItem("want-install");
@@ -63,33 +63,39 @@ export default function InstallPrompt() {
 
     window.addEventListener("beforeinstallprompt", onBeforeInstall);
     window.addEventListener("appinstalled", onInstalled);
-    onCleanup(() => {
+
+    return () => {
       window.removeEventListener("beforeinstallprompt", onBeforeInstall);
       window.removeEventListener("appinstalled", onInstalled);
-    });
+    };
   });
 
   // Show the card only for a signed-in user, away from public pages, after a delay.
-  createEffect(() => {
-    if (!deferredPrompt() || !user() || shown || isSnoozed()) return;
+  createEffect(
+    () => Boolean(deferredPrompt() && user() && !shown && !isSnoozed()),
+    (canSchedule) => {
+      if (!canSchedule) return;
 
-    const started = Date.now();
-    const gate = setInterval(() => {
-      if (Date.now() - started < SHOW_DELAY_MS) return;
-      if (PUBLIC_PATHS.includes(location.pathname)) return;
-      clearInterval(gate);
-      shown = true;
-      showInstallToast();
-    }, 5000);
-    onCleanup(() => clearInterval(gate));
-  });
+      const started = Date.now();
+      const gate = setInterval(() => {
+        if (Date.now() - started < SHOW_DELAY_MS) return;
+        if (PUBLIC_PATHS.includes(location.pathname)) return;
+        clearInterval(gate);
+        shown = true;
+        showInstallToast();
+      }, 5000);
+
+      return () => clearInterval(gate);
+    },
+  );
 
   const handleInstallClick = async () => {
     const promptEvent = deferredPrompt();
     if (!promptEvent) return;
     try {
       await promptEvent.prompt();
-      await promptEvent.userChoice;
+      const { outcome } = await promptEvent.userChoice;
+      if (outcome === "dismissed") snooze();
     } catch (error) {
       console.error("Install failed:", error);
     } finally {
@@ -100,19 +106,15 @@ export default function InstallPrompt() {
 
   const showInstallToast = () => {
     toast.custom(
-      (t) => {
+      (id) => {
         const dismiss = () => {
           snooze();
-          toast.dismiss(t.id);
+          toast.dismiss(id);
         };
         return (
           <div
             dir="rtl"
-            class="bg-main-light dark:bg-lighter-dark-1 text-ink-light relative w-[min(92vw,22rem)] rounded-2xl border border-black/10 p-4 shadow-xl transition-all duration-300 dark:border-white/10 dark:text-ink-dark"
-            classList={{
-              "translate-y-0 opacity-100": t.visible,
-              "translate-y-2 opacity-0": !t.visible,
-            }}
+            class="bg-main-light dark:bg-lighter-dark-1 text-ink-light dark:text-ink-dark relative w-[min(92vw,22rem)] rounded-2xl border border-black/10 p-4 shadow-xl dark:border-white/10"
           >
             <button
               aria-label="إغلاق"
@@ -140,7 +142,7 @@ export default function InstallPrompt() {
               <button
                 class="bg-main flex flex-1 items-center justify-center gap-2 rounded-xl px-4 py-2 font-semibold text-white transition active:scale-95"
                 onClick={() => {
-                  toast.dismiss(t.id);
+                  toast.dismiss(id);
                   void handleInstallClick();
                 }}
               >
@@ -157,7 +159,12 @@ export default function InstallPrompt() {
           </div>
         );
       },
-      { id: INSTALL_TOAST_ID, duration: 12_000, position: "bottom-center" },
+      {
+        id: INSTALL_TOAST_ID,
+        duration: 12_000,
+        position: "bottom-center",
+        onAutoClose: snooze,
+      },
     );
   };
 

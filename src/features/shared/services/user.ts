@@ -15,7 +15,11 @@ export async function ensureUserExists(context: {
   const { error } = await supabase
     .from("users")
     .upsert(
-      { id: userId, name, year: year ?? null },
+      {
+        id: userId,
+        name,
+        year: year ?? null,
+      },
       { onConflict: "id", ignoreDuplicates: true },
     );
 
@@ -76,9 +80,10 @@ export async function getUserRole(
 
 export async function updateUserProfile(
   userId: string,
-  updates: { name?: string; 
-    // year?: string
-   },
+  updates: {
+    name?: string;
+    year?: string;
+  },
 ): Promise<boolean> {
   if (!userId) throw new Error("No userId provided");
 

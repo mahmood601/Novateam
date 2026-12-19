@@ -50,7 +50,7 @@ function writeAttribute(id: ShapeThemeId) {
   }
 }
 
-/** Call once at startup (App.tsx onMount): applies the saved choice. */
+/** Call once at startup (App.tsx onSettled): applies the saved choice. */
 export function initShapeTheme() {
   writeAttribute(shapeTheme());
 }

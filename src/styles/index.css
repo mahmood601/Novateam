@@ -44,7 +44,6 @@
   :host {
     -webkit-text-size-adjust: 0 !important;
     text-size-adjust: 0 !important;
-    scroll-behavior: smooth;
   }
 }
 
@@ -388,4 +387,66 @@ li.group:hover .wrapper-content {
 /* Hover state */
 .scroll-container::-webkit-scrollbar-thumb:hover {
   background: var(--nova-color);
+}
+/* ── Circular reveal theme transition (scoped via .theme-transitioning) ── */
+html.theme-transitioning::view-transition-old(root),
+html.theme-transitioning::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+html.theme-transitioning::view-transition-old(root) {
+  z-index: 1;
+}
+
+html.theme-transitioning::view-transition-new(root) {
+  z-index: 9999;
+  animation: theme-circle-reveal 520ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+@keyframes theme-circle-reveal {
+  from {
+    clip-path: circle(0px at var(--theme-vt-x, 50%) var(--theme-vt-y, 50%));
+  }
+  to {
+    clip-path: circle(var(--theme-vt-r, 150vmax) at var(--theme-vt-x, 50%) var(--theme-vt-y, 50%));
+  }
+}
+
+[data-sonner-toast] {
+  --border-radius: var(--radius);
+  --normal-bg: var(--card);
+  --normal-border: var(--border);
+  --normal-text: var(--card-foreground);
+
+  --success-bg: color-mix(in srgb, var(--color-true) 16%, var(--card));
+  --success-border: var(--color-true);
+  --success-text: var(--color-true);
+
+  --info-bg: color-mix(in srgb, var(--color-main) 16%, var(--card));
+  --info-border: var(--color-main);
+  --info-text: var(--color-main);
+
+  --warning-bg: color-mix(in srgb, var(--color-secondary) 18%, var(--card));
+  --warning-border: var(--color-secondary);
+  --warning-text: var(--color-secondary);
+
+  --error-bg: color-mix(in srgb, var(--color-warn) 16%, var(--card));
+  --error-border: var(--color-warn);
+  --error-text: var(--color-warn);
+}
+
+@media (max-width: 600px) {
+  [data-sonner-toaster][data-x-position="center"] {
+    left: 16px !important;
+    right: 16px !important;
+    width: auto !important;
+    max-width: calc(100vw - 32px) !important;
+    transform: none !important;
+  }
+
+  [data-sonner-toaster] [data-sonner-toast] {
+    width: 100% !important;
+    box-sizing: border-box;
+  }
 }

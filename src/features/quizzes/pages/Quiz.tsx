@@ -2,13 +2,14 @@ import { useBeforeLeave, useParams } from "@solidjs/router";
 import {
   createEffect,
   createMemo,
-  createResource,
   createSignal,
-  on,
-  onCleanup,
-  onMount,
+  latest,
+  onSettled,
+  refresh,
   Show,
-  Suspense,
+  Loading,
+  untrack,
+  createProjection,
 } from "solid-js";
 
 import {
@@ -34,33 +35,32 @@ import {
   type QuizFilterResult,
 } from "../services/local/indexeddb/quizFilters";
 import { useAudio } from "../../shared/hooks/useAudio";
-import { unwrap } from "solid-js/store";
+import { snapshot } from "solid-js";
+import { reconcile } from "solid-js";
 import QuizFilterSheet from "../components/QuizFilterSheet";
 import QuizToolsSheet from "../components/QuizToolsSheet";
 import { quizState, setQuizState } from "../utils/quizStore";
 import QuizFeed from "../components/QuizFeed";
 import Result from "../components/Result";
 import { recordActivityToday } from "../services/local/streak";
-import { toast } from "solid-toast";
+import { toast } from "solid-sonner";
 import QuizFooter from "../components/QuizFooter";
 import LeftArrow from "@/features/shared/components/Icons/LeftArrow";
 
 export default function Quiz() {
-  const subject = useParams().subject ?? "";
+  const params = useParams();
+  const subject = () => params.subject ?? "";
   // section غير موجود عند الدخول عبر الرابط الجديد (/:subject/quiz) —
   // موجود بس عند الدخول عبر رابط قديم محفوظ (season_id-N / year_id-N).
-  const section = useParams().section ?? "";
+  const section = () => params.section ?? "";
 
   // Header helpers
   const [timeLeft, setTimeLeft] = createSignal(0);
   const [isPaused, setIsPaused] = createSignal(false);
-  createEffect(() => {
-    setTimeLeft((orderedQs().length - 1) * 60);
-  });
 
   const { audioEnabled, setAudio } = useAudio();
 
-  onMount(() => {
+  onSettled(() => {
     const timer = setInterval(() => {
       if (isPaused()) return;
       if (
@@ -68,18 +68,23 @@ export default function Quiz() {
         quizState.isOptionDisabled
       )
         return;
-      if (timeLeft() <= 0) return;
-      if (timeLeft() === 60) {
+
+      const current = timeLeft();
+      if (current <= 0) return;
+      if (current === 60) {
         // تنبيه آخر دقيقة
-        toast("⏰ دقيقة أخيرة!", { duration: 3000 });
+        toast.warning("⏰ دقيقة أخيرة!", { duration: 3000 });
       }
-      setTimeLeft((t) => t - 1);
-      if (timeLeft() - 1 <= 0) {
-        addAnswersToProgress(unwrap(quizState.userAnswers));
-        setQuizState("showResult", true);
+      setTimeLeft(current - 1);
+      if (current - 1 <= 0) {
+        addAnswersToProgress(snapshot(quizState.userAnswers));
+        setQuizState((draft) => {
+          draft.showResult = true;
+        });
       }
     }, 1000);
-    onCleanup(() => clearInterval(timer));
+
+    return () => clearInterval(timer);
   });
 
   const formatTime = () => {
@@ -93,127 +98,142 @@ export default function Quiz() {
   // بعدها إشارة (signal) حية يقدر المستخدم يعدّلها من داخل الكويز نفسه
   // (فصل/سنة تعدد اختيار + مفضلة/صعبة) بدون إعادة تنقّل.
   const [filters, setFilters] = createSignal<QuizFilters>(
-    filtersFromLegacySection(section),
+    filtersFromLegacySection(untrack(section)),
   );
   const [filterSheetOpen, setFilterSheetOpen] = createSignal(false);
   const [toolsSheetOpen, setToolsSheetOpen] = createSignal(false);
 
   const { playSound } = useAudio();
-  // ── WHY every resource below has `initialValue` and is read through `.latest` ──
-  // Solid's <Suspense> shows its fallback whenever a resource READ THROUGH `()`
-  // is loading — on the first load AND on every refetch (e.g. changing a
-  // filter). That blanked the whole quiz (header, feed, scroll position) each time.
-  // `initialValue` marks a resource as "already has a value", and `.latest`
-  // returns the last value WITHOUT registering with Suspense: the old content
-  // stays on screen while new data loads, so nothing flashes.
-  const [subjectInfo] = createResource(
-    async () => {
-      const yearKey = localStorage.getItem("year") ?? "";
-      const subjects = await getSubjectsOfflineFirst(yearKey);
-      return subjects.find((item) => item.id === subject);
-    },
-    { initialValue: undefined },
-  );
-  const subjectName = () => subjectInfo.latest?.name ?? subject;
+  // Keep the last settled data visible while filters or background syncs load.
+  const subjectInfo = createMemo(async () => {
+    // Capture every reactive dependency before the first await.
+    // Reads after await are not tracked by Solid's async computation.
+    const subjectId = subject();
+    const yearKey = localStorage.getItem("year") ?? "";
+    const subjects = await getSubjectsOfflineFirst(yearKey);
+    return subjects.find((item) => item.id === subjectId);
+  });
+  const subjectName = () => latest(subjectInfo)?.name ?? subject();
 
   // مفتاح الموضع المحفوظ مبني على تركيبة الفلتر الحالية — كل تركيبة
   // عندها موضعها الخاص المحفوظ.
   const SESSION_KEY = createMemo(
-    () => `quiz_index_${subject}_${filtersKey(filters())}`,
+    () => `quiz_index_${subject()}_${filtersKey(filters())}`,
   );
 
   // يحمّل الإجابات المحفوظة مسبقاً (لنفس تركيبة الفلتر الحالية) ويعبّي
   // فيها الجلسة — أي سؤال أُجيب عنه قبل يبين "محلول" فوراً عند الدخول،
   // بدون أي تصفير تلقائي. التصفير الوحيد هو اليدوي من "🛠️ أدوات".
   const loadPersistedAnswers = async (resetIndexTo?: number) => {
-    setQuizState({
-      ...(resetIndexTo !== undefined ? { index: resetIndexTo } : {}),
-      selectedOption: 7,
-      isOptionDisabled: false,
-      userAnswers: [], // نمسح حالة الجلسة القديمة (كويز/فلتر سابق) قبل التعبئة
+    setQuizState((draft) => {
+      if (resetIndexTo !== undefined) draft.index = resetIndexTo;
+      draft.selectedOption = 7;
+      draft.isOptionDisabled = false;
+      draft.userAnswers.splice(0); // نمسح حالة الجلسة القديمة دون استبدال المصفوفة
     });
-    const persisted = await getAnswersWithFilters(subject, filters());
-    setQuizState("userAnswers", persisted as any);
+    const persisted = await getAnswersWithFilters(subject(), filters());
+    setQuizState((draft) => {
+      // البيانات قادمة من IndexedDB؛ reconcile يطابق السجلات حسب $id
+      // ويحدّث العناصر الموجودة بدلاً من استبدال المصفوفة بالكامل.
+      reconcile(persisted as any, "$id")(draft.userAnswers);
+    });
   };
 
-  onMount(() => {
+  onSettled(() => {
     const saved = parseInt(sessionStorage.getItem(SESSION_KEY()) ?? "0");
-    setQuizState("showResult", false);
+    setQuizState((draft) => {
+      draft.showResult = false;
+    });
     loadPersistedAnswers(saved > 0 ? saved : 0);
   });
 
   // عند تغيير الفلتر من داخل الكويز (بعد التحميل الأول): كل تركيبة
   // فلتر عندها موضعها المحفوظ الخاص، ونعيد تحميل الإجابات المحفوظة
-  // لنفس التركيبة الجديدة (نفس منطق onMount). defer:true عشان ما
+  // لنفس التركيبة الجديدة (نفس منطق onSettled). defer:true عشان ما
   // يشتغل مرة إضافية عند التحميل الأول.
   createEffect(
-    on(
-      () => filtersKey(filters()),
-      () => {
-        const saved = parseInt(sessionStorage.getItem(SESSION_KEY()) ?? "0");
-        loadPersistedAnswers(saved > 0 ? saved : 0);
-      },
-      { defer: true },
-    ),
+    () => filtersKey(filters()),
+    () => {
+      const saved = parseInt(sessionStorage.getItem(SESSION_KEY()) ?? "0");
+      loadPersistedAnswers(saved > 0 ? saved : 0);
+    },
+    { defer: true },
   );
 
   // حفظ الموضع عند كل تغيير
-  createEffect(() => {
-    sessionStorage.setItem(SESSION_KEY(), String(quizState.index));
-  });
+createEffect(
+  () => ({ key: SESSION_KEY(), index: quizState.index }),
+  ({ key, index }) => {
+    sessionStorage.setItem(key, String(index));
+  },
+);
 
   // ─── Data Fetching ────────────────────────────────────────────────────────────
 
-  const [
-    filterResult,
-    { refetch: refetchQuestions, mutate: mutateFilterResult },
-  ] = createResource<
-    QuizFilterResult | undefined,
-    readonly [string, QuizFilters]
-  >(
-    () => [subject, filters()] as const,
-    ([subj, f]) => getQuestionsWithFilters(subj, f),
-    { initialValue: undefined },
+  const filterResult = createMemo(() =>
+    getQuestionsWithFilters(subject(), filters()),
   );
-  const questions = () => filterResult.latest?.questions;
+  const [questionOverride, setQuestionOverride] = createSignal<
+    Question | undefined
+  >();
+  const currentFilterResult = () => latest(filterResult);
+  const questions = () => {
+    const result = currentFilterResult();
+    const updated = questionOverride();
+    return result?.questions.map((question) =>
+      question.$id === updated?.$id ? updated : question,
+    );
+  };
   const weakAttemptsMap = createMemo(
-    () => filterResult.latest?.weakAttemptsMap ?? new Map<string, number>(),
+    () => currentFilterResult()?.weakAttemptsMap ?? new Map<string, number>(),
+  );
+
+  createEffect(
+    () => filtersKey(filters()),
+    () => {
+      setQuestionOverride(undefined);
+    },
   );
 
   // ─── Passages ─────────────────────────────────────────────────────────────
   // Offline-first for real: show what is already on the device IMMEDIATELY and
   // refresh from the network in the background. Before, the screen waited for
   // a Supabase request (every 10 minutes) before showing any question.
-  const [passages, { mutate: mutatePassages }] = createResource(
-    async () => {
-      const local = (await getPassagesForSubject(subject)).reverse();
-      syncPassagesOfflineFirst(subject).then(async () => {
-        const fresh = (await getPassagesForSubject(subject)).reverse();
-        const same =
-          fresh.length === local.length &&
-          fresh.every(
-            (p, i) =>
-              p.$id === local[i]?.$id && p.content === local[i]?.content,
-          );
-        if (!same) mutatePassages(fresh);
-      });
-      return local;
-    },
-    { initialValue: [] as Passage[] },
-  );
+  const [passageOverride, setPassageOverride] = createSignal<
+    Passage[] | undefined
+  >();
+  const passages = createMemo(async () => {
+    // Snapshot the reactive subject before any asynchronous boundary.
+    const subjectId = subject();
+    const local = (await getPassagesForSubject(subjectId)).reverse();
+    syncPassagesOfflineFirst(subjectId).then(async () => {
+      const fresh = (await getPassagesForSubject(subjectId)).reverse();
+      const same =
+        fresh.length === local.length &&
+        fresh.every(
+          (p, i) => p.$id === local[i]?.$id && p.content === local[i]?.content,
+        );
+      if (!same) setPassageOverride(fresh);
+    });
+    return local;
+  });
+  const passageData = () => passageOverride() ?? latest(passages) ?? [];
   const passageMap = createMemo(
-    () => new Map(passages.latest.map((p) => [p.$id, p])),
+    () => new Map(passageData().map((p) => [p.$id, p])),
   );
 
   // Season / year names for the badge on each question: ONE lookup for the
   // whole page. Before, every question loaded the same list from IndexedDB
   // on its own (3 lookups per question → thousands for a big subject).
-  const [sections, { mutate: mutateSections }] = createResource(
-    () => syncAndGetSections(subject, (fresh) => mutateSections(fresh)),
-    { initialValue: [] as CachedSection[] },
+  const [sectionOverride, setSectionOverride] = createSignal<
+    CachedSection[] | undefined
+  >();
+  const sections = createMemo(() =>
+    syncAndGetSections(subject(), (fresh) => setSectionOverride(fresh)),
   );
+  const sectionData = () => sectionOverride() ?? latest(sections) ?? [];
   const sectionNames = createMemo(
-    () => new Map(sections.latest.map((s) => [s.id, s.name])),
+    () => new Map(sectionData().map((s) => [s.id, s.name])),
   );
 
   // ─── Ordered Questions ────────────────────────────────────────────────────────
@@ -246,6 +266,13 @@ export default function Quiz() {
     ];
   });
 
+  createEffect(
+    () => orderedQs().length,
+    (len) => {
+      setTimeLeft(Math.max(0, (len - 1) * 60));
+    },
+  );
+
   const currentQuestion = () => orderedQs()[quizState.index];
 
   // الفقرة (Passage) الخاصة بالسؤال الظاهر حاليًا — تُستخدم كسياق لمساعد AI بالهيدر
@@ -256,32 +283,46 @@ export default function Quiz() {
   });
 
   // خريطة الأسئلة المُجابة — تُستخدم لعرض كل سؤال بحالته في وضع التمرير
-  const answeredMap = createMemo(() => {
-    const map = new Map<
-      string,
-      { selectedIndex: number; isCorrect: boolean }
-    >();
-    for (const a of quizState.userAnswers) {
-      map.set(a.$id, {
-        selectedIndex: (a as any).selectedIndex ?? 7,
-        isCorrect: a.answer,
-      });
-    }
-    return map;
-  });
+  // خريطة مُسقَطة (per-key store) — يتحدث فقط السؤال الذي تغيّرت إجابته
+  const answeredMap = createProjection<
+    Record<string, { selectedIndex: number; isCorrect: boolean }>
+  >(
+    (draft) => {
+      const seen = new Set<string>();
+      for (const a of quizState.userAnswers) {
+        seen.add(a.$id);
+        const selectedIndex = (a as any).selectedIndex ?? 7;
+        const isCorrect = a.answer;
+        const prev = draft[a.$id];
+        if (!prev) {
+          draft[a.$id] = { selectedIndex, isCorrect };
+        } else {
+          if (prev.selectedIndex !== selectedIndex)
+            prev.selectedIndex = selectedIndex;
+          if (prev.isCorrect !== isCorrect) prev.isCorrect = isCorrect;
+        }
+      }
+      for (const key of Object.keys(draft)) {
+        if (!seen.has(key)) delete draft[key];
+      }
+    },
+    {},
+    { name: "answeredMap" },
+  );
+
 
   // ─── Navigation guard ─────────────────────────────────────────────────────────
 
   useBeforeLeave(() => {
     sessionStorage.removeItem(SESSION_KEY()); // مسح موضع التمرير المحفوظ فقط — الإجابات نفسها تبقى محفوظة
-    addAnswersToProgress(unwrap(quizState.userAnswers));
+    addAnswersToProgress(snapshot(quizState.userAnswers));
   });
 
   // ─── Handlers ─────────────────────────────────────────────────────────────────
 
   const buildAnswerRecord = (q: Question, optIdx: number, content: string) => ({
     $id: q.$id,
-    subject,
+    subject: subject(),
     season_id: q.season_id,
     year_id: q.year_id,
     state: true,
@@ -299,11 +340,19 @@ export default function Quiz() {
 
     if (quizState.audioEnabled) playSound(isCorrect);
 
-    setQuizState("userAnswers", (prev) => [
-      ...prev.filter((a) => a.$id !== q.$id),
-      buildAnswerRecord(q, optIdx, content),
-    ]);
-    setQuizState({ selectedOption: optIdx, isOptionDisabled: true });
+    setQuizState((draft) => {
+      const record = buildAnswerRecord(q, optIdx, content);
+      const existingIndex = draft.userAnswers.findIndex((a) => a.$id === q.$id);
+      if (existingIndex >= 0) {
+        Object.assign(draft.userAnswers[existingIndex], record);
+      } else {
+        draft.userAnswers.push(record);
+      }
+    });
+    setQuizState((draft) => {
+      draft.selectedOption = optIdx;
+      draft.isOptionDisabled = true;
+    });
   };
 
   // ─── حل / تصفير (أدوات) ─────────────────────────────────────────────────────
@@ -319,19 +368,32 @@ export default function Quiz() {
       q.correctIndex,
       q.options?.[q.correctIndex] ?? "",
     );
-    setQuizState("userAnswers", (prev) => [
-      ...prev.filter((a) => a.$id !== q.$id),
-      record,
-    ]);
-    setQuizState({ selectedOption: q.correctIndex, isOptionDisabled: true });
+    setQuizState((draft) => {
+      const existingIndex = draft.userAnswers.findIndex((a) => a.$id === q.$id);
+      if (existingIndex >= 0) {
+        Object.assign(draft.userAnswers[existingIndex], record);
+      } else {
+        draft.userAnswers.push(record);
+      }
+    });
+    setQuizState((draft) => {
+      draft.selectedOption = q.correctIndex;
+      draft.isOptionDisabled = true;
+    });
     await addAnswersToProgress([record]);
   };
 
   const handleResetCurrent = async () => {
     const q = currentQuestion();
     if (!q) return;
-    setQuizState("userAnswers", (prev) => prev.filter((a) => a.$id !== q.$id));
-    setQuizState({ selectedOption: 7, isOptionDisabled: false });
+    setQuizState((draft) => {
+      const index = draft.userAnswers.findIndex((a) => a.$id === q.$id);
+      if (index >= 0) draft.userAnswers.splice(index, 1);
+    });
+    setQuizState((draft) => {
+      draft.selectedOption = 7;
+      draft.isOptionDisabled = false;
+    });
     await deleteAnswerById(q.$id);
   };
 
@@ -341,13 +403,14 @@ export default function Quiz() {
     const records = all.map((q) =>
       buildAnswerRecord(q, q.correctIndex, q.options?.[q.correctIndex] ?? ""),
     );
-    setQuizState({
-      userAnswers: records,
-      selectedOption: 7,
-      isOptionDisabled: false,
+    setQuizState((draft) => {
+      // records مولّدة محلياً؛ reconcile يحافظ على مراجع السجلات ذات $id نفسه.
+      reconcile(records, "$id")(draft.userAnswers);
+      draft.selectedOption = 7;
+      draft.isOptionDisabled = false;
     });
     await addAnswersToProgress(records);
-    toast(`✅ تم حل ${all.length.toLocaleString("ar")} سؤال`, {
+    toast.success(`تم حل ${all.length.toLocaleString("ar")} سؤال`, {
       duration: 2500,
     });
   };
@@ -357,20 +420,20 @@ export default function Quiz() {
   // "محلولة" لما تدخل الكويز مرة ثانية.
   const handleClearAll = async () => {
     const ids = orderedQs().map((q) => q.$id);
-    setQuizState({
-      userAnswers: [],
-      selectedOption: 7,
-      isOptionDisabled: false,
+    setQuizState((draft) => {
+      draft.userAnswers.splice(0);
+      draft.selectedOption = 7;
+      draft.isOptionDisabled = false;
     });
     await deleteAnswersByIds(ids);
-    toast("🗑️ تم إلغاء حل كل الأسئلة", { duration: 2500 });
+    toast.success("تم إلغاء حل كل الأسئلة", { duration: 2500 });
   };
 
   // ✅ يُستدعى بعد تعديل/حذف سؤال من لوحة الأدمن داخل الكويز
   const handleQuestionChanged = async () => {
     const target = currentQuestion();
     if (!target) {
-      refetchQuestions();
+      void refresh(filterResult);
       return;
     }
 
@@ -388,59 +451,63 @@ export default function Quiz() {
       // انحذف السؤال (أو صار غير متطابق مع الفلتر الحالي) — الحالة
       // الوحيدة يلي لازم فيها إعادة بناء المصفوفة كاملة فعلاً، لأن
       // عدد/ترتيب الأسئلة نفسه تغيّر.
-      refetchQuestions();
-      setQuizState({ selectedOption: 7, isOptionDisabled: false });
+      void refresh(filterResult);
+      setQuestionOverride(undefined);
+      setQuizState((draft) => {
+        draft.selectedOption = 7;
+        draft.isOptionDisabled = false;
+      });
       return;
     }
 
-    mutateFilterResult((prev) =>
-      prev
-        ? {
-            ...prev,
-            questions: prev.questions.map((q) =>
-              q.$id === updated.$id ? updated : q,
-            ),
-          }
-        : prev,
-    );
+    setQuestionOverride(updated);
 
-    setQuizState({ selectedOption: 7, isOptionDisabled: false });
+    setQuizState((draft) => {
+      draft.selectedOption = 7;
+      draft.isOptionDisabled = false;
+    });
   };
 
   // إذا حُذف السؤال الأخير، نصحح الموضع كي لا يبقى خارج الحدود
-  createEffect(() => {
-    const len = orderedQs().length;
-    if (len > 0 && quizState.index >= len) {
-      setQuizState("index", len - 1);
+createEffect(
+  () => ({ len: orderedQs().length, index: quizState.index }),
+  ({ len, index }) => {
+    if (len > 0 && index >= len) {
+      setQuizState((draft) => {
+        draft.index = len - 1;
+      });
     }
-  });
+  },
+);
 
   // آخر سؤال انجاب؟ → يظهر زر "إظهار النتيجة" بالفوتر
   // (كان محسوب جوّا QuizFeed، نقلناه هون لأن الزر صار بالفوتر)
   const isLastAnswered = createMemo(() => {
     const qs = orderedQs();
     const last = qs[qs.length - 1];
-    return !!last && answeredMap().has(last.$id);
+    return !!last && answeredMap[last.$id] !== undefined;
   });
 
   const finishQuiz = () => {
-    addAnswersToProgress(unwrap(quizState.userAnswers));
-    setQuizState("showResult", true);
+    addAnswersToProgress(snapshot(quizState.userAnswers));
+    setQuizState((draft) => {
+      draft.showResult = true;
+    });
   };
 
   return (
-    <Suspense fallback={<LoadingSpinner />}>
+    <Loading fallback={<LoadingSpinner />}>
       <Show
         when={!quizState.showResult}
         fallback={
           <Result
-            subject={subject}
-            section={section || "quiz"}
+            subject={subject()}
+            section={section() || "quiz"}
             answers={quizState.userAnswers}
           />
         }
       >
-        <div class="dark:text-ink-dark p-5 bg-main-light dark:bg-main-dark flex h-screen flex-col overflow-hidden select-none">
+        <div class="dark:text-ink-dark bg-main-light dark:bg-main-dark flex h-screen h-dvh min-h-0 flex-col overflow-hidden p-5 select-none">
           <header>
             <div class="flex items-center justify-between">
               <button onClick={() => history.back()}>
@@ -449,7 +516,7 @@ export default function Quiz() {
               <h1 class="text-xl font-bold">{subjectName()}</h1>
               <button>
                 <svg
-                  on:click={(e) => {
+                  onClick={(e) => {
                     e.stopPropagation();
                     setAudio(!audioEnabled());
                   }}
@@ -476,22 +543,24 @@ export default function Quiz() {
               </button>
             </div>
 
-            <div class="mt-5 flex text-sm flex-wrap items-center justify-between gap-1">
+            <div class="mt-5 flex flex-wrap items-center justify-between gap-1 text-sm">
               <span>
                 {quizState.index + 1} / {orderedQs().length}
               </span>
 
-              <div class="dark:bg-lighter-dark-1 dark:border-lighter-dark-2 flex items-center justify-between bg-surface-light">
+              <div class="dark:bg-lighter-dark-1 dark:border-lighter-dark-2 bg-surface-light flex items-center justify-between">
                 <div class="flex items-center gap-2">
                   <button
                     type="button"
                     onClick={() => setFilterSheetOpen(true)}
-                    class="relative flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold"
-                    classList={{
-                      "bg-main text-white": activeFilterCount(filters()) > 0,
-                      "bg-chip-light text-ink-soft-light dark:bg-lighter-dark-2 dark:text-ink-soft-dark":
-                        activeFilterCount(filters()) === 0,
-                    }}
+                    class={[
+                      "relative flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold",
+                      {
+                        "bg-main text-white": activeFilterCount(filters()) > 0,
+                        "bg-chip-light text-ink-soft-light dark:bg-lighter-dark-2 dark:text-ink-soft-dark":
+                          activeFilterCount(filters()) === 0,
+                      },
+                    ]}
                   >
                     <svg
                       xmlns="http://www.w3.org/2000/svg"
@@ -512,14 +581,14 @@ export default function Quiz() {
                   <button
                     type="button"
                     onClick={() => setToolsSheetOpen(true)}
-                    class="dark:bg-lighter-dark-2 flex items-center gap-1.5 rounded-full bg-chip-light px-3 py-1 text-xs font-bold text-ink-soft-light dark:text-ink-soft-dark"
+                    class="dark:bg-lighter-dark-2 bg-chip-light text-ink-soft-light dark:text-ink-soft-dark flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold"
                   >
                     🛠️ أدوات
                   </button>
                 </div>
               </div>
 
-              <div class="text-secondary flex items-center gap-2 rounded-full py-1 ">
+              <div class="text-secondary flex items-center gap-2 rounded-full py-1">
                 <span>{formatTime()}</span>
                 <button onClick={() => setIsPaused(!isPaused())}>
                   <Show
@@ -554,7 +623,7 @@ export default function Quiz() {
               </div>
             </div>
 
-            <div class="mt-2 h-2 w-full rounded-full bg-darker-light-2">
+            <div class="bg-darker-light-2 mt-2 h-2 w-full rounded-full">
               <div
                 class="bg-main h-full rounded-full transition-all duration-300"
                 style={{
@@ -565,9 +634,9 @@ export default function Quiz() {
           </header>
 
           <Show
-            when={filterResult.latest}
+            when={currentFilterResult()}
             fallback={
-              <div class="flex flex-1 items-center justify-center text-sm text-ink-muted-light">
+              <div class="text-ink-muted-light flex flex-1 items-center justify-center text-sm">
                 جاري التحميل...
               </div>
             }
@@ -576,19 +645,23 @@ export default function Quiz() {
               questions={orderedQs()}
               passageMap={passageMap()}
               sectionNames={sectionNames()}
-              subject={subject}
+              subject={subject()}
               subjectName={subjectName()}
-              answeredMap={answeredMap()}
+              answeredMap={answeredMap}
               weakAttemptsMap={weakAttemptsMap()}
               startIndex={quizState.index}
               onSelect={handleOptionSelect}
-              onIndexChange={(idx) => setQuizState("index", idx)}
+              onIndexChange={(idx) =>
+                setQuizState((draft) => {
+                  draft.index = idx;
+                })
+              }
             />
           </Show>
 
           <QuizFilterSheet
-            subject={subject}
-            sections={sections.latest}
+            subject={subject()}
+            sections={sectionData()}
             open={filterSheetOpen()}
             filters={filters()}
             onChange={setFilters}
@@ -609,14 +682,14 @@ export default function Quiz() {
             currentQuestion={currentQuestion()}
             passage={currentPassage()?.content}
             userAnswer={quizState.userAnswers[quizState.index]}
-            subjectId={subject}
+            subjectId={subject()}
             onQuestionChanged={handleQuestionChanged}
             canFinish={isLastAnswered()}
             onFinish={finishQuiz}
           />
         </div>
       </Show>
-    </Suspense>
+    </Loading>
   );
 }
 

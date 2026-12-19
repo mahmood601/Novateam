@@ -1,7 +1,6 @@
-import { createResource, createSignal, For, Show } from "solid-js";
-import { A } from "@solidjs/router";
+import { createMemo, createSignal, For, refresh, Show, isPending } from "solid-js";
 import { useUser } from "../../shared/context/user";
-import toast from "solid-toast";
+import { toast } from "solid-sonner";
 import {
   createSubject,
   deleteSubject,
@@ -24,7 +23,7 @@ const inputCls =
 
 export default function ManageSubjects() {
   const [yearKey, setYearKey] = createSignal("second");
-  const [subjects, { refetch }] = createResource(yearKey, listSubjects);
+  const subjects = createMemo(() => listSubjects(yearKey()));
 
   // Creating / deleting a subject needs an ALL-subjects grant; editing a
   // subject or its sections works with a grant on just that subject.
@@ -58,7 +57,7 @@ export default function ManageSubjects() {
     if (!res.ok) return void toast.error(res.error);
     toast.success("تم الحفظ ✓");
     setForm(null);
-    refetch();
+    refresh(subjects);
   };
 
   const remove = async (s: SubjectRow) => {
@@ -66,7 +65,7 @@ export default function ManageSubjects() {
     const res = await deleteSubject(s.id);
     if (!res.ok) return void toast.error(res.error);
     toast.success("تم الحذف ✓");
-    refetch();
+    refresh(subjects);
   };
 
   return (
@@ -182,7 +181,7 @@ export default function ManageSubjects() {
 
         {/* Subjects list */}
         <div class="flex flex-col gap-2 rounded-4xl bg-surface-light p-4 shadow-sm dark:bg-surface-dark">
-          <Show when={!subjects.loading} fallback={<p class="py-6 text-center text-ink-muted-light">جاري التحميل... ⏳</p>}>
+          <Show when={!isPending(() => subjects())} fallback={<p class="py-6 text-center text-ink-muted-light">جاري التحميل... ⏳</p>}>
             <Show
               when={visible().length > 0}
               fallback={<p class="py-6 text-center text-ink-muted-light">لا توجد مواد 📭</p>}
@@ -194,12 +193,12 @@ export default function ManageSubjects() {
                       <p class="font-bold text-ink-light dark:text-ink-dark">{s.name}</p>
                       <p class="text-[11px] text-ink-muted-light" dir="ltr">{s.id}</p>
                     </div>
-                    <A
+                    <a
                       href={`/dashboard/manage/${s.id}`}
                       class="rounded-xl bg-cyan-50 px-3 py-1 text-xs font-bold text-cyan-600 dark:bg-cyan-900/30"
                     >
                       الأقسام
-                    </A>
+                    </a>
                     <button onClick={() => openEdit(s)} class="rounded-xl bg-amber-50 px-3 py-1 text-xs font-bold text-amber-600 dark:bg-amber-900/30">
                       تعديل
                     </button>

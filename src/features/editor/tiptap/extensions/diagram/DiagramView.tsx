@@ -69,15 +69,19 @@ const DiagramView: Component<DiagramNodeViewProps> = (props) => {
     }
   };
 
-  createEffect(() => {
-    const code = content();
-    if (!isEditing() && code) {
-      clearTimeout(debounceTimer);
-      debounceTimer = setTimeout(() => {
-        renderDiagram(code);
-      }, props.extension.options.debounceMs ?? 350);
-    }
-  });
+createEffect(
+  () => (!isEditing() ? content() : undefined),
+  (code) => {
+    if (!code) return;
+
+    const timer = setTimeout(() => {
+      renderDiagram(code);
+    }, props.extension.options.debounceMs ?? 350);
+
+    return () => clearTimeout(timer);
+  }
+);
+
 
   onCleanup(() => {
     clearTimeout(debounceTimer);

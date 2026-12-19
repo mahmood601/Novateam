@@ -25,7 +25,7 @@ import {
   Type,
   X,
   ChevronLeft,
-} from "lucide-solid";
+} from "@lucide/solid";
 import {
   createEffect,
   For,
@@ -33,7 +33,6 @@ import {
   Show,
   Switch,
   Match,
-  JSX,
 } from "solid-js";
 import type { Editor } from "@tiptap/core";
 import {
@@ -157,12 +156,16 @@ export default function FormatSheet(props: {
   let rootRef: HTMLDivElement | undefined;
   let leafRef: HTMLDivElement | undefined;
 
-  createEffect(() => {
-    const el = panel() === "root" ? rootRef : leafRef;
+createEffect(
+  () => panel(),
+  (currentPanel) => {
+    const el = currentPanel === "root" ? rootRef : leafRef;
     if (el && wrapperRef) {
-      wrapperRef.style.height = `40dvh`;
+      wrapperRef.style.height = "40dvh";
     }
-  });
+  }
+);
+
 
   // Reads props.tick() first so every reactive read below re-subscribes on
   // each selection/content change, the same trick TiptapReviewEditor uses.
@@ -419,10 +422,10 @@ export default function FormatSheet(props: {
             <div class="flex w-full items-center gap-2 px-1 py-1.5">
               <button
                 type="button"
-                classList={{
-                  "bg-darker-light-1 dark:bg-lighter-dark-2": isSubscript(),
-                }}
-                class="hover:bg-darker-light-1 dark:hover:bg-lighter-dark-2 flex flex-1 items-center justify-center gap-2 rounded py-2 text-sm"
+                class={[
+                  "hover:bg-darker-light-1 dark:hover:bg-lighter-dark-2 flex flex-1 items-center justify-center gap-2 rounded py-2 text-sm",
+                  { "bg-darker-light-1 dark:bg-lighter-dark-2": isSubscript() },
+                ]}
                 title="نص سفلي (Subscript)"
                 onClick={() => ed()?.chain().focus().toggleSubscript().run()}
               >
@@ -431,10 +434,10 @@ export default function FormatSheet(props: {
               </button>
               <button
                 type="button"
-                classList={{
-                  "bg-darker-light-1 dark:bg-lighter-dark-2": isSuperscript(),
-                }}
-                class="hover:bg-darker-light-1 dark:hover:bg-lighter-dark-2 flex flex-1 items-center justify-center gap-2 rounded py-2 text-sm"
+                class={[
+                  "hover:bg-darker-light-1 dark:hover:bg-lighter-dark-2 flex flex-1 items-center justify-center gap-2 rounded py-2 text-sm",
+                  { "bg-darker-light-1 dark:bg-lighter-dark-2": isSuperscript() },
+                ]}
                 title="نص علوي (Superscript)"
                 onClick={() => ed()?.chain().focus().toggleSuperscript().run()}
               >
@@ -582,22 +585,20 @@ export default function FormatSheet(props: {
                     <div class="bg-darker-light-1 dark:bg-lighter-dark-2 flex items-center gap-1 rounded-full p-1 text-sm">
                       <button
                         type="button"
-                        class="flex-1 rounded-full py-1.5"
-                        classList={{
+                        class={["flex-1 rounded-full py-1.5", {
                           "bg-main-light dark:bg-lighter-dark-1 shadow-sm":
                             tableScope() === "selected",
-                        }}
+                        }]}
                         onClick={() => setTableScope("selected")}
                       >
                         الخلايا المحددة
                       </button>
                       <button
                         type="button"
-                        class="flex-1 rounded-full py-1.5"
-                        classList={{
+                        class={["flex-1 rounded-full py-1.5", {
                           "bg-main-light dark:bg-lighter-dark-1 shadow-sm":
                             tableScope() === "table",
-                        }}
+                        }]}
                         onClick={() => setTableScope("table")}
                       >
                         كل الجدول
@@ -635,10 +636,9 @@ export default function FormatSheet(props: {
                           {(item) => (
                             <button
                               type="button"
-                              class="hover:bg-darker-light-1 dark:hover:bg-lighter-dark-2 rounded-full border px-3 py-1.5 text-sm"
-                              classList={{
+                              class={["hover:bg-darker-light-1 dark:hover:bg-lighter-dark-2 rounded-full border px-3 py-1.5 text-sm", {
                                 "border-2": currentBorderStyle() === item.value,
-                              }}
+                              }]}
                               style={{
                                 "border-color":
                                   currentBorderStyle() === item.value
@@ -674,10 +674,9 @@ export default function FormatSheet(props: {
                           {(item) => (
                             <button
                               type="button"
-                              class="hover:bg-darker-light-1 dark:hover:bg-lighter-dark-2 rounded-full border px-3 py-1.5 text-sm"
-                              classList={{
+                              class={["hover:bg-darker-light-1 dark:hover:bg-lighter-dark-2 rounded-full border px-3 py-1.5 text-sm", {
                                 "border-2": currentBorderWidth() === item.value,
-                              }}
+                              }]}
                               style={{
                                 "border-color":
                                   currentBorderWidth() === item.value
@@ -824,8 +823,7 @@ function OptionChips<T extends number | null>(props: {
           return (
             <button
               type="button"
-              class="hover:bg-darker-light-1 dark:hover:bg-lighter-dark-2 rounded-full border px-3 py-1.5 text-sm"
-              classList={{ "border-2": on() }}
+              class={["hover:bg-darker-light-1 dark:hover:bg-lighter-dark-2 rounded-full border px-3 py-1.5 text-sm", { "border-2": on() }]}
               style={{
                 "border-color": on()
                   ? "var(--color-main)"
@@ -1044,7 +1042,7 @@ function ListItemRow(props: {
   icon?: any;
   label: string;
   active: boolean;
-  previewStyle?: JSX.CSSProperties;
+  previewStyle?: any;
   onClick: () => void;
 }) {
   return (

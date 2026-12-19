@@ -1,11 +1,11 @@
 import type { Component } from "solid-js";
-import { createEffect, createSignal, on, Show } from "solid-js";
+import { createEffect, createSignal, Show } from "solid-js";
 import { useRegisterSW } from "virtual:pwa-register/solid";
-import toast from "solid-toast";
-import { CircleCheck, RefreshCw, X } from "lucide-solid";
+import { toast } from "solid-sonner";
+import { CircleCheck, RefreshCw, X } from "@lucide/solid";
 
 // A fixed id means "only ever one update toast on screen": if the effect
-// fires twice, solid-toast updates the existing toast instead of stacking a new one.
+// fires twice, solid-sonner updates the existing toast instead of stacking a new one.
 const UPDATE_TOAST_ID = "sw-update";
 
 const ReloadPrompt: Component = () => {
@@ -72,18 +72,14 @@ const ReloadPrompt: Component = () => {
 
   const showUpdateToast = () => {
     toast.custom(
-      (t) => (
+      () => (
         <div
           dir="rtl"
-          class="bg-main-light dark:bg-lighter-dark-1 text-ink-light w-[min(92vw,22rem)] rounded-2xl border border-black/10 p-4 shadow-xl transition-all duration-300 dark:border-white/10 dark:text-ink-dark"
-          classList={{
-            "translate-y-0 opacity-100": t.visible,
-            "translate-y-2 opacity-0": !t.visible,
-          }}
+          class="bg-main-light dark:bg-lighter-dark-1 text-ink-light w-[min(92vw,22rem)] rounded-2xl border border-black/10 p-4 shadow-xl dark:border-white/10 dark:text-ink-dark"
         >
           <div class="flex items-start gap-3">
             <div class="bg-main/15 text-main flex h-10 w-10 shrink-0 items-center justify-center rounded-full">
-              <RefreshCw size={20} classList={{ "animate-spin": updating() }} />
+              <RefreshCw size={20} class={{ "animate-spin": updating() }} />
             </div>
             <div class="min-w-0 flex-1">
               <p class="font-bold">تحديث جديد متاح</p>
@@ -124,14 +120,10 @@ const ReloadPrompt: Component = () => {
 
   const showOfflineReadyToast = () => {
     toast.custom(
-      (t) => (
+      (id) => (
         <div
           dir="rtl"
-          class="bg-main-light dark:bg-lighter-dark-1 text-ink-light flex items-center gap-3 rounded-2xl border border-black/10 py-3 ps-4 pe-2 shadow-xl transition-all duration-300 dark:border-white/10 dark:text-ink-dark"
-          classList={{
-            "translate-y-0 opacity-100": t.visible,
-            "translate-y-2 opacity-0": !t.visible,
-          }}
+          class="bg-main-light dark:bg-lighter-dark-1 text-ink-light flex items-center gap-3 rounded-2xl border border-black/10 py-3 ps-4 pe-2 shadow-xl dark:border-white/10 dark:text-ink-dark"
         >
           <CircleCheck size={22} class="text-true shrink-0" />
           <p class="text-sm font-semibold">
@@ -140,7 +132,7 @@ const ReloadPrompt: Component = () => {
           <button
             aria-label="إغلاق"
             class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full opacity-60 transition hover:bg-black/5 active:scale-90 dark:hover:bg-white/10"
-            onClick={() => toast.dismiss(t.id)}
+            onClick={() => toast.dismiss(id)}
           >
             <X size={16} />
           </button>
@@ -153,20 +145,16 @@ const ReloadPrompt: Component = () => {
 
   // Two separate effects: each toast reacts only to its own signal, so one
   // can no longer re-trigger the other (the old single effect did).
-  createEffect(
-    on(needRefresh, (needed) => {
-      if (needed) showUpdateToast();
-    }),
-  );
+  createEffect(needRefresh, (needed) => {
+    if (needed) showUpdateToast();
+  });
 
-  createEffect(
-    on(offlineReady, (ready) => {
-      if (ready) {
-        showOfflineReadyToast();
-        setOfflineReady(false);
-      }
-    }),
-  );
+  createEffect(offlineReady, (ready) => {
+    if (ready) {
+      showOfflineReadyToast();
+      setOfflineReady(false);
+    }
+  });
 
   return <></>;
 };

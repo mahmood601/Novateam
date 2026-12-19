@@ -4,7 +4,7 @@ import { deleteQuestion, setQuestionStatus } from "../services/questions";
 import { useUser } from "../../shared/context/user";
 import { uploadQuestionImage, deleteQuestionImage } from "../../shared/services/imageUpload";
 import ImageLightbox from "./ImageLightbox";
-import toast from "solid-toast";
+import { toast } from "solid-sonner";
 import type { QuestionUI } from "../services/types";
 
 export function QuestionCard(props: {

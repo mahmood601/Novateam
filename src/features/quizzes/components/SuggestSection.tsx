@@ -4,12 +4,12 @@
  * - للمستخدم المسجل: زر "اقتراح" يرسل اقتراحاً للمراجعة
  */
 
-import { createResource, createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, For, isPending, latest, Show } from "solid-js";
 import { supabase } from "../../shared/services/supabase";
 import { getSeasons } from "../services/local/indexeddb";
 import { useUser } from "../../shared/context/user";
-import toast from "solid-toast";
-import { ClipboardPen } from "lucide-solid";
+import { toast } from "solid-sonner";
+import { ClipboardPen } from "@lucide/solid";
 
 export default function SuggestSection(props: {
   questionId: string;
@@ -27,15 +27,13 @@ export default function SuggestSection(props: {
 
   // Loaded only when the panel is opened. This component exists once PER
   // QUESTION, so loading eagerly meant one IndexedDB lookup per question.
-  // `.latest` + initialValue: opening the panel must not trigger <Suspense>.
-  const [seasons] = createResource(
-    () => (open() ? props.subject : null),
-    getSeasons,
-    { initialValue: [] as Awaited<ReturnType<typeof getSeasons>> },
+  // `.latest` + initialValue: opening the panel must not trigger <Loading>.
+  const seasons = createMemo(() =>
+    open() ? getSeasons(props.subject) : Promise.resolve([] as Awaited<ReturnType<typeof getSeasons>>),
   );
 
   const getSeasonName = (id: number | null) =>
-    seasons.latest.find((s) => s.id === id)?.name ?? "غير محدد";
+    (latest(seasons) ?? []).find((s) => s.id === id)?.name ?? "غير محدد";
 
   const submit = async () => {
     if (!selected()) return;
@@ -148,12 +146,12 @@ const { data: inserted, error } = await supabase
             </p>
 
             <div class="mb-4 max-h-52 space-y-2 overflow-y-auto">
-              <Show when={seasons.loading}>
+              <Show when={isPending(() => seasons())}>
                 <p class="text-ink-muted-light text-center text-sm">
                   جاري التحميل...
                 </p>
               </Show>
-              <For each={seasons.latest}>
+              <For each={latest(seasons) ?? []}>
                 {(season) => (
                   <button
                     onClick={() => setSelected(season.id)}

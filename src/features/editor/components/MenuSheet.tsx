@@ -1,6 +1,5 @@
-import { ArrowLeft, ArrowRight, X } from "lucide-solid";
-import { createEffect, createSignal, For, Show } from "solid-js";
-import { Dynamic } from "solid-js/web";
+import { ArrowRight, X } from "@lucide/solid";
+import { createEffect, createSignal, dynamicComponent, For, Show } from "solid-js";
 
 export type MenuSheetItem = {
   id: string;
@@ -23,18 +22,22 @@ export default function MenuSheet(props: {
   let rootRef: HTMLDivElement | undefined;
   let leafRef: HTMLDivElement | undefined;
 
-  createEffect(() => {
-    const el = activeId() ? leafRef : rootRef;
-    if (el && wrapperRef) {
-      wrapperRef.style.height = `${el.offsetHeight}px`;
-    }
-  });
+  createEffect(
+    () => activeId(),
+    (id) => {
+      const el = id ? leafRef : rootRef;
+      if (el && wrapperRef) {
+        wrapperRef.style.height = `${el.offsetHeight}px`;
+      }
+    },
+  );
 
   const activeItem = () => props.items.find((item) => item.id === activeId());
+  const ActivePanel = dynamicComponent(() => activeItem()?.panel);
 
   return (
     <div
-    dir="rtl"
+      dir="rtl"
       ref={wrapperRef}
       class="sheet-wrapper grow shrink-0"
       style={{
@@ -94,15 +97,13 @@ export default function MenuSheet(props: {
             <button
               type="button"
               class="border-b-darker-light-1 dark:border-b-lighter-dark-2 flex w-full items-center justify-between gap-2 border-b-2 px-3 py-2"
-
               onClick={() => setActiveId(null)}
             >
               <ArrowRight size={18} />
               <span class="flex-1 text-right">{activeItem()!.label}</span>
             </button>
             <div class="overflow-y-auto py-2">
-              <Dynamic
-                component={activeItem()!.panel}
+              <ActivePanel
                 onDone={() => {
                   setActiveId(null);
                   props.onClose();

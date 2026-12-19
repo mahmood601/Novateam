@@ -5,7 +5,8 @@
  * ويعرض واجهة لطيفة مع زر إبلاغ عبر Telegram
  */
 
-import { ErrorBoundary as SolidErrorBoundary, type JSX } from "solid-js";
+import { Errored } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import { supabase } from "../services/supabase";
 import CopyDiagnosticsButton from "./CopyDiagnosticsButton";
 
@@ -120,12 +121,12 @@ function ErrorFallback(props: {
 
 export default function AppErrorBoundary(props: { children: JSX.Element }) {
   return (
-    <SolidErrorBoundary
+    <Errored
       fallback={(error, reset) => (
-        <ErrorFallback error={error} reset={reset} />
+        <ErrorFallback error={error()} reset={reset} />
       )}
     >
       {props.children}
-    </SolidErrorBoundary>
+    </Errored>
   );
 }

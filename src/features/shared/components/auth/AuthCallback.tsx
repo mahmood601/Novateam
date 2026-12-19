@@ -1,12 +1,16 @@
-import { onMount } from "solid-js";
+import { onSettled } from "solid-js";
 import { useNavigate } from "@solidjs/router";
 import { supabase } from "../../services/supabase"; 
 
 export default function AuthCallback() {
   const navigate = useNavigate();
 
-  onMount(async () => {
+onSettled(() => {
+  let cancelled = false;
+
+  const handleAuth = async () => {
     const { data, error } = await supabase.auth.getSession();
+    if (cancelled) return;
 
     if (error) {
       console.error(error);
@@ -19,7 +23,15 @@ export default function AuthCallback() {
     } else {
       navigate("/login");
     }
-  });
+  };
+
+  void handleAuth();
+
+  return () => {
+    cancelled = true;
+  };
+});
+
 
   return <p>جاري تسجيل الدخول...</p>;
 }

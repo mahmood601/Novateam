@@ -22,8 +22,8 @@
 // Handles are `position: fixed` buttons outside the document, so they are
 // never saved or printed.
 
-import { Minus, Plus, RotateCcw, Trash2 } from "lucide-solid";
-import { createEffect, createSignal, For, onCleanup, onMount, Show } from "solid-js";
+import { Minus, Plus, RotateCcw, Trash2 } from "@lucide/solid";
+import { createEffect, createSignal, For, onSettled, Show } from "solid-js";
 import type { Editor } from "@tiptap/core";
 import { NodeSelection } from "@tiptap/pm/state";
 
@@ -128,14 +128,17 @@ export default function ImageGripOverlay(props: {
     measure(s.dom, s.img);
   };
 
-  createEffect(() => {
-    props.tick();
+createEffect(
+  () => props.tick(),
+  () => {
     recompute();
     // Once the image has loaded / the layout has settled.
-    requestAnimationFrame(recompute);
-  });
+    const rafId = requestAnimationFrame(recompute);
+    return () => cancelAnimationFrame(rafId);
+  }
+);
 
-  onMount(() => {
+  onSettled(() => {
     const mq = window.matchMedia("(pointer: coarse)");
     const onMq = () => setCoarse(mq.matches);
     onMq();
@@ -154,13 +157,13 @@ export default function ImageGripOverlay(props: {
       ro.observe(ed.view.dom);
     }
 
-    onCleanup(() => {
+    return () => {
       mq.removeEventListener("change", onMq);
       window.removeEventListener("scroll", onScrollOrResize, true);
       window.removeEventListener("resize", onScrollOrResize);
       ro?.disconnect();
       activeCleanup?.();
-    });
+    };
   });
 
   // ── Commit ────────────────────────────────────────────────────────
@@ -468,8 +471,7 @@ export default function ImageGripOverlay(props: {
             {(p) => (
               <button
                 type="button"
-                class="nova-img-preset"
-                classList={{ active: pct() === p }}
+                class={["nova-img-preset", { active: pct() === p }]}
                 onClick={() => commit(p)}
               >
                 {p}%

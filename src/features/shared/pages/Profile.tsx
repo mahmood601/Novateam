@@ -3,9 +3,9 @@ import ProfileInfo, {
   Li,
 } from "../components/Profile/ProfileInfo";
 import { useUser } from "../context/user";
-import { createSignal, For, onMount, Show } from "solid-js";
+import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import Login from "./Login";
-import toast from "solid-toast";
+import { toast } from "solid-sonner";
 import years from "../services/local/years";
 import {
   clearDBAfterChangeYear,
@@ -14,8 +14,10 @@ import {
 
 export default function Profile() {
   const { user } = useUser();
+  const profileName = createMemo(() => user()?.name ?? "");
+  const profileEmail = createMemo(() => user()?.email ?? "");
 
-  onMount(() => {
+  onSettled(() => {
     document.documentElement.classList.add(
       localStorage.getItem("theme") || "light",
     );
@@ -112,7 +114,7 @@ export default function Profile() {
             </div>
           }
         >
-          <ProfileInfo name={user()?.name} email={user()?.email} />
+          <ProfileInfo name={profileName()} email={profileEmail()} />
         </Show>
       </div>
     </div>

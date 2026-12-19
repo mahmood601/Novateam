@@ -1,4 +1,4 @@
-import { createStore } from "solid-js/store";
+import { createStore } from "solid-js";
 
 const [quizState, setQuizState] = createStore({
   index: 0,
@@ -10,12 +10,12 @@ const [quizState, setQuizState] = createStore({
 });
 
 export function resetQuizState() {
-  setQuizState({
-    index: 0,
-    showResult: false,
-    userAnswers: [],
-    isOptionDisabled: false,
-    selectedOption: 7,
+  setQuizState((draft) => {
+    draft.index = 0;
+    draft.showResult = false;
+    draft.userAnswers.splice(0);
+    draft.isOptionDisabled = false;
+    draft.selectedOption = 7;
     // audioEnabled يبقى كما هو — إعداد المستخدم
   });
 }

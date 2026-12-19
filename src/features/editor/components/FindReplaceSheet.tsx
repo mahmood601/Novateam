@@ -2,9 +2,9 @@
 // (commands + editor.storage.findAndReplace) with a SolidJS UI, so it sits
 // in the editor dock like the other sheets (above the keyboard on phones).
 
-import { Accessor, createSignal, onCleanup, onMount, Show } from "solid-js";
+import { Accessor, createSignal, onCleanup, onSettled, Show } from "solid-js";
 import type { Editor } from "@tiptap/core";
-import { ChevronDown, ChevronUp, X } from "lucide-solid";
+import { ChevronDown, ChevronUp, X } from "@lucide/solid";
 
 export default function FindReplaceSheet(props: {
   editor: () => Editor | undefined;
@@ -32,7 +32,7 @@ export default function FindReplaceSheet(props: {
     if (e) fn(e);
   };
 
-  onMount(() => {
+  onSettled(() => {
     // Start from the current state of the extension and pre-fill the
     // search box with the selected text (like Ctrl+F in Docs).
     run((e) => {

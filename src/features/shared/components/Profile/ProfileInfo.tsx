@@ -1,11 +1,11 @@
-import { createSignal, For, JSX, Show, Suspense } from "solid-js";
+import { createEffect, createSignal, For, Show, Loading } from "solid-js";
 import { useUser } from "../../context/user";
 import years from "../../services/local/years";
 import {
   clearDBAfterChangeYear,
   getSubjectsOfflineFirst,
 } from "../../../quizzes/services/local/indexeddb";
-import toast from "solid-toast";
+import { toast } from "solid-sonner";
 
 export default function ProfileInfo(props: {
   name: string;
@@ -15,9 +15,26 @@ export default function ProfileInfo(props: {
 
   const [editingName, setEditingName] = createSignal(false);
   const [editingYear, setEditingYear] = createSignal(false);
-  const [nameValue, setNameValue] = createSignal(user()?.name ?? "");
+  const [nameValue, setNameValue] = createSignal("");
+  createEffect(
+    () => user()?.name ?? props.name,
+    (name) => {
+      setNameValue(name);
+    },
+  );
   const [yearValue, setYearValue] = createSignal(
     localStorage.getItem("year") ?? "",
+  );
+  createEffect(
+    () =>
+      !editingYear()
+        ? (user()?.year ?? localStorage.getItem("year") ?? "")
+        : undefined,
+    (year) => {
+      if (year !== undefined) {
+        setYearValue(year);
+      }
+    },
   );
   const [saving, setSaving] = createSignal(false);
 
@@ -40,8 +57,17 @@ export default function ProfileInfo(props: {
     const newYear = yearValue();
 
     setSaving(true);
-    localStorage.setItem("year", newYear);
-    setSaving(false);
+    if (user()?.id && navigator.onLine) {
+      const ok = await updateProfile({ year: newYear });
+      setSaving(false);
+      if (!ok) {
+        toast.error("فشل تحديث السنة في السحابة، حاول مجدداً");
+        return;
+      }
+    } else {
+      localStorage.setItem("year", newYear);
+      setSaving(false);
+    }
 
     if (previousYear && previousYear !== newYear) {
       clearDBAfterChangeYear();
@@ -107,7 +133,7 @@ export default function ProfileInfo(props: {
       <Li
         Icon={EmailSvg()}
         type="الحساب"
-        value={<p class="overflow-x-scroll">{props.email}</p>}
+        value={<p class="overflow-x-scroll">{user()?.email || props.email}</p>}
       />
 
       {/* السنة */}
@@ -175,10 +201,10 @@ export function Li(props: { Icon?: JSX.Element; type?: string; value: JSX.Elemen
     <li class="dark:border-dark-hover dark:bg-lighter-dark-1 flex h-fit w-full items-center justify-between gap-1 rounded-2xl py-2 pl-3 shadow-md">
       <div class="flex w-[calc(100%-4.5em)] flex-col items-center justify-center gap-1">
         <div class="flex w-full items-center justify-end">
-          <Suspense>{props.type}</Suspense>
+          <Loading>{props.type}</Loading>
         </div>
         <div class="flex w-full items-center justify-end overflow-x-scroll font-bold">
-          <Suspense>{props.value}</Suspense>
+          <Loading>{props.value}</Loading>
         </div>
       </div>
       <div class="flex h-16 w-16 items-center justify-center">{props.Icon}</div>

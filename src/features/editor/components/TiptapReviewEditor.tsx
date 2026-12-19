@@ -4,20 +4,20 @@
 
 import {
   onCleanup,
-  onMount,
+  onSettled,
   createSignal,
   createEffect,
   untrack,
-  createResource,
+  createMemo,
   For,
   Match,
   Show,
-  Suspense,
+  Loading,
   Switch,
+  dynamicComponent,
 } from "solid-js";
 import { Editor, JSONContent } from "@tiptap/core";
 import { CellSelection } from "@tiptap/pm/tables";
-import { Dynamic } from "solid-js/web";
 import { DropdownMenu } from "@kobalte/core/dropdown-menu";
 import {
   AlignCenter,
@@ -67,11 +67,11 @@ import {
   Workflow,
   ZoomIn,
   ZoomOut,
-} from "lucide-solid";
+} from "@lucide/solid";
 
 import { renderA4Pages } from "../lib/a4Preview";
 import { debounce } from "@/features/shared/utils/debounce";
-import Loading from "@/features/shared/components/Loading";
+import LoadingSpinner from "@/features/shared/components/Loading";
 import { clearDraft, loadDraft, saveDraft } from "../lib/draftStore";
 import {
   getLecture,
@@ -89,7 +89,10 @@ import "../styles/editor.css";
 import "../styles/a4-preview.css";
 import "../../../../public/print/paged-print.css";
 import { extensionsArr } from "../tiptap/extensions/extensionsArr";
-import { renderMathPreview, setMathEditHandler } from "../tiptap/extensions/NovaMath";
+import {
+  renderMathPreview,
+  setMathEditHandler,
+} from "../tiptap/extensions/NovaMath";
 import {
   novaCopy,
   novaCut,
@@ -100,7 +103,7 @@ import {
   NOVA_SLICE_MIME,
 } from "../tiptap/extensions/NovaClipboard";
 import Menu from "./DropdownMenu";
-import toast from "solid-toast";
+import { toast } from "solid-sonner";
 import { uploadLectureImage } from "../../shared/services/r2Upload";
 import {
   syncAndGetSections,
@@ -156,7 +159,9 @@ export default function TiptapReviewEditor(props: {
 
     if (value && typeof value === "object") {
       const next: Record<string, unknown> = {};
-      for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
+      for (const [key, child] of Object.entries(
+        value as Record<string, unknown>,
+      )) {
         next[key] = migrateLegacyDiagramNodes(child);
       }
       if (next.type === "mermaid") {
@@ -243,28 +248,33 @@ export default function TiptapReviewEditor(props: {
     }
   };
 
-  // Entering A4 mode renders; leaving it cleans up.
-  createEffect(() => {
-    if (a4Active()) {
-      untrack(() => runA4Preview(true)); // only a4Active() should trigger this effect
-    } else {
-      a4Run++; // cancel any run in flight
-      a4Cleanup?.();
-      a4Cleanup = undefined;
-      a4HostRef?.replaceChildren();
-      setA4Busy(false);
-    }
-  });
-  onCleanup(() => {
-    a4Run++;
-    a4Cleanup?.();
-  });
+  // Entering A4 mode renders; leaving it (or unmounting) cleans up.
+  createEffect(
+    () => a4Active(),
+    (active) => {
+      if (!active) {
+        a4HostRef?.replaceChildren();
+        setA4Busy(false);
+        return;
+      }
+
+      runA4Preview(true);
+
+      return () => {
+        a4Run++; // cancel any run in flight
+        a4Cleanup?.();
+        a4Cleanup = undefined;
+      };
+    },
+  );
 
   // Zoom buttons / container resize only rescale, no re-pagination.
-  createEffect(() => {
-    a4Scale();
-    if (a4Active()) applyA4Zoom();
-  });
+  createEffect(
+    () => (a4Active() ? a4Scale() : undefined),
+    (scale) => {
+      if (scale !== undefined) applyA4Zoom();
+    },
+  );
 
   const a4ZoomIn = () => setA4Scale((s) => Math.min(3, +(s + 0.35).toFixed(2)));
   const a4ZoomOut = () =>
@@ -310,23 +320,24 @@ export default function TiptapReviewEditor(props: {
   );
 
   const params = useParams();
-  const subjectId = params.subject ?? "";
-  const seasonId = params.season ?? "";
+  const subjectId = () => params.subject ?? "";
+  const seasonId = () => params.season ?? "";
   const navigate = useNavigate();
 
-  const [seasons] = createResource(
-    () => props.subjectId,
-    (subjectId) => syncAndGetSections(subjectId).then(() => getSeasons(subjectId)),
+  const seasons = createMemo(() =>
+    syncAndGetSections(props.subjectId).then(() => getSeasons(props.subjectId)),
   );
 
   const seasonName = () =>
-    seasons()?.find((s) => String(s.id) === String(seasonId))?.name ?? `الفصل ${seasonId}`;
+    seasons()?.find((s) => String(s.id) === String(seasonId()))?.name ??
+    `الفصل ${seasonId()}`;
 
   // Data for the A4 preview's cover page (same fields the print page uses).
-  const [subjectInfo] = createResource(() => props.subjectId, getSubjectInfo);
+  const subjectInfo = createMemo(() => getSubjectInfo(props.subjectId));
   const [doctorName, setDoctorName] = createSignal("");
   const lectureNumber = () => {
-    const i = seasons()?.findIndex((s) => String(s.id) === String(seasonId)) ?? -1;
+    const i =
+      seasons()?.findIndex((s) => String(s.id) === String(seasonId())) ?? -1;
     return i >= 0 ? i + 1 : undefined;
   };
 
@@ -483,18 +494,17 @@ export default function TiptapReviewEditor(props: {
 
   const loadLecture = async () => {
     const content = await getLecture({
-      subjectId: subjectId,
-      seasonId: seasonId,
+      subjectId: subjectId(),
+      seasonId: seasonId(),
     });
     setDoctorName(content?.data?.[0]?.doctor_name ?? "");
-    const remoteRaw: JSONContent | null = content?.data?.[0]?.content?.raw ?? null;
-    const remote = remoteRaw
-      ? migrateLegacyDiagramNodes(remoteRaw)
-      : null;
+    const remoteRaw: JSONContent | null =
+      content?.data?.[0]?.content?.raw ?? null;
+    const remote = remoteRaw ? migrateLegacyDiagramNodes(remoteRaw) : null;
 
     // A local draft that differs from the database means the last session
     // ended before the changes were saved to Supabase.
-    const draft = await loadDraft(subjectId, seasonId);
+    const draft = await loadDraft(subjectId(), seasonId());
     const draftContent = draft
       ? migrateLegacyDiagramNodes(draft.content)
       : null;
@@ -513,7 +523,7 @@ export default function TiptapReviewEditor(props: {
       });
 
       if (discard) {
-        await clearDraft(subjectId, seasonId); // delete the local save
+        await clearDraft(subjectId(), seasonId()); // delete the local save
         lastDraftJson = null;
         setLocalSavedAt(null);
       } else if (res) {
@@ -560,7 +570,7 @@ export default function TiptapReviewEditor(props: {
     const content = editor.getJSON();
     const json = JSON.stringify(content);
     if (json === lastDraftJson) return; // already stored, nothing new to write
-    const ok = await saveDraft(subjectId, seasonId, content);
+    const ok = await saveDraft(subjectId(), seasonId(), content);
     if (ok) {
       lastDraftJson = json;
       setLocalSavedAt(Date.now());
@@ -605,7 +615,9 @@ export default function TiptapReviewEditor(props: {
       return;
     }
     if (data?.status === "published") {
-      toast.success("حُفظت التعديلات ✅ (المحاضرة منشورة وتظهر للطلاب بالتعديل)");
+      toast.success(
+        "حُفظت التعديلات ✅ (المحاضرة منشورة وتظهر للطلاب بالتعديل)",
+      );
     } else if (data?.status === "pending") {
       toast.success("حُفظت المحاضرة وهي بانتظار مراجعة المشرف ✅");
     } else {
@@ -614,7 +626,7 @@ export default function TiptapReviewEditor(props: {
     setDirty(false);
     baseline = JSON.stringify(content); // what is in the database now
     lastDraftJson = null;
-    await clearDraft(subjectId, seasonId);
+    await clearDraft(subjectId(), seasonId());
     setLocalSavedAt(null);
     setStatus("saved");
     setTimeout(() => setStatus("typing"), 1500);
@@ -646,7 +658,7 @@ export default function TiptapReviewEditor(props: {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${subjectId}-${seasonId}.json`;
+    a.download = `${subjectId()}-${seasonId()}.json`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -660,7 +672,7 @@ export default function TiptapReviewEditor(props: {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${subjectId}-${seasonId}.md`;
+    a.download = `${subjectId()}-${seasonId()}.md`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -682,7 +694,11 @@ export default function TiptapReviewEditor(props: {
       });
       try {
         const url = await job;
-        editor?.chain().focus().setImage({ src: url, caption: "" } as any).run();
+        editor
+          ?.chain()
+          .focus()
+          .setImage({ src: url, caption: "" } as any)
+          .run();
       } catch {
         /* the toast above already told the user */
       }
@@ -764,8 +780,10 @@ export default function TiptapReviewEditor(props: {
                 // CURRENT selection otherwise, and a setNodeSelection earlier in
                 // the same chain is not visible to them yet.
                 const chain = editor?.chain();
-                if (kind === "block") chain?.deleteBlockMath({ pos: existing!.pos }).focus().run();
-                else chain?.deleteInlineMath({ pos: existing!.pos }).focus().run();
+                if (kind === "block")
+                  chain?.deleteBlockMath({ pos: existing!.pos }).focus().run();
+                else
+                  chain?.deleteInlineMath({ pos: existing!.pos }).focus().run();
               },
             }
           : {}),
@@ -776,7 +794,8 @@ export default function TiptapReviewEditor(props: {
     if (existing) {
       // Explicit `pos` (see the note in onDanger above).
       const chain = editor.chain();
-      if (kind === "block") chain.updateBlockMath({ latex, pos: existing.pos }).focus().run();
+      if (kind === "block")
+        chain.updateBlockMath({ latex, pos: existing.pos }).focus().run();
       else chain.updateInlineMath({ latex, pos: existing.pos }).focus().run();
     } else if (kind === "block") {
       editor.chain().focus().insertBlockMath({ latex }).run();
@@ -838,68 +857,68 @@ export default function TiptapReviewEditor(props: {
         .run();
     }
   };
-  
+
   /** Buttons that manage the shape/note the cursor is in (shown only inside one). */
   const manageCurrentShape = (panelProps: { onDone: () => void }) => (
     <Show when={editor && currentShapeInfo(editor)}>
-            <div class="col-span-2 mt-1 border-t-2 border-t-darker-light-1 pt-2 text-sm opacity-70 dark:border-t-lighter-dark-2">
-              الشكل أو الملاحظة الحالية
-            </div>
-            <For
-              each={[
-                {
-                  label: "إضافة عنصر بعد الحالي",
-                  run: () => addShapeItem(editor!),
-                },
-                {
-                  label: "حذف العنصر الحالي",
-                  run: () => deleteShapeItem(editor!),
-                },
-                {
-                  label: "تعديل العنوان",
-                  run: () => {
-                    const info = currentShapeInfo(editor!);
-                    if (info) {
-                      editor!.view.dom.dispatchEvent(
-                        new CustomEvent(EDIT_SHAPE_TITLE_EVENT, { detail: info }),
-                      );
-                    }
-                  },
-                },
-                {
-                  label: "الخروج من الشكل",
-                  run: () => exitShape(editor!),
-                },
-                {
-                  label: "فك الشكل (إبقاء المحتوى)",
-                  run: () => removeShape(editor!, true),
-                },
-              ]}
-            >
-              {(action) => (
-                <button
-                  type="button"
-                  class="bg-darker-light-1 dark:bg-lighter-dark-2 min-h-11 rounded-lg px-3"
-                  onClick={() => {
-                    panelProps.onDone();
-                    action.run();
-                  }}
-                >
-                  {action.label}
-                </button>
-              )}
-            </For>
-            <button
-              type="button"
-              class="col-span-2 min-h-11 rounded-lg px-3 text-red-600"
-              onClick={() => {
-                panelProps.onDone();
-                removeShape(editor!, false);
-              }}
-            >
-              حذف الشكل كاملاً
-            </button>
-          </Show>
+      <div class="border-t-darker-light-1 dark:border-t-lighter-dark-2 col-span-2 mt-1 border-t-2 pt-2 text-sm opacity-70">
+        الشكل أو الملاحظة الحالية
+      </div>
+      <For
+        each={[
+          {
+            label: "إضافة عنصر بعد الحالي",
+            run: () => addShapeItem(editor!),
+          },
+          {
+            label: "حذف العنصر الحالي",
+            run: () => deleteShapeItem(editor!),
+          },
+          {
+            label: "تعديل العنوان",
+            run: () => {
+              const info = currentShapeInfo(editor!);
+              if (info) {
+                editor!.view.dom.dispatchEvent(
+                  new CustomEvent(EDIT_SHAPE_TITLE_EVENT, { detail: info }),
+                );
+              }
+            },
+          },
+          {
+            label: "الخروج من الشكل",
+            run: () => exitShape(editor!),
+          },
+          {
+            label: "فك الشكل (إبقاء المحتوى)",
+            run: () => removeShape(editor!, true),
+          },
+        ]}
+      >
+        {(action) => (
+          <button
+            type="button"
+            class="bg-darker-light-1 dark:bg-lighter-dark-2 min-h-11 rounded-lg px-3"
+            onClick={() => {
+              panelProps.onDone();
+              action.run();
+            }}
+          >
+            {action.label}
+          </button>
+        )}
+      </For>
+      <button
+        type="button"
+        class="col-span-2 min-h-11 rounded-lg px-3 text-red-600"
+        onClick={() => {
+          panelProps.onDone();
+          removeShape(editor!, false);
+        }}
+      >
+        حذف الشكل كاملاً
+      </button>
+    </Show>
   );
 
   /** Build the insert-menu items. Editor must already exist. */
@@ -1008,14 +1027,14 @@ export default function TiptapReviewEditor(props: {
           </For>
           {/* Inside a note: switch its type, and manage it like a shape. */}
           <Show when={editor && currentShapeInfo(editor)?.node === "novaNote"}>
-            <div class="col-span-2 mt-1 border-t-2 border-t-darker-light-1 pt-2 text-sm opacity-70 dark:border-t-lighter-dark-2">
+            <div class="border-t-darker-light-1 dark:border-t-lighter-dark-2 col-span-2 mt-1 border-t-2 pt-2 text-sm opacity-70">
               تغيير نوع الملاحظة الحالية
             </div>
             <For each={[...SUPPORTED_ADMONITION_TYPES]}>
               {(type) => (
                 <button
                   type="button"
-                  class="min-h-11 rounded-lg border-2 border-darker-light-1 px-3 dark:border-lighter-dark-2"
+                  class="border-darker-light-1 dark:border-lighter-dark-2 min-h-11 rounded-lg border-2 px-3"
                   onClick={() => {
                     panelProps.onDone();
                     if (editor) setNoteType(editor, type);
@@ -1088,14 +1107,14 @@ export default function TiptapReviewEditor(props: {
           </For>
           {/* Inside a note: switch its type, and manage it like a shape. */}
           <Show when={editor && currentShapeInfo(editor)?.node === "novaNote"}>
-            <div class="col-span-2 mt-1 border-t-2 border-t-darker-light-1 pt-2 text-sm opacity-70 dark:border-t-lighter-dark-2">
+            <div class="border-t-darker-light-1 dark:border-t-lighter-dark-2 col-span-2 mt-1 border-t-2 pt-2 text-sm opacity-70">
               تغيير نوع الملاحظة الحالية
             </div>
             <For each={[...SUPPORTED_ADMONITION_TYPES]}>
               {(type) => (
                 <button
                   type="button"
-                  class="min-h-11 rounded-lg border-2 border-darker-light-1 px-3 dark:border-lighter-dark-2"
+                  class="border-darker-light-1 dark:border-lighter-dark-2 min-h-11 rounded-lg border-2 px-3"
                   onClick={() => {
                     panelProps.onDone();
                     if (editor) setNoteType(editor, type);
@@ -1148,7 +1167,16 @@ export default function TiptapReviewEditor(props: {
     },
   ];
 
-  onMount(() => {
+  let editorDom: HTMLElement | undefined;
+
+  createEffect(
+    () => (anySheetOpen() ? "none" : "text"),
+    (inputMode) => {
+      editorDom?.setAttribute("inputmode", inputMode);
+    },
+  );
+
+  onSettled(() => {
     loadLecture();
 
     // Recompute the A4 fit when the container's width changes (rotation, etc.)
@@ -1162,7 +1190,6 @@ export default function TiptapReviewEditor(props: {
     });
     a4Observer.observe(containerRef);
     if (a4HostRef) a4Observer.observe(a4HostRef);
-    onCleanup(() => a4Observer.disconnect());
 
     editor = new Editor({
       element: containerRef,
@@ -1206,10 +1233,10 @@ export default function TiptapReviewEditor(props: {
     // keyboard: inputmode="none" = focused, no virtual keyboard. Tapping
     // the text itself is a deliberate "I want to type", so it switches
     // the keyboard back on.
-    const editorDom = editor.view.dom;
-    createEffect(() => {
-      editorDom.setAttribute("inputmode", anySheetOpen() ? "none" : "text");
-    });
+    const dom = editor.view.dom;
+    editorDom = dom;
+    dom.setAttribute("inputmode", anySheetOpen() ? "none" : "text");
+
     // Ctrl/Cmd+F or Ctrl/Cmd+H opens find & replace instead of the browser's.
     const findShortcut = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && (e.key === "f" || e.key === "h")) {
@@ -1217,36 +1244,44 @@ export default function TiptapReviewEditor(props: {
         setFindActive(true);
       }
     };
-    editorDom.addEventListener("keydown", findShortcut);
-    onCleanup(() => editorDom.removeEventListener("keydown", findShortcut));
-    const enableTyping = () => editorDom.setAttribute("inputmode", "text");
-    editorDom.addEventListener("pointerdown", enableTyping);
-    onCleanup(() => editorDom.removeEventListener("pointerdown", enableTyping));
+    dom.addEventListener("keydown", findShortcut);
+    const enableTyping = () => dom.setAttribute("inputmode", "text");
+    dom.addEventListener("pointerdown", enableTyping);
 
     // Tapping a shape's title strip (or the insert menu) asks to edit its
     // title: show the same bottom sheet used for links/images.
     const onEditShapeTitle = async (e: Event) => {
-      const { pos, title, label } = (e as CustomEvent<EditShapeTitleDetail>).detail;
-      const res = await askInput(`عنوان ${label}`, [
-        {
-          key: "title",
-          label: "العنوان",
-          value: title ?? "",
-          placeholder: "اتركه فارغاً لحذف العنوان",
-        },
-      ], { submitLabel: "حفظ" });
+      const { pos, title, label } = (e as CustomEvent<EditShapeTitleDetail>)
+        .detail;
+      const res = await askInput(
+        `عنوان ${label}`,
+        [
+          {
+            key: "title",
+            label: "العنوان",
+            value: title ?? "",
+            placeholder: "اتركه فارغاً لحذف العنوان",
+          },
+        ],
+        { submitLabel: "حفظ" },
+      );
       if (res && editor) setShapeTitle(editor, pos, res.title);
     };
-    editorDom.addEventListener(EDIT_SHAPE_TITLE_EVENT, onEditShapeTitle);
-    onCleanup(() =>
-      editorDom.removeEventListener(EDIT_SHAPE_TITLE_EVENT, onEditShapeTitle),
-    );
+    dom.addEventListener(EDIT_SHAPE_TITLE_EVENT, onEditShapeTitle);
+
+    return () => {
+      editorDom = undefined;
+      a4Observer.disconnect();
+      dom.removeEventListener("keydown", findShortcut);
+      dom.removeEventListener("pointerdown", enableTyping);
+      dom.removeEventListener(EDIT_SHAPE_TITLE_EVENT, onEditShapeTitle);
+    };
   });
 
   // Flush the draft immediately when the tab is hidden/closed (mobile
   // browsers can kill the page before the debounce fires), and warn
   // before leaving with changes that are not in the database yet.
-  onMount(() => {
+  onSettled(() => {
     const flush = () => {
       if (document.visibilityState === "hidden") writeDraftNow();
     };
@@ -1258,11 +1293,11 @@ export default function TiptapReviewEditor(props: {
     document.addEventListener("visibilitychange", flush);
     window.addEventListener("pagehide", writeDraftNow);
     window.addEventListener("beforeunload", beforeUnload);
-    onCleanup(() => {
+    return () => {
       document.removeEventListener("visibilitychange", flush);
       window.removeEventListener("pagehide", writeDraftNow);
       window.removeEventListener("beforeunload", beforeUnload);
-    });
+    };
   });
 
   onCleanup(() => {
@@ -1277,36 +1312,38 @@ export default function TiptapReviewEditor(props: {
 
   // Drives "select cells" mode: runs on every transaction (which
   // includes plain cursor moves), and only acts while the mode is on.
-  createEffect(() => {
-    tick();
-    if (!cellSelectActive() || !editor) return;
+  createEffect(
+    () => (cellSelectActive() ? tick() : undefined),
+    (currentTick) => {
+      if (currentTick === undefined || !editor) return;
 
-    if (!editor.isActive("table")) {
-      // Selection left the table entirely — bail out of the mode rather
-      // than leave a stale anchor from a different table.
-      setCellSelectActive(false);
+      if (!editor.isActive("table")) {
+        // Selection left the table entirely — bail out of the mode rather
+        // than leave a stale anchor from a different table.
+        setCellSelectActive(false);
+        setCellSelectAnchor(null);
+        return;
+      }
+
+      // Ignore the transaction we ourselves dispatch below when the range
+      // is built — it's already a CellSelection, not a fresh tap.
+      if (editor.state.selection instanceof CellSelection) return;
+
+      const cellPos = findEnclosingCellPos(editor);
+      if (cellPos === null) return;
+
+      const anchor = cellSelectAnchor();
+      if (anchor === null) {
+        setCellSelectAnchor(cellPos);
+        return;
+      }
+      if (cellPos === anchor) return; // tapped the same cell again, keep waiting
+
+      selectCellRange(editor, anchor, cellPos);
       setCellSelectAnchor(null);
-      return;
-    }
-
-    // Ignore the transaction we ourselves dispatch below when the range
-    // is built — it's already a CellSelection, not a fresh tap.
-    if (editor.state.selection instanceof CellSelection) return;
-
-    const cellPos = findEnclosingCellPos(editor);
-    if (cellPos === null) return;
-
-    const anchor = cellSelectAnchor();
-    if (anchor === null) {
-      setCellSelectAnchor(cellPos);
-      return;
-    }
-    if (cellPos === anchor) return; // tapped the same cell again, keep waiting
-
-    selectCellRange(editor, anchor, cellPos);
-    setCellSelectAnchor(null);
-    setCellSelectActive(false);
-  });
+      setCellSelectActive(false);
+    },
+  );
 
   type ToolbarButton = {
     icon: any;
@@ -1404,6 +1441,7 @@ export default function TiptapReviewEditor(props: {
   const currentAlignIcon = () =>
     textAlignCommands.find((item) => isTextAlign(item.align))?.icon ??
     AlignRight;
+  const AlignIcon = dynamicComponent(() => currentAlignIcon());
 
   // Row/column edit commands, shown via a dedicated sheet (see tableRowColActive
   // below) instead of inline in the table context toolbar.
@@ -1535,7 +1573,7 @@ export default function TiptapReviewEditor(props: {
       class="bg-main-light dark:bg-main-dark fixed left-0 flex w-full flex-col overflow-hidden"
     >
       <EditorHeader
-        seasonId={seasonId}
+        seasonId={seasonId()}
         seasonName={seasonName()}
         status={status}
         dirty={dirty}
@@ -1565,20 +1603,24 @@ export default function TiptapReviewEditor(props: {
         class="nova-tiptap-review relative flex min-h-0 w-full flex-1 flex-col"
         dir="rtl"
       >
-        <Suspense fallback={<Loading />}>
+        <Loading fallback={<LoadingSpinner />}>
           <div
             ref={containerRef}
-            class="nova-tiptap-content dark:bg-main-dark dark:text-main-light min-h-0 flex-1 overflow-auto"
-            classList={{ hidden: a4Active() }}
+            class={[
+              "nova-tiptap-content dark:bg-main-dark dark:text-main-light min-h-0 flex-1 overflow-auto",
+              { hidden: a4Active() },
+            ]}
           />
           {/* A4 preview: real Paged.js pages (read-only) */}
           <div
             ref={a4HostRef}
-            class="a4-preview min-h-0 flex-1 overflow-auto"
-            classList={{ hidden: !a4Active() }}
+            class={[
+              "a4-preview min-h-0 flex-1 overflow-auto",
+              { hidden: !a4Active() },
+            ]}
             onClick={onA4PageClick}
           />
-        </Suspense>
+        </Loading>
 
         {/* A4 mode: hint + zoom controls */}
         <Show when={a4Active()}>
@@ -1692,14 +1734,13 @@ export default function TiptapReviewEditor(props: {
             {divider}
             <button
               type="button"
-              class={tbBtn}
+              class={[tbBtn, { active: cellSelectActive() }]}
               title={
                 cellSelectAnchor() !== null
                   ? "اضغط الخلية الثانية"
                   : "تحديد خليتين متجاورتين"
               }
               aria-label="تحديد عدة خلايا"
-              classList={{ active: cellSelectActive() }}
               onClick={() => {
                 setCellSelectActive(!cellSelectActive());
                 setCellSelectAnchor(null);
@@ -1826,10 +1867,9 @@ export default function TiptapReviewEditor(props: {
                     {(button) => (
                       <button
                         type="button"
-                        class={tbBtn}
+                        class={[tbBtn, { active: isActive(button.activeKey) }]}
                         title={button.title}
                         aria-label={button.title}
-                        classList={{ active: isActive(button.activeKey) }}
                         onClick={button.onClick}
                       >
                         <button.icon size={20} />
@@ -1849,7 +1889,7 @@ export default function TiptapReviewEditor(props: {
                 title="محاذاة النص"
                 aria-label="محاذاة النص"
               >
-                <Dynamic component={currentAlignIcon()} size={20} />
+                <AlignIcon size={20} />
               </DropdownMenu.Trigger>
               <DropdownMenu.Portal>
                 <DropdownMenu.Content
@@ -2026,7 +2066,7 @@ function EditorHeader(props: {
         >
           <Switch>
             <Match when={props.status() == "typing"}>
-              <Save size={20} classList={{ "text-amber-600": props.dirty() }} />
+              <Save size={20} class={props.dirty() ? "text-amber-600" : undefined} />
             </Match>
             <Match when={props.status() == "saving"}>
               <CloudSync class="animate-pulse" size={20} />
@@ -2060,8 +2100,7 @@ function EditorHeader(props: {
         </button>
 
         <button
-          class={iconBtn}
-          classList={{ "bg-main/15 text-main": props.a4Active }}
+          class={[iconBtn, { "bg-main/15 text-main": props.a4Active }]}
           title="عرض A4"
           aria-label="عرض A4"
           onClick={props.onToggleA4}

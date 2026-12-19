@@ -1,5 +1,5 @@
-import { createResource, createSignal, For, Show } from "solid-js";
-import toast from "solid-toast";
+import { createMemo, createSignal, For, isPending, refresh, Show } from "solid-js";
+import { toast } from "solid-sonner";
 import { supabase } from "../../shared/services/supabase";
 import type { Section } from "../services/types";
 
@@ -10,9 +10,10 @@ export function SuggestionsManager(props: {
 }) {
   const [filter, setFilter] = createSignal<"pending" | "approved" | "rejected">("pending");
 
-  const [suggestions, { refetch }] = createResource(
-    () => ({ subjectId: props.subjectId, status: filter() }),
-    async ({ subjectId, status }) => {
+  const suggestions = createMemo(
+    async () => {
+      const subjectId = props.subjectId;
+      const status = filter();
       if (!subjectId || !status) return [];
 
       const { data, error } = await supabase
@@ -33,7 +34,6 @@ export function SuggestionsManager(props: {
 
       return data ?? [];
     },
-    { initialValue: [] },
   );
 
   const seasons = () => props.sections.filter((s) => s.type === "season");
@@ -57,7 +57,7 @@ export function SuggestionsManager(props: {
       .eq("id", suggestion.id);
 
     toast.success("تم تطبيق الاقتراح ✓");
-    refetch();
+    refresh(suggestions);
     props.onApplied();
   };
 
@@ -68,7 +68,7 @@ export function SuggestionsManager(props: {
       .eq("id", id);
 
     toast.success("تم رفض الاقتراح");
-    refetch();
+    refresh(suggestions);
   };
 
   return (
@@ -96,11 +96,11 @@ export function SuggestionsManager(props: {
         </For>
       </div>
 
-      <Show when={suggestions.loading}>
+      <Show when={isPending(() => suggestions())}>
         <p class="text-center text-sm text-ink-muted-light py-10">جاري التحميل...</p>
       </Show>
 
-      <Show when={!suggestions.loading && (suggestions()?.length ?? 0) === 0}>
+      <Show when={!isPending(() => suggestions()) && (suggestions()?.length ?? 0) === 0}>
         <div class="rounded-2xl bg-surface-light dark:bg-surface-dark p-10 text-center shadow-sm">
           <p class="text-3xl mb-2">🎉</p>
           <p class="text-ink-muted-light text-sm">لا توجد مقترحات {filter() === "pending" ? "قيد المراجعة" : ""}</p>

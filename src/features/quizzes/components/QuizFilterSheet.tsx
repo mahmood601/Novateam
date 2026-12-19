@@ -10,12 +10,11 @@ function Chip(props: { label: string; active: boolean; onClick: () => void }) {
     <button
       type="button"
       onClick={props.onClick}
-      class="rounded-full border-2 px-3 py-1 text-xs font-bold whitespace-nowrap transition-all duration-150"
-      classList={{
+      class={["rounded-full border-2 px-3 py-1 text-xs font-bold whitespace-nowrap transition-all duration-150", {
         "border-main bg-main text-white": props.active,
         "border-line-light bg-surface-light text-ink-soft-light dark:border-lighter-dark-2 dark:bg-lighter-dark-1 dark:text-ink-soft-dark":
           !props.active,
-      }}
+      }]}
     >
       {props.label}
     </button>

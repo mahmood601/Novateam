@@ -1,4 +1,4 @@
-import { createMemo, createResource, For, Show } from "solid-js";
+import { createMemo, For, Show } from "solid-js";
 import { useNavigate } from "@solidjs/router";
 import {
   getSubjectStats,
@@ -20,10 +20,8 @@ export default function Result(props: {
     return { total, correct, wrong: total - correct, rate };
   });
 
-  const [allTimeStats] = createResource(() => getSubjectStats(props.subject));
-  const [weakQuestions] = createResource(() =>
-    getWeakQuestions(props.subject, 5),
-  );
+  const allTimeStats = createMemo(() => getSubjectStats(props.subject));
+  const weakQuestions = createMemo(() => getWeakQuestions(props.subject, 5));
 
   const rateColor = () => {
     const r = stats().rate;

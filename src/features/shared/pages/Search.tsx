@@ -2,9 +2,10 @@ import {
   createSignal,
   createMemo,
   For,
+  isPending,
   Show,
-  onMount,
-  createResource,
+  onSettled,
+  refresh,
 } from "solid-js";
 import { useNavigate } from "@solidjs/router";
 import {
@@ -78,13 +79,12 @@ function ResultCard(props: {
     props.subjectMap[props.question.subject] ?? props.question.subject;
 
   // ✅ نجلب المقالة فقط عند الضغط على tag "مقالة"، وبعد ضمان مزامنتها أوفلاين-أولاً
-  const [passage] = createResource(
-    () => (passageOpen() && props.question.passage_id ? props.question.passage_id : null),
-    async (passageId) => {
-      await syncPassagesOfflineFirst(props.question.subject);
-      return getPassageById(passageId);
-    },
-  );
+  const passage = createMemo(async () => {
+    const passageId = passageOpen() ? props.question.passage_id : null;
+    if (!passageId) return undefined;
+    await syncPassagesOfflineFirst(props.question.subject);
+    return getPassageById(passageId);
+  });
 
   const matchingOptionsCount = createMemo(
     () =>
@@ -105,13 +105,15 @@ function ResultCard(props: {
 
   return (
     <div
-      class="dark:bg-lighter-dark-1 overflow-hidden rounded-2xl bg-surface-light shadow-sm transition-all duration-200"
-      classList={{ "ring-2 ring-main/25": expanded() }}
+      class={[
+        "dark:bg-lighter-dark-1 bg-surface-light overflow-hidden rounded-2xl shadow-sm transition-all duration-200",
+        { "ring-main/25 ring-2": expanded() },
+      ]}
     >
       <div
         role="button"
         tabIndex={0}
-        class="flex w-full items-start gap-3 p-4 text-right cursor-pointer"
+        class="flex w-full cursor-pointer items-start gap-3 p-4 text-right"
         onClick={() => setExpanded(!expanded())}
         onKeyDown={(e) => {
           if (e.key === "Enter" || e.key === " ") {
@@ -136,7 +138,7 @@ function ResultCard(props: {
               </span>
             </Show>
             <Show when={props.question.yearName}>
-              <span class="dark:bg-lighter-dark-2 rounded-full bg-chip-light px-2 py-0.5 text-[10px] font-bold text-ink-soft-light dark:text-ink-soft-dark">
+              <span class="dark:bg-lighter-dark-2 bg-chip-light text-ink-soft-light dark:text-ink-soft-dark rounded-full px-2 py-0.5 text-[10px] font-bold">
                 {props.question.yearName}
               </span>
             </Show>
@@ -167,16 +169,18 @@ function ResultCard(props: {
             >
               <Show
                 when={passage()}
-                fallback={<p class="text-xs text-ink-muted-light">جاري التحميل...</p>}
+                fallback={
+                  <p class="text-ink-muted-light text-xs">جاري التحميل...</p>
+                }
               >
-                <p class="whitespace-pre-wrap text-right text-ink-light dark:text-ink-soft-dark">
+                <p class="text-ink-light dark:text-ink-soft-dark text-right whitespace-pre-wrap">
                   {passage()?.content}
                 </p>
               </Show>
             </div>
           </Show>
 
-          <p class="text-sm leading-relaxed font-bold dark:text-ink-dark">
+          <p class="dark:text-ink-dark text-sm leading-relaxed font-bold">
             <Highlight text={props.question.question} query={props.query} />
           </p>
 
@@ -198,37 +202,52 @@ function ResultCard(props: {
           class="mt-1 shrink-0 text-gray-300 transition-transform duration-200"
           style={{ transform: expanded() ? "rotate(180deg)" : "rotate(0deg)" }}
         >
-          <path fill="currentColor" d="M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6z" />
+          <path
+            fill="currentColor"
+            d="M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6z"
+          />
         </svg>
       </div>
 
       <Show when={expanded()}>
-        <div class="dark:border-lighter-dark-2 border-t border-line-light px-4 pt-3 pb-4">
+        <div class="dark:border-lighter-dark-2 border-line-light border-t px-4 pt-3 pb-4">
           <ul class="space-y-2">
             <For each={props.question.options ?? []}>
               {(opt, i) => (
                 <li
-                  class="flex flex-row-reverse items-center gap-3 rounded-xl border-2 px-3 py-2.5 text-sm transition-colors"
-                  classList={{
-                    "border-true/40 bg-true/5": i() === props.question.correctIndex,
-                    "border-line-light dark:border-lighter-dark-2": i() !== props.question.correctIndex,
-                  }}
+                  class={[
+                    "flex flex-row-reverse items-center gap-3 rounded-xl border-2 px-3 py-2.5 text-sm transition-colors",
+                    {
+                      "border-true/40 bg-true/5":
+                        i() === props.question.correctIndex,
+                      "border-line-light dark:border-lighter-dark-2":
+                        i() !== props.question.correctIndex,
+                    },
+                  ]}
                 >
                   <span
-                    class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold"
-                    classList={{
-                      "bg-true text-white": i() === props.question.correctIndex,
-                      "bg-chip-light text-ink-muted-light dark:bg-lighter-dark-2": i() !== props.question.correctIndex,
-                    }}
+                    class={[
+                      "flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold",
+                      {
+                        "bg-true text-white":
+                          i() === props.question.correctIndex,
+                        "bg-chip-light text-ink-muted-light dark:bg-lighter-dark-2":
+                          i() !== props.question.correctIndex,
+                      },
+                    ]}
                   >
                     {i() === props.question.correctIndex ? "✔" : i() + 1}
                   </span>
                   <span
-                    class="flex-1 text-right"
-                    classList={{
-                      "text-true font-bold": i() === props.question.correctIndex,
-                      "dark:text-ink-dark": i() !== props.question.correctIndex,
-                    }}
+                    class={[
+                      "flex-1 text-right",
+                      {
+                        "text-true font-bold":
+                          i() === props.question.correctIndex,
+                        "dark:text-ink-dark":
+                          i() !== props.question.correctIndex,
+                      },
+                    ]}
                   >
                     <Highlight text={opt} query={props.query} />
                   </span>
@@ -239,9 +258,15 @@ function ResultCard(props: {
 
           <Show when={props.question.explanation}>
             <div class="mt-3 rounded-xl bg-amber-50 px-3 py-2.5 dark:bg-amber-900/20">
-              <p class="text-xs leading-relaxed text-amber-700 dark:text-amber-400" dir="auto">
+              <p
+                class="text-xs leading-relaxed text-amber-700 dark:text-amber-400"
+                dir="auto"
+              >
                 💡{" "}
-                <Highlight text={props.question.explanation!} query={props.query} />
+                <Highlight
+                  text={props.question.explanation!}
+                  query={props.query}
+                />
               </p>
             </div>
           </Show>
@@ -284,7 +309,7 @@ function LectureResultCard(props: {
           openInLecture();
         }
       }}
-      class="dark:bg-lighter-dark-1 cursor-pointer rounded-2xl bg-surface-light p-4 text-right shadow-sm transition-all duration-200 hover:ring-2 hover:ring-main/20"
+      class="dark:bg-lighter-dark-1 bg-surface-light hover:ring-main/20 cursor-pointer rounded-2xl p-4 text-right shadow-sm transition-all duration-200 hover:ring-2"
     >
       <div class="mb-2 flex flex-wrap justify-end gap-1.5">
         <span class="bg-main/10 text-main rounded-full px-2 py-0.5 text-[10px] font-bold">
@@ -296,12 +321,12 @@ function LectureResultCard(props: {
       </div>
 
       <Show when={props.result.headingText}>
-        <p class="mb-1 text-[11px] font-bold text-ink-muted-light">
+        <p class="text-ink-muted-light mb-1 text-[11px] font-bold">
           {props.result.headingText}
         </p>
       </Show>
 
-      <p class="text-sm leading-relaxed dark:text-ink-dark">
+      <p class="dark:text-ink-dark text-sm leading-relaxed">
         <Highlight text={snippet()} query={props.query} />
       </p>
     </div>
@@ -318,11 +343,14 @@ function FilterChip(props: {
   return (
     <button
       onClick={props.onClick}
-      class="rounded-full border-2 px-3 py-1 text-xs font-bold whitespace-nowrap transition-all duration-150"
-      classList={{
-        "border-main bg-main text-white": props.active,
-        "border-line-light bg-surface-light text-ink-soft-light dark:border-lighter-dark-2 dark:bg-lighter-dark-1 dark:text-ink-soft-dark": !props.active,
-      }}
+      class={[
+        "rounded-full border-2 px-3 py-1 text-xs font-bold whitespace-nowrap transition-all duration-150",
+        {
+          "border-main bg-main text-white": props.active,
+          "border-line-light bg-surface-light text-ink-soft-light dark:border-lighter-dark-2 dark:bg-lighter-dark-1 dark:text-ink-soft-dark":
+            !props.active,
+        },
+      ]}
     >
       {props.label}
     </button>
@@ -346,9 +374,9 @@ export default function SearchPage() {
   const [showAll, setShowAll] = createSignal(false);
   const [tab, setTab] = createSignal<ResultTab>("questions");
 
-  const [allQuestions] = createResource(getAllQuestions);
-  const [allSections] = createResource(getAllSections);
-  const [subjects] = createResource(async () => {
+  const allQuestions = createMemo(getAllQuestions);
+  const allSections = createMemo(getAllSections);
+  const subjects = createMemo(async () => {
     const year = localStorage.getItem("year");
     return year ? getSubjectsOfflineFirst(year) : [];
   });
@@ -360,22 +388,18 @@ export default function SearchPage() {
   // الجلسة تظهر بالبحث فوراً. `lectureIndexReady()` نفسه يُقرأ داخل
   // lectureResults() فقط ليسجّل كـ dependency ويُعيد حساب النتائج بعد
   // اكتمال إعادة البناء.
-  const [lectureIndexReady, { refetch: refetchLectureIndex }] = createResource(
-    async () => {
-      await ensureLectureSearchIndex(true);
-      return true;
-    },
-  );
-  const [uncachedCount] = createResource(
-    () => [tab(), activeSubject()] as const,
-    ([, subj]) => getUncachedLectureCount(subj ?? undefined),
-  );
+  const lectureIndexReady = createMemo(async () => {
+    await ensureLectureSearchIndex(true);
+    return true;
+  });
+  const uncachedCount = createMemo(() => {
+    tab();
+    return getUncachedLectureCount(activeSubject() ?? undefined);
+  });
 
   const subjectMap = createMemo(() => {
     const list = subjects();
-    return list
-      ? Object.fromEntries(list.map((s) => [s.id, s.name]))
-      : {};
+    return list ? Object.fromEntries(list.map((s) => [s.id, s.name])) : {};
   });
 
   const sectionMap = createMemo(() => {
@@ -413,7 +437,10 @@ export default function SearchPage() {
       (activeYear() ? 1 : 0),
   );
 
-  onMount(() => setTimeout(() => inputRef?.focus(), 120));
+  onSettled(() => {
+    const id = setTimeout(() => inputRef?.focus(), 120);
+    return () => clearTimeout(id);
+  });
 
   const resetFilters = () => {
     setActiveSubject(null);
@@ -440,7 +467,8 @@ export default function SearchPage() {
       if (year && question.year_id !== year) return false;
       if (!q) return !!(subj || season || year);
       if (question.question?.toLowerCase().includes(q)) return true;
-      if (question.options?.some((opt) => opt.toLowerCase().includes(q))) return true;
+      if (question.options?.some((opt) => opt.toLowerCase().includes(q)))
+        return true;
       if (question.explanation?.toLowerCase().includes(q)) return true;
       return false;
     });
@@ -510,23 +538,24 @@ export default function SearchPage() {
   const noResults = () =>
     !isEmpty() &&
     activeResultsCount() === 0 &&
-    !(tab() === "questions" ? allQuestions.loading : false);
+    !(tab() === "questions" ? isPending(() => allQuestions()) : false);
 
   // ─── JSX ─────────────────────────────────────────────────────────────────
 
   return (
-    <div class="dark:bg-main-dark min-h-screen bg-base-light" dir="rtl">
-
+    <div class="dark:bg-main-dark bg-base-light min-h-screen" dir="rtl">
       {/* ─── Sticky Header ─── */}
-      <div class="dark:bg-lighter-dark-1 sticky top-0 z-30 bg-surface-light shadow-sm">
-
+      <div class="dark:bg-lighter-dark-1 bg-surface-light sticky top-0 z-30 shadow-sm">
         {/* شريط البحث */}
         <div class="flex items-center gap-2 px-4 py-3">
           <div class="relative flex-1">
             <svg
               xmlns="http://www.w3.org/2000/svg"
-              class="pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-ink-muted-light"
-              fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"
+              class="text-ink-muted-light pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              stroke-width="2"
             >
               <circle cx="11" cy="11" r="8" />
               <path d="m21 21-4.35-4.35" />
@@ -544,14 +573,23 @@ export default function SearchPage() {
                 setQuery(e.currentTarget.value);
                 setShowAll(false);
               }}
-              class="dark:bg-lighter-dark-2 focus:ring-main/30 w-full rounded-xl bg-chip-light py-2 pr-9 pl-8 text-sm outline-none placeholder:text-ink-muted-light focus:ring-2 dark:text-ink-dark dark:placeholder:text-gray-500"
+              class="dark:bg-lighter-dark-2 focus:ring-main/30 bg-chip-light placeholder:text-ink-muted-light dark:text-ink-dark w-full rounded-xl py-2 pr-9 pl-8 text-sm outline-none focus:ring-2 dark:placeholder:text-gray-500"
             />
             <Show when={query()}>
               <button
-                onClick={() => { setQuery(""); setShowAll(false); }}
-                class="absolute top-1/2 left-3 -translate-y-1/2 text-ink-muted-light hover:text-ink-soft-light"
+                onClick={() => {
+                  setQuery("");
+                  setShowAll(false);
+                }}
+                class="text-ink-muted-light hover:text-ink-soft-light absolute top-1/2 left-3 -translate-y-1/2"
               >
-                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  width="14"
+                  height="14"
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                >
                   <path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z" />
                 </svg>
               </button>
@@ -561,17 +599,26 @@ export default function SearchPage() {
           {/* زر الفلاتر */}
           <button
             onClick={() => setShowFilters(!showFilters())}
-            class="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-colors"
-            classList={{
-              "bg-main text-white": showFilters() || activeFilterCount() > 0,
-              "bg-chip-light text-ink-soft-light dark:bg-lighter-dark-2 dark:text-ink-soft-dark": !showFilters() && activeFilterCount() === 0,
-            }}
+            class={[
+              "relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-colors",
+              {
+                "bg-main text-white": showFilters() || activeFilterCount() > 0,
+                "bg-chip-light text-ink-soft-light dark:bg-lighter-dark-2 dark:text-ink-soft-dark":
+                  !showFilters() && activeFilterCount() === 0,
+              },
+            ]}
           >
-            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="currentColor"
+            >
               <path d="M4.25 5.61C6.27 8.2 10 13 10 13v6c0 .55.45 1 1 1h2c.55 0 1-.45 1-1v-6s3.72-4.8 5.74-7.39A.998.998 0 0 0 18.95 4H5.04a1 1 0 0 0-.79 1.61z" />
             </svg>
             <Show when={activeFilterCount() > 0}>
-              <span class="absolute -top-1 -left-1 flex h-4 w-4 items-center justify-center rounded-full bg-secondary text-[9px] font-black text-white">
+              <span class="bg-secondary absolute -top-1 -left-1 flex h-4 w-4 items-center justify-center rounded-full text-[9px] font-black text-white">
                 {activeFilterCount()}
               </span>
             </Show>
@@ -581,22 +628,35 @@ export default function SearchPage() {
         {/* التبويبات */}
         <div class="flex gap-1 px-4 pb-2">
           <button
-            onClick={() => { setTab("questions"); setShowAll(false); }}
-            class="flex-1 rounded-xl py-2 text-xs font-bold transition-colors"
-            classList={{
-              "bg-main text-white": tab() === "questions",
-              "bg-chip-light text-ink-soft-light dark:bg-lighter-dark-2 dark:text-ink-soft-dark": tab() !== "questions",
+            onClick={() => {
+              setTab("questions");
+              setShowAll(false);
             }}
+            class={[
+              "flex-1 rounded-xl py-2 text-xs font-bold transition-colors",
+              {
+                "bg-main text-white": tab() === "questions",
+                "bg-chip-light text-ink-soft-light dark:bg-lighter-dark-2 dark:text-ink-soft-dark":
+                  tab() !== "questions",
+              },
+            ]}
           >
             الأسئلة
           </button>
           <button
-            onClick={() => { setTab("lectures"); setShowAll(false); void refetchLectureIndex(); }}
-            class="flex-1 rounded-xl py-2 text-xs font-bold transition-colors"
-            classList={{
-              "bg-main text-white": tab() === "lectures",
-              "bg-chip-light text-ink-soft-light dark:bg-lighter-dark-2 dark:text-ink-soft-dark": tab() !== "lectures",
+            onClick={() => {
+              setTab("lectures");
+              setShowAll(false);
+              void refresh(lectureIndexReady);
             }}
+            class={[
+              "flex-1 rounded-xl py-2 text-xs font-bold transition-colors",
+              {
+                "bg-main text-white": tab() === "lectures",
+                "bg-chip-light text-ink-soft-light dark:bg-lighter-dark-2 dark:text-ink-soft-dark":
+                  tab() !== "lectures",
+              },
+            ]}
           >
             المحاضرات
           </button>
@@ -604,16 +664,22 @@ export default function SearchPage() {
 
         {/* لوحة الفلاتر */}
         <Show when={showFilters()}>
-          <div class="dark:border-lighter-dark-2 border-t border-line-light px-4 pb-3 pt-2 space-y-3">
-
+          <div class="dark:border-lighter-dark-2 border-line-light space-y-3 border-t px-4 pt-2 pb-3">
             {/* المواد */}
             <div>
-              <p class="mb-1.5 text-[10px] font-bold text-ink-muted-light uppercase tracking-wider">المادة</p>
+              <p class="text-ink-muted-light mb-1.5 text-[10px] font-bold tracking-wider uppercase">
+                المادة
+              </p>
               <div class="flex gap-2 overflow-x-auto pb-1">
                 <FilterChip
                   label="الكل"
                   active={activeSubject() === null}
-                  onClick={() => { setActiveSubject(null); setActiveSeason(null); setActiveYear(null); setShowAll(false); }}
+                  onClick={() => {
+                    setActiveSubject(null);
+                    setActiveSeason(null);
+                    setActiveYear(null);
+                    setShowAll(false);
+                  }}
                 />
                 <For each={subjects() ?? []}>
                   {(s) => (
@@ -621,7 +687,9 @@ export default function SearchPage() {
                       label={s.name}
                       active={activeSubject() === s.id}
                       onClick={() => {
-                        setActiveSubject(activeSubject() === s.id ? null : s.id);
+                        setActiveSubject(
+                          activeSubject() === s.id ? null : s.id,
+                        );
                         setActiveSeason(null);
                         setActiveYear(null);
                         setShowAll(false);
@@ -637,12 +705,17 @@ export default function SearchPage() {
               <div class="grid grid-cols-2 gap-2">
                 <Show when={seasons().length > 0}>
                   <div>
-                    <p class="mb-1.5 text-[10px] font-bold text-ink-muted-light uppercase tracking-wider">الفصل</p>
+                    <p class="text-ink-muted-light mb-1.5 text-[10px] font-bold tracking-wider uppercase">
+                      الفصل
+                    </p>
                     <div class="flex gap-1.5 overflow-x-auto pb-1">
                       <FilterChip
                         label="الكل"
                         active={activeSeason() === null}
-                        onClick={() => { setActiveSeason(null); setShowAll(false); }}
+                        onClick={() => {
+                          setActiveSeason(null);
+                          setShowAll(false);
+                        }}
                       />
                       <For each={seasons()}>
                         {(s) => (
@@ -650,7 +723,9 @@ export default function SearchPage() {
                             label={s.name}
                             active={activeSeason() === s.id}
                             onClick={() => {
-                              setActiveSeason(activeSeason() === s.id ? null : s.id);
+                              setActiveSeason(
+                                activeSeason() === s.id ? null : s.id,
+                              );
                               setShowAll(false);
                             }}
                           />
@@ -663,12 +738,17 @@ export default function SearchPage() {
                 {/* السنة — فلتر خاص بالأسئلة فقط (المحاضرات لا تُصنَّف بسنة) */}
                 <Show when={years().length > 0 && tab() === "questions"}>
                   <div>
-                    <p class="mb-1.5 text-[10px] font-bold text-ink-muted-light uppercase tracking-wider">السنة</p>
+                    <p class="text-ink-muted-light mb-1.5 text-[10px] font-bold tracking-wider uppercase">
+                      السنة
+                    </p>
                     <div class="flex gap-1.5 overflow-x-auto pb-1">
                       <FilterChip
                         label="الكل"
                         active={activeYear() === null}
-                        onClick={() => { setActiveYear(null); setShowAll(false); }}
+                        onClick={() => {
+                          setActiveYear(null);
+                          setShowAll(false);
+                        }}
                       />
                       <For each={years()}>
                         {(y) => (
@@ -676,7 +756,9 @@ export default function SearchPage() {
                             label={y.name}
                             active={activeYear() === y.id}
                             onClick={() => {
-                              setActiveYear(activeYear() === y.id ? null : y.id);
+                              setActiveYear(
+                                activeYear() === y.id ? null : y.id,
+                              );
                               setShowAll(false);
                             }}
                           />
@@ -691,7 +773,9 @@ export default function SearchPage() {
             {/* الترتيب — للأسئلة فقط، ترتيب المحاضرات دايماً حسب الصلة */}
             <Show when={tab() === "questions"}>
               <div>
-                <p class="mb-1.5 text-[10px] font-bold text-ink-muted-light uppercase tracking-wider">الترتيب</p>
+                <p class="text-ink-muted-light mb-1.5 text-[10px] font-bold tracking-wider uppercase">
+                  الترتيب
+                </p>
                 <div class="flex gap-2">
                   {(
                     [
@@ -703,7 +787,10 @@ export default function SearchPage() {
                     <FilterChip
                       label={opt.label}
                       active={sortMode() === opt.value}
-                      onClick={() => { setSortMode(opt.value); setShowAll(false); }}
+                      onClick={() => {
+                        setSortMode(opt.value);
+                        setShowAll(false);
+                      }}
                     />
                   ))}
                 </div>
@@ -714,7 +801,7 @@ export default function SearchPage() {
             <Show when={activeFilterCount() > 0}>
               <button
                 onClick={resetFilters}
-                class="text-xs text-warn underline"
+                class="text-warn text-xs underline"
               >
                 ✕ إعادة ضبط الفلاتر
               </button>
@@ -725,34 +812,49 @@ export default function SearchPage() {
 
       {/* ─── Content ─── */}
       <div class="px-4 py-4">
-
         {/* شارة المحاضرات غير المحملة — تبويب المحاضرات فقط */}
         <Show when={tab() === "lectures" && (uncachedCount() ?? 0) > 0}>
           <div class="mb-3 flex items-center gap-2 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-700 dark:bg-amber-900/20 dark:text-amber-400">
             <span>🔒</span>
             <span>
-              {(uncachedCount() ?? 0).toLocaleString("ar")} محاضرة غير محمّلة بعد — افتحها
-              مرة واحدة ليشملها البحث لاحقاً حتى بدون إنترنت
+              {(uncachedCount() ?? 0).toLocaleString("ar")} محاضرة غير محمّلة
+              بعد — افتحها مرة واحدة ليشملها البحث لاحقاً حتى بدون إنترنت
             </span>
           </div>
         </Show>
 
         {/* Loading */}
-        <Show when={tab() === "questions" ? allQuestions.loading : false}>
+        <Show
+          when={tab() === "questions" ? isPending(() => allQuestions()) : false}
+        >
           <div class="flex items-center justify-center py-20">
             <div class="text-main h-8 w-8 animate-spin rounded-full border-4 border-current border-t-transparent" />
           </div>
         </Show>
 
         {/* Empty state */}
-        <Show when={isEmpty() && !(tab() === "questions" && allQuestions.loading)}>
+        <Show
+          when={
+            isEmpty() &&
+            !(tab() === "questions" && isPending(() => allQuestions()))
+          }
+        >
           <div class="flex flex-col items-center justify-center py-20 text-center">
-            <svg xmlns="http://www.w3.org/2000/svg" class="text-main/30 mb-4 h-14 w-14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              class="text-main/30 mb-4 h-14 w-14"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              stroke-width="1.5"
+            >
               <circle cx="11" cy="11" r="8" />
               <path d="m21 21-4.35-4.35" />
             </svg>
-            <p class="text-base font-bold text-ink-muted-light">
-              {tab() === "questions" ? "ابحث في الأسئلة" : "ابحث داخل المحاضرات"}
+            <p class="text-ink-muted-light text-base font-bold">
+              {tab() === "questions"
+                ? "ابحث في الأسئلة"
+                : "ابحث داخل المحاضرات"}
             </p>
             <p class="mt-1 text-sm text-gray-300">
               {tab() === "questions"
@@ -760,7 +862,7 @@ export default function SearchPage() {
                 : "يبحث في نص المحاضرات المفتوحة مسبقاً على هذا الجهاز"}
             </p>
             <Show when={tab() === "questions" && allQuestions()}>
-              <p class="dark:bg-lighter-dark-2 mt-3 rounded-full bg-chip-light px-3 py-1 text-xs text-ink-muted-light">
+              <p class="dark:bg-lighter-dark-2 bg-chip-light text-ink-muted-light mt-3 rounded-full px-3 py-1 text-xs">
                 {allQuestions()!.length.toLocaleString("ar")} سؤال محلي
               </p>
             </Show>
@@ -771,8 +873,10 @@ export default function SearchPage() {
         <Show when={noResults()}>
           <div class="flex flex-col items-center justify-center py-20 text-center">
             <span class="mb-3 text-5xl opacity-30">🔍</span>
-            <p class="font-bold text-ink-muted-light">لا توجد نتائج</p>
-            <p class="mt-1 text-sm text-gray-300">جرّب كلمة مختلفة أو غيّر الفلاتر</p>
+            <p class="text-ink-muted-light font-bold">لا توجد نتائج</p>
+            <p class="mt-1 text-sm text-gray-300">
+              جرّب كلمة مختلفة أو غيّر الفلاتر
+            </p>
             <Show when={activeFilterCount() > 0}>
               <button
                 onClick={resetFilters}
@@ -788,13 +892,14 @@ export default function SearchPage() {
         <Show when={tab() === "questions" && results().length > 0}>
           <div class="mb-3 flex items-center justify-between">
             <div class="flex items-center gap-2">
-              <p class="text-xs text-ink-muted-light">
-                <span class="font-bold text-ink-soft-light dark:text-ink-soft-dark">
+              <p class="text-ink-muted-light text-xs">
+                <span class="text-ink-soft-light dark:text-ink-soft-dark font-bold">
                   {results().length.toLocaleString("ar")}
                 </span>{" "}
                 نتيجة
                 <Show when={!showAll() && results().length > 20}>
-                  {" "}— يُعرض أول 20
+                  {" "}
+                  — يُعرض أول 20
                 </Show>
               </p>
               <Show when={activeFilterCount() > 0}>
@@ -804,7 +909,7 @@ export default function SearchPage() {
               </Show>
             </div>
             <Show when={query().trim()}>
-              <p class="text-main max-w-[120px] truncate text-xs font-bold">
+              <p class="text-main max-w-30 truncate text-xs font-bold">
                 "{query()}"
               </p>
             </Show>
@@ -837,13 +942,14 @@ export default function SearchPage() {
         <Show when={tab() === "lectures" && lectureResults().length > 0}>
           <div class="mb-3 flex items-center justify-between">
             <div class="flex items-center gap-2">
-              <p class="text-xs text-ink-muted-light">
-                <span class="font-bold text-ink-soft-light dark:text-ink-soft-dark">
+              <p class="text-ink-muted-light text-xs">
+                <span class="text-ink-soft-light dark:text-ink-soft-dark font-bold">
                   {lectureResults().length.toLocaleString("ar")}
                 </span>{" "}
                 نتيجة
                 <Show when={!showAll() && lectureResults().length > 20}>
-                  {" "}— يُعرض أول 20
+                  {" "}
+                  — يُعرض أول 20
                 </Show>
               </p>
               <Show when={activeFilterCount() > 0}>
@@ -853,7 +959,7 @@ export default function SearchPage() {
               </Show>
             </div>
             <Show when={query().trim()}>
-              <p class="text-main max-w-[120px] truncate text-xs font-bold">
+              <p class="text-main max-w-30 truncate text-xs font-bold">
                 "{query()}"
               </p>
             </Show>
@@ -878,7 +984,8 @@ export default function SearchPage() {
               onClick={() => setShowAll(true)}
               class="border-main/30 text-main hover:bg-main/5 mt-4 w-full rounded-2xl border-2 py-3 text-sm font-bold transition-colors"
             >
-              عرض باقي {(lectureResults().length - 20).toLocaleString("ar")} نتيجة
+              عرض باقي {(lectureResults().length - 20).toLocaleString("ar")}{" "}
+              نتيجة
             </button>
           </Show>
         </Show>

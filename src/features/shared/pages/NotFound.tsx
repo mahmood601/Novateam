@@ -1,7 +1,6 @@
 /**
  * NotFound.tsx — صفحة 404
  */
-import { A } from "@solidjs/router";
 
 export default function NotFound() {
   return (
@@ -15,12 +14,12 @@ export default function NotFound() {
       <p class="text-sm text-ink-soft-light dark:text-ink-muted-dark">
         يبدو أن هذا الرابط لا يوجد أو تم حذفه
       </p>
-      <A
+      <a
         href="/"
         class="bg-main mt-4 rounded-xl px-6 py-3 font-bold text-white transition hover:opacity-90"
       >
         العودة للرئيسية
-      </A>
+      </a>
     </div>
   );
 }

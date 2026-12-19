@@ -78,10 +78,9 @@ export async function checkSubjectForUpdates(
     );
 
     if (!alreadyPending) {
-      setUpdateStore("pending", (prev) => [
-        ...prev,
-        { subject, subjectName, remoteModified, changes },
-      ]);
+      setUpdateStore((draft) => {
+        draft.pending.push({ subject, subjectName, remoteModified, changes });
+      });
     }
   } catch (e) {
     console.error("checkSubjectForUpdates error:", e);
@@ -210,9 +209,9 @@ export async function applyUpdate(
     );
 
     // أزل من الـ store
-    setUpdateStore("pending", (prev) =>
-      prev.filter((p) => p.subject !== subject),
-    );
+    setUpdateStore((draft) => {
+      draft.pending = draft.pending.filter((p) => p.subject !== subject);
+    });
 
     onDone?.();
     return true;
@@ -224,13 +223,20 @@ export async function applyUpdate(
 
 // ─── Apply All ─────────────────────────────────────────────────────────────────
 
-export async function applyAllUpdates(): Promise<void> {
-  setUpdateStore("applying", true);
+export async function applyAllUpdates(): Promise<boolean> {
+  setUpdateStore((draft) => {
+    draft.applying = true;
+  });
   const subjects = updateStore.pending.map((p) => p.subject);
+  let allSucceeded = true;
   for (const subject of subjects) {
-    await applyUpdate(subject);
+    const ok = await applyUpdate(subject);
+    if (!ok) allSucceeded = false;
   }
-  setUpdateStore("applying", false);
+  setUpdateStore((draft) => {
+    draft.applying = false;
+  });
+  return allSucceeded;
 }
 
 // ─── Utils ────────────────────────────────────────────────────────────────────

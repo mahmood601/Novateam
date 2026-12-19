@@ -13,8 +13,8 @@
 // the table contains merged cells, since a naive slice/splice of rows or
 // per-row cell arrays would desync a rowspan/colspan grid.
 
-import { GripHorizontal, GripVertical, Plus } from "lucide-solid";
-import { createEffect, createSignal, For, onCleanup, onMount, Show } from "solid-js";
+import { GripHorizontal, GripVertical, Plus } from "@lucide/solid";
+import { createEffect, createSignal, For, onSettled, Show } from "solid-js";
 import type { Editor } from "@tiptap/core";
 
 import {
@@ -120,22 +120,24 @@ export default function TableGripOverlay(props: {
     });
   };
 
-  createEffect(() => {
-    props.tick();
-    props.visible(); // re-measure when the grips become visible again
+createEffect(
+  () => [props.tick(), props.visible()] as const,
+  () => {
     scheduleRecompute();
-  });
+  }
+);
 
-  onMount(() => {
+
+  onSettled(() => {
     const onScrollOrResize = () => scheduleRecompute();
     window.addEventListener("scroll", onScrollOrResize, { passive: true, capture: true });
     window.addEventListener("resize", onScrollOrResize, { passive: true });
-    onCleanup(() => {
+    return () => {
       window.removeEventListener("scroll", onScrollOrResize, true);
       window.removeEventListener("resize", onScrollOrResize);
       activeCleanup?.();
       if (frame) cancelAnimationFrame(frame);
-    });
+    };
   });
 
   const startDrag = (e: PointerEvent, axis: "row" | "col", index: number) => {

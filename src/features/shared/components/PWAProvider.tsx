@@ -1,4 +1,4 @@
-import { createSignal, onCleanup, onMount, Show } from "solid-js";
+import { createSignal, onSettled, Show } from "solid-js";
 import InstallPrompt from "./pwa/InstallPrompt";
 import ReloadPrompt from "./pwa/ReloadPrompt";
 
@@ -12,8 +12,10 @@ export default function PWAProvider() {
   // loaded, the browser is idle, and the visitor is past the public pages.
   const [swAllowed, setSwAllowed] = createSignal(false);
 
-  onMount(() => {
+  onSettled(() => {
     let timer: ReturnType<typeof setInterval> | undefined;
+    let idleId: number | undefined;
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
 
     const tryEnable = () => {
       if (isPublicPage()) return; // keep waiting (e.g. until after login)
@@ -27,19 +29,23 @@ export default function PWAProvider() {
         if (!swAllowed()) timer = setInterval(tryEnable, 2000);
       };
       if ("requestIdleCallback" in window) {
-        window.requestIdleCallback(run, { timeout: 5000 });
+        idleId = window.requestIdleCallback(run, { timeout: 5000 });
       } else {
-        setTimeout(run, 3000);
+        timeoutId = setTimeout(run, 3000);
       }
     };
 
     if (document.readyState === "complete") afterIdle();
     else window.addEventListener("load", afterIdle, { once: true });
 
-    onCleanup(() => {
+    return () => {
       if (timer) clearInterval(timer);
+      if (idleId !== undefined && "cancelIdleCallback" in window) {
+        window.cancelIdleCallback(idleId);
+      }
+      if (timeoutId !== undefined) clearTimeout(timeoutId);
       window.removeEventListener("load", afterIdle);
-    });
+    };
   });
 
   return (

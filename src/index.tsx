@@ -1,5 +1,5 @@
 /* @refresh reload */
-import { render } from "solid-js/web";
+import { render } from "@solidjs/web";
 import App from "./app/App";
 import { initDiagnostics } from "./features/shared/services/diagnostics";
 import { initColors } from "./features/shared/lib/colorOverrides";

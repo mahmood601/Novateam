@@ -142,7 +142,7 @@ export async function buildDiagnosticsReport(errorInfo?: {
   stack?: string;
 }): Promise<string> {
   const sections = [
-    "════ تقرير تشخيص Nova/Synqa ════",
+    "════ تقرير تشخيص Nova ════",
     "",
     "📱 معلومات الجهاز والمتصفح:",
     await getDeviceInfo(),

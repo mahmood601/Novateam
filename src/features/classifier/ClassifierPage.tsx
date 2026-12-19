@@ -1,5 +1,5 @@
-import { createMemo, createSignal, For, Show, onMount, createEffect } from "solid-js";
-import toast from "solid-toast";
+import { createMemo, createSignal, For, Show, onSettled, createEffect } from "solid-js";
+import { toast } from "solid-sonner";
 import { supabase } from "../shared/services/supabase";
 import { useUser } from "../shared/context/user";
 import { getSelectedGeminiModel, DEFAULT_GEMINI_MODEL } from "../shared/services/gemini";
@@ -230,11 +230,10 @@ export default function ClassifierPage() {
     finally { setBusy(false); }
   };
 
-  onMount(() => { void loadSubjects(); });
+  onSettled(() => { void loadSubjects(); });
   // User identity is deliberately consumed so this route shares the existing authenticated session.
 
-  createEffect(() => {
-    const message = error();
+  createEffect(error, (message) => {
     if (message) toast.error(message);
   });
   return (

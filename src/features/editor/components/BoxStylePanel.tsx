@@ -6,7 +6,7 @@
 // read/write the SAME underlying `style` string (see cssStyleString.ts)
 // — there's no separate state to keep in sync.
 
-import { createEffect, createSignal, For, on, Show } from "solid-js";
+import { createEffect, createSignal, For, Show } from "solid-js";
 import type { Editor } from "@tiptap/core";
 import {
   normalizeLength,
@@ -40,21 +40,26 @@ export default function BoxStylePanel(props: {
 
   // Moving the cursor into another element starts again from the innermost.
   createEffect(
-    on(
-      () => targets()[0]?.pos,
-      () => setChosenPos(null),
-      { defer: true },
-    ),
+    () => targets()[0]?.pos,
+    () => {
+      setChosenPos(null);
+    },
+    { defer: true },
   );
 
   const [styleText, setStyleText] = createSignal("");
 
   // نحمّل ستايل الصندوق الحالي في كل مرة تنفتح فيها اللوحة (لو تغيّر
   // الصندوق المختار بين فتحة وأخرى)
-  createEffect(() => {
-    if ( !props.editor) return;
-    setStyleText(current()?.style ?? "");
-  });
+  createEffect(
+  () => (props.editor ? (current()?.style ?? "") : undefined),
+  (nextStyle) => {
+    if (nextStyle !== undefined) {
+      setStyleText(nextStyle);
+    }
+  }
+);
+
 
   const parsed = () => parseStyleString(styleText());
 
@@ -142,11 +147,10 @@ export default function BoxStylePanel(props: {
                     </Show>
                     <button
                       type="button"
-                      class="min-h-8 touch-manipulation rounded-full border px-3 text-[11px] font-bold dark:border-gray-600 dark:text-gray-200"
-                      classList={{
+                      class={["min-h-8 touch-manipulation rounded-full border px-3 text-[11px] font-bold dark:border-gray-600 dark:text-gray-200", {
                         "bg-darker-light-1 dark:bg-lighter-dark-2":
                           t.pos === current()?.pos,
-                      }}
+                      }]}
                       onClick={() => setChosenPos(t.pos)}
                     >
                       {t.label}
@@ -163,11 +167,10 @@ export default function BoxStylePanel(props: {
               {(w) => (
                 <button
                   type="button"
-                  class="min-h-8 touch-manipulation rounded-full border px-3 text-[11px] font-bold dark:border-gray-600 dark:text-gray-200"
-                  classList={{
+                  class={["min-h-8 touch-manipulation rounded-full border px-3 text-[11px] font-bold dark:border-gray-600 dark:text-gray-200", {
                     "bg-darker-light-1 dark:bg-lighter-dark-2":
                       parsed()["width"] === w,
-                  }}
+                  }]}
                   onClick={() => setProp("width", w === "100%" ? "" : w)}
                 >
                   عرض {w}

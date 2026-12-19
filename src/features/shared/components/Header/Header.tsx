@@ -1,8 +1,7 @@
-import { A } from "@solidjs/router";
 import { UpdateBadge } from "../updates/UpdatePanel";
 import AppName from "./AppName";
 import ThemeBtn from "./ThemeBtn";
-import { Search } from "lucide-solid";
+import { Search } from "@lucide/solid";
 
 export default function Header() {
   return (
@@ -10,12 +9,12 @@ export default function Header() {
       <AppName />
       <div class="flex gap-4 items-center justify-between">
       <UpdateBadge />
-        <A
+        <a
           href="/search"
           class="hover:bg-main/10 flex flex-col items-center justify-center gap-2 transition-all duration-200"
         >
           <Search size={20} />
-        </A>
+        </a>
         <ThemeBtn />
       </div>
     </header>

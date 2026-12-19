@@ -1,7 +1,7 @@
 import { supabase } from "../../shared/services/supabase";
-import toast from "solid-toast";
+import { toast } from "solid-sonner";
 import { setQStore } from "../stores/QStores";
-import { reconcile } from "solid-js/store";
+import { reconcile } from "solid-js";
 import { toSnake, toCamel, emptyQStore } from "./helpers";
 import { QuestionStatus, QuestionUI } from "./types";
 
@@ -19,7 +19,7 @@ export async function insertQuestion(subjectId: string, data: any) {
     .single();
 
   if (error) {
-    toast.error("there is an error 😕: " + error.message);
+    toast.error("حدث خطأ 😕: " + error.message);
     return;
   }
 
@@ -27,7 +27,7 @@ export async function insertQuestion(subjectId: string, data: any) {
   if (row?.status && row.status !== "published") {
     toast.success("أُضيف السؤال وهو بانتظار مراجعة المشرف ✅");
   } else {
-    toast.success("Question added successfully 🎉");
+    toast.success("تمت إضافة الاسئلة بنجاح 🎉");
   }
 }
 
@@ -43,7 +43,7 @@ export async function updateQuestion(
     .select("id");
 
   if (error) {
-    toast.error("there is an error 😕: " + error.message);
+    toast.error("حدث خطأ 😕: " + error.message);
     return { error: error.message };
   }
   if (!rows || rows.length === 0) {
@@ -52,7 +52,7 @@ export async function updateQuestion(
   }
 
   setQStore(reconcile(emptyQStore as any));
-  toast.success("Question updated successfully 🎉");
+  toast.success("تم تحديث الاسئلة بنجاح 🎉");
 }
 
 export async function deleteQuestion(subjectId: string, questionId: string) {
@@ -64,7 +64,7 @@ export async function deleteQuestion(subjectId: string, questionId: string) {
     .select("id");
 
   if (error) {
-    toast.error("there is an error 😕: " + error.message);
+    toast.error("حدث خطأ 😕: " + error.message);
     return { error: error.message };
   }
   if (!rows || rows.length === 0) {
@@ -72,7 +72,7 @@ export async function deleteQuestion(subjectId: string, questionId: string) {
     return { error: DENIED };
   }
 
-  toast.success("Question deleted successfully 🎉");
+  toast.success("تم حذف السؤال بنجاح 🎉");
 }
 
 /** Publish / unpublish. Needs "publish" on the subject (checked by Postgres). */
@@ -154,7 +154,7 @@ export async function listQuestions(
   const { data, error, count } = await query;
 
   if (error) {
-    toast.error("there is an error 😕: " + error.message);
+    toast.error("حدث خطأ 😕: " + error.message);
     return { error: error.message };
   }
 

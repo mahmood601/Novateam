@@ -7,13 +7,13 @@
  * سريعة من داخل الكويز عندما يلاحظ الأدمن خطأ في السؤال أثناء الحل.
  */
 
-import { createResource, createSignal, Show } from "solid-js";
+import { createMemo, createSignal, Loading, Show } from "solid-js";
 import { getSections } from "../../shared/services/sections";
 import { getQuestion, deleteQuestion } from "../services/questions";
 import type { QuestionUI } from "../services/types";
 import { ManualForm } from "./ManualForm";
 import { db, type Question } from "../services/local/indexeddb";
-import toast from "solid-toast";
+import { toast } from "solid-sonner";
 import { useUser } from "../../shared/context/user";
 
 export default function AdminEditPanel(props: {
@@ -24,7 +24,7 @@ export default function AdminEditPanel(props: {
   // يُستدعى بعد أي تعديل أو حذف فعلي لإعادة مزامنة قائمة الأسئلة المعروضة
   onQuestionChanged: () => void;
 }) {
-  const [sections] = createResource(() => props.subjectId, getSections);
+  const sections = createMemo(() => (props.open ? getSections(props.subjectId) : undefined));
   const [deleting, setDeleting] = createSignal(false);
   const { can } = useUser();
 
@@ -95,21 +95,29 @@ export default function AdminEditPanel(props: {
         </div>
 
         <div class="space-y-4 p-5">
-          <Show
-            when={sections() && props.question}
+          <Loading
             fallback={
               <p class="text-center text-sm text-ink-muted-light">
                 جاري تحميل البيانات...
               </p>
             }
           >
-            <ManualForm
-              subjectId={props.subjectId}
-              sections={sections()!}
-              editQuestion={props.question as unknown as QuestionUI}
-              onComplete={handleSaved}
-            />
-          </Show>
+            <Show
+              when={sections() && props.question}
+              fallback={
+                <p class="text-center text-sm text-ink-muted-light">
+                  جاري تحميل البيانات...
+                </p>
+              }
+            >
+              <ManualForm
+                subjectId={props.subjectId}
+                sections={sections()!}
+                editQuestion={props.question as unknown as QuestionUI}
+                onComplete={handleSaved}
+              />
+            </Show>
+          </Loading>
 
           <Show when={can("quiz", props.subjectId, "manage")}>
             <button

@@ -4,7 +4,8 @@
  * نافذة محادثة مع Gemini مع نظام fallback (مفتاح المستخدم → مفتاح نوفا → رسالة نفاد)
  */
 
-import { createEffect, createSignal, For, on, Show, type JSX } from "solid-js";
+import { createEffect, createSignal, For, Show } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import { useNavigate } from "@solidjs/router";
 import { sendToGemini } from "../services/gemini";
 import { resolveUserProvider } from "../services/ai";
@@ -103,15 +104,13 @@ ${props.passage? `النص: ${props.passage ?? ""}` : ""}
   };
 
   createEffect(
-    on(
-      () => props.resetKey ?? props.question?.$id,
-      () => {
-        setMessages([]);
-        setInput("");
-        setDepleted(false);
-      },
-      { defer: true },
-    ),
+    () => props.resetKey ?? props.question?.$id,
+    () => {
+      setMessages([]);
+      setInput("");
+      setDepleted(false);
+    },
+    { defer: true },
   );
 
   return (

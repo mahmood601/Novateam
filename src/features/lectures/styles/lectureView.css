@@ -528,3 +528,8 @@
     display: none;
   }
 }
+
+.lecture-content p {
+  line-height: 1.6;
+  padding: 5px 0;
+}

@@ -1,5 +1,5 @@
 import { useNavigate, useParams, useSearchParams } from "@solidjs/router";
-import { createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js";
+import { createEffect, createMemo, createSignal, onSettled } from "solid-js";
 import LecturesLayout from "../components/LecturesLayout";
 import LectureContent from "../components/LectureContent";
 import LectureTOC from "../components/LectureTOC";
@@ -36,38 +36,38 @@ export default function LectureViewPage() {
   const [toc, setToc] = createSignal<LectureTocEntry[]>([]);
   const navigate = useNavigate();
 
-  // Plain signals, NOT createResource: reading a pending resource under the
-  // router's Suspense hides the whole page until it resolves. These two only
+  // Plain signals: reading pending data under the router's Loading hides the
+  // whole page until it resolves. These two only
   // feed the breadcrumb / prev-next, so they must never block the lecture.
   const [subjectName, setSubjectName] = createSignal("");
   const [seasons, setSeasons] = createSignal<CachedSection[]>([]);
 
-  createEffect(
-    on(subjectId, (id) => {
-      let stale = false;
-      onCleanup(() => (stale = true));
+  createEffect(subjectId, (id) => {
+    let stale = false;
 
-      // Subject name: instant from the local cache, network only as a fallback.
-      db.subjects
-        .get(id)
-        .then((local) => {
-          if (stale) return;
-          if (local?.name) setSubjectName(local.name);
-          else
-            getSubjectInfo(id).then((info) => {
-              if (!stale && info?.name) setSubjectName(info.name);
-            });
-        })
-        .catch(() => {});
+    // Subject name: instant from the local cache, network only as a fallback.
+    db.subjects
+      .get(id)
+      .then((local) => {
+        if (stale) return;
+        if (local?.name) setSubjectName(local.name);
+        else
+          getSubjectInfo(id).then((info) => {
+            if (!stale && info?.name) setSubjectName(info.name);
+          });
+      })
+      .catch(() => {});
 
-      syncAndGetSections(id)
-        .then(() => getSeasons(id))
-        .then((list) => {
-          if (!stale) setSeasons(list);
-        })
-        .catch(() => {});
-    }),
-  );
+    syncAndGetSections(id)
+      .then(() => getSeasons(id))
+      .then((list) => {
+        if (!stale) setSeasons(list);
+      })
+      .catch(() => {});
+    return () => {
+      stale = true;
+    };
+  });
 
   const lectureName = () =>
     seasons().find((s) => s.id === seasonId())?.name ?? `الفصل ${seasonId()}`;
@@ -80,7 +80,9 @@ export default function LectureViewPage() {
     const list = sortedSeasons();
     const i = list.findIndex((s) => s.id === seasonId());
     const toLink = (s?: { id: number; name: string }) =>
-      s ? { href: `/${subjectId()}/lectures/${s.id}`, title: s.name } : undefined;
+      s
+        ? { href: `/${subjectId()}/lectures/${s.id}`, title: s.name }
+        : undefined;
     return i === -1
       ? { prev: undefined, next: undefined }
       : { prev: toLink(list[i - 1]), next: toLink(list[i + 1]) };
@@ -88,23 +90,35 @@ export default function LectureViewPage() {
 
   // Back to the top when switching lectures (the scroller stays mounted)
   createEffect(
-    on(seasonId, () => {
+    seasonId,
+    () => {
+      setHeading("");
+      setToc([]);
       document.querySelector(".lecture-content")?.scrollTo({ top: 0 });
-    }, { defer: true }),
+    },
+    { defer: true },
   );
 
   // Keyboard (desktop): in RTL, ← is "next" and → is "previous"
-  onMount(() => {
+  onSettled(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
       const t = e.target as HTMLElement | null;
-      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
-      const link = e.key === "ArrowLeft" ? neighbors().next
-        : e.key === "ArrowRight" ? neighbors().prev : undefined;
+      if (
+        t &&
+        (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))
+      )
+        return;
+      const link =
+        e.key === "ArrowLeft"
+          ? neighbors().next
+          : e.key === "ArrowRight"
+            ? neighbors().prev
+            : undefined;
       if (link) navigate(link.href);
     };
     window.addEventListener("keydown", onKey);
-    onCleanup(() => window.removeEventListener("keydown", onKey));
+    return () => window.removeEventListener("keydown", onKey);
   });
 
   const breadcrumb = () => [
@@ -114,7 +128,10 @@ export default function LectureViewPage() {
   ];
 
   return (
-    <LecturesLayout breadcrumb={breadcrumb()} toc={<LectureTOC entries={toc()} />}>
+    <LecturesLayout
+      breadcrumb={breadcrumb()}
+      toc={<LectureTOC entries={toc()} />}
+    >
       <LectureContent
         subjectId={subjectId()}
         seasonId={seasonId()}
@@ -124,12 +141,18 @@ export default function LectureViewPage() {
           setToc(entries);
         }}
       />
-      <LectureResumeBar subjectId={subjectId()} seasonId={seasonId()} entries={toc()} />
+      <LectureResumeBar
+        subjectId={subjectId()}
+        seasonId={seasonId()}
+        entries={toc()}
+      />
       <LectureFooter subjectId={subjectId()} seasonId={seasonId()} />
       <LectureAiChat
         subjectId={subjectId()}
         seasonId={seasonId()}
-        lectureTitle={`${subjectName()} — ${lectureName()}`.trim()}
+        lectureTitle={
+          subjectName() ? `${subjectName()} — ${lectureName()}` : lectureName()
+        }
       />
       <LecturePager prev={neighbors().prev} next={neighbors().next} />
     </LecturesLayout>

@@ -3,55 +3,49 @@ import Box from "../components/Box";
 import "@/styles/index.css";
 import {
   createEffect,
-  createResource,
+  createMemo,
   createSignal,
   For,
+  Loading,
   Show,
 } from "solid-js";
 import { checkSubjectForUpdates } from "../../quizzes/services/questionUpdates";
 
-export default function SubjectsPage() {
+const YEARS = [
+  { id: "second", name: "الثانية" },
+  { id: "third", name: "الثالثة" },
+  { id: "fourth", name: "الرابعة" },
+  { id: "fifth", name: "الخامسة" },
+];
 
-  const [yearKey, setYearKey] = createSignal<string | null>(
-    localStorage.getItem("year"),
-  );
+const readStoredYear = () => {
+  try {
+    return localStorage.getItem("year");
+  } catch {
+    return null;
+  }
+};
+
+export default function SubjectsPage() {
+  const [yearKey, setYearKey] = createSignal<string | null>(readStoredYear());
 
   // offline-first: IDB أولاً، Supabase في الخلفية
-  const years = [
-    {
-      id: "second",
-      name: "الثانية",
-    },
-    {
-      id: "third",
-      name: "الثالثة",
-    },
-    {
-      id: "fourth",
-      name: "الرابعة",
-    },
-    {
-      id: "fifth",
-      name: "الخامسة",
-    },
-  ];
+  const yearSubjects = createMemo(async () => {
+    const year = yearKey();
+    if (!year) return [];
+    return getSubjectsOfflineFirst(year);
+  });
 
-  const [yearSubjects] = createResource(
-    () => yearKey(),
-    async (year) => {
-      if (!year) return [];
-      return getSubjectsOfflineFirst(year);
+  createEffect(
+    () => yearSubjects(),
+    (subjects) => {
+      if ((subjects?.length ?? 0) > 0) {
+        for (const sub of subjects!) {
+          checkSubjectForUpdates(sub.id, sub.name);
+        }
+      }
     },
   );
-
-  createEffect(() => {
-    // ينتظر حتى يكتمل الـ resource ويكون فيه بيانات
-    if (!yearSubjects.loading && (yearSubjects()?.length ?? 0) > 0) {
-      for (const sub of yearSubjects()!) {
-        checkSubjectForUpdates(sub.id, sub.name);
-      }
-    }
-  });
 
   return (
     <Show
@@ -70,15 +64,22 @@ export default function SubjectsPage() {
                 onInput={(e) => {
                   const val = e.currentTarget.value;
                   setYearKey(val);
-                  localStorage.setItem("year", val);
+                  try {
+                    localStorage.setItem("year", val);
+                  } catch {
+                    /* storage blocked */
+                  }
                 }}
               >
                 <option value="" disabled selected>
                   اختر...
                 </option>
-                <For each={years}>
+                <For each={YEARS}>
                   {(year) => (
-                    <option value={year.id} class="text-ink-light bg-surface-light">
+                    <option
+                      value={year.id}
+                      class="text-ink-light bg-surface-light"
+                    >
                       {year.name}
                     </option>
                   )}
@@ -91,27 +92,36 @@ export default function SubjectsPage() {
     >
       <div class="dark:bg-main-dark bg-darker-light-1 flex h-dvh flex-col overflow-hidden px-5 pt-18">
         <div
-          class="dark:bg-main-dark bg-darker-light-1 mb-24 flex flex-wrap p-2 items-center justify-center gap-4 overflow-y-auto"
+          class="dark:bg-main-dark bg-darker-light-1 mb-24 flex flex-wrap items-center justify-center gap-4 overflow-y-auto p-2"
           dir="rtl"
         >
-          <Show
-            when={!yearSubjects.loading && (yearSubjects()?.length ?? 0) > 0}
+          <Loading
+            on={yearKey()}
             fallback={
               <div class="py-10 text-center text-ink-muted-light">
-                لا توجد مواد مسجلة لهذه السنة في قاعدة البيانات المحلية.
+                جاري تحميل المواد...
               </div>
             }
           >
-            <For each={yearSubjects()}>
-              {(subject) => (
-                <Box
-                  subject={subject.id}
-                  info={subject.name}
-                  link={subject.id}
-                />
-              )}
-            </For>
-          </Show>
+            <Show
+              when={(yearSubjects()?.length ?? 0) > 0}
+              fallback={
+                <div class="py-10 text-center text-ink-muted-light">
+                  لا توجد مواد مسجلة لهذه السنة في قاعدة البيانات المحلية.
+                </div>
+              }
+            >
+              <For each={yearSubjects()}>
+                {(subject) => (
+                  <Box
+                    subject={subject.id}
+                    info={subject.name}
+                    link={`/${subject.id}`}
+                  />
+                )}
+              </For>
+            </Show>
+          </Loading>
         </div>
       </div>
     </Show>

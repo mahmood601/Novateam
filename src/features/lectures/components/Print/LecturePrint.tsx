@@ -1,6 +1,6 @@
 // features/lectures/components/Print/LecturePrint.tsx
 
-import { onMount, onCleanup, createSignal, createEffect, on, Show } from "solid-js";
+import { onSettled, onCleanup, createSignal, createEffect, Show } from "solid-js";
 import { Editor, JSONContent } from "@tiptap/core";
 
 import { renderAllDiagramsInContainer } from "@/features/editor/lib/diagram-renderer";
@@ -71,25 +71,29 @@ async function jsonToPrintHtml(content: JSONContent | null): Promise<string> {
     contentType: "json",
   });
 
-  let html = addNovaMath(addNovaStepNumbers(addNovaCardNumbers(await editor.getHTML())));
+  const html = addNovaMath(addNovaStepNumbers(addNovaCardNumbers(await editor.getHTML())));
 
   editor.destroy();
 
   return html;
 }
 
-
 export default function LecturePrint(props: Props) {
   const [ready, setReady] = createSignal(false);
+  const [progress, setProgress] = createSignal(0);
+  const [statusText, setStatusText] = createSignal("جارٍ تحضير المحاضرة...");
+  const [pagesBuilt, setPagesBuilt] = createSignal(0);
+  const [buildError, setBuildError] = createSignal<string | null>(null);
   // عدد الصفحات المعروضة إن لم نجد نهاية المحاضرة بعد التصفيح (اقتصاص محتمل)
   const [truncatedAt, setTruncatedAt] = createSignal<number | null>(null);
+
   let outputEl: HTMLDivElement | undefined;
   let pagedInstance: any = null; // last Previewer, so we can clean up its styles
   let naturalPageWidth = 0; // يُعاد قياسه بعد كل إعادة رندر لأن الـDOM بينبنى من جديد كامل
+  let cancelled = false;
+  let renderSeq = 0;
 
-  // نص المحتوى (بعد توليد الـTOC) — ثابت، ما بيتغيّر بإعادة الرندر
-  // لتحرير الوصف/اسم الدكتور (jsonToPrintHtml/buildTocFromContent
-  // مكلفين شوي، مافي داعي نعيدهم كل مرة يعدّل فيها المستخدم حقل نصي).
+  // نص المحتوى (بعد توليد الـTOC ورسم المخططات) — ثابت، لا يُعاد حسابه عند تعديل الغلاف/الوصف/اسم الدكتور
   let cachedContentWithIds = "";
   let cachedTocRows = "";
 
@@ -99,93 +103,145 @@ export default function LecturePrint(props: Props) {
   const [doctorName, setDoctorName] = createSignal(props.doctorName);
   const [description, setDescription] = createSignal("");
 
+  const setStage = (pct: number, text: string) => {
+    if (!cancelled) {
+      setProgress(pct);
+      setStatusText(text);
+    }
+  };
+
+  const destroyPagedInstance = () => {
+    try {
+      pagedInstance?.polisher?.destroy();
+    } catch {}
+    pagedInstance = null;
+  };
+
   // ============================================
   // إعادة رندر كاملة عبر Paged.js
   // ============================================
-  // هاي هي نقطة الإصلاح الفعلية: Paged.js بيسوي التصفيح (pagination)
-  // مرة وحدة وقت ما تستدعي paged.preview() — أي تعديل لاحق بمحتوى
-  // contenteditable ما بيخلي Paged.js "يحس" فيه أو يعيد حساب أبعاد
-  // الصندوق/فواصل الصفحات (هو مش محرك layout حي مستمر، هو بيقص
-  // المحتوى لصفحات ثابتة مرة وحدة وخلص). فبدل ما نعتمد إن الصندوق
-  // "يتمدد" لوحده، منعيد تشغيل paged.preview() بالكامل بعد كل تعديل
-  // (onblur) — أبطأ شوي من تعديل حي، لكنه الطريقة الوحيدة يلي بتضمن
-  // إن حجم الصندوق وترقيم الصفحات يصير صحيح مع المحتوى الجديد فعلياً
-  // (حتى لو صار طويل لدرجة يحتاج صفحة إضافية).
   async function renderDocument() {
-    const fullHtml = buildDocument(
-      props,
-      cachedContentWithIds,
-      cachedTocRows,
-      doctorName(),
-      description(),
-      props.cover ?? "lecture",
-    );
+    const seq = ++renderSeq;
+    const isStale = () => cancelled || seq !== renderSeq;
 
-    const parsedDocument = new DOMParser().parseFromString(fullHtml, "text/html");
-    const fragment = document.createDocumentFragment();
-    while (parsedDocument.body.firstChild) {
-      fragment.appendChild(parsedDocument.body.firstChild);
-    }
+    try {
+      setBuildError(null);
+      setReady(false);
+      setPagesBuilt(0);
+      setStage(55, "تجهيز الصفحة...");
 
-    stampPageBreaks(fragment);
-
-    const { Previewer } = await import("pagedjs");
-    // true = print-tuned diagram (narrower layout so text isn't scaled down)
-    await renderAllDiagramsInContainer(fragment as unknown as HTMLElement, true);
-
-    // نسخة نظيفة للمحاولة الثانية (Paged.js يستهلك الـfragment الذي يُعطى له)
-    const pristine = fragment.cloneNode(true) as DocumentFragment;
-
-    // بصمة نهاية المحاضرة: آخر نص في المصدر يجب أن يظهر في المعاينة
-    const norm = (t: string) => t.replace(/[\s\u200b-\u200f\u202a-\u202e\u2066-\u2069]+/g, "");
-    const srcText = norm(fragment.querySelector(".lecture-body")?.textContent ?? "");
-    const tail = srcText.length >= 12 ? srcText.slice(-25) : "";
-    const isComplete = () => !tail || norm(outputEl?.textContent ?? "").includes(tail);
-
-    const layout = async (frag: DocumentFragment, relaxed: boolean) => {
-      // Remove the <style> tags the previous Previewer injected into <head>
-      try {
-        pagedInstance?.polisher?.destroy();
-      } catch {}
-      if (outputEl) outputEl.innerHTML = ""; // رندر نظيف قبل كل إعادة تصفيح
-
-      const paged = new Previewer();
-      pagedInstance = paged;
-      return paged.preview(
-        frag,
-        [
-          PAGED_PRINT_CSS_URL,
-          { "nova-page-break.css": PAGE_BREAK_CSS } as any,
-          {
-            "nova-print-fixes.css":
-              NOVA_PRINT_FIXES_CSS + (relaxed ? RELAXED_BREAKS_CSS : ""),
-          } as any,
-          // غلاف الملخص: stylesheet إضافي فقط عند اختياره، القالب الأساسي لا يتغيّر
-          ...((props.cover ?? "lecture") === "summary"
-            ? [{ "nova-summary-cover.css": SUMMARY_COVER_CSS } as any]
-            : []),
-        ],
-        outputEl,
+      const fullHtml = buildDocument(
+        props,
+        cachedContentWithIds,
+        cachedTocRows,
+        doctorName(),
+        description(),
+        props.cover ?? "lecture",
       );
-    };
 
-    let flow = await layout(fragment, false);
-    if (!isComplete()) {
-      // المحاولة الثانية: السماح بتقطيع الجداول/الأشكال الطويلة بدل أن يتوقف التصفيح
-      flow = await layout(pristine.cloneNode(true) as DocumentFragment, true);
+      const parsedDocument = new DOMParser().parseFromString(fullHtml, "text/html");
+      const fragment = document.createDocumentFragment();
+      while (parsedDocument.body.firstChild) {
+        fragment.appendChild(parsedDocument.body.firstChild);
+      }
+
+      stampPageBreaks(fragment);
+
+      setStage(60, "تحميل محرك الطباعة...");
+      const { Previewer } = await import("pagedjs");
+      if (isStale()) return;
+
+      // نسخة نظيفة للمحاولة الثانية (Paged.js يستهلك الـfragment الذي يُعطى له)
+      const pristine = fragment.cloneNode(true) as DocumentFragment;
+
+      // بصمة نهاية المحاضرة: آخر نص في المصدر يجب أن يظهر في المعاينة
+      const norm = (t: string) => t.replace(/[\s\u200b-\u200f\u202a-\u202e\u2066-\u2069]+/g, "");
+      const srcText = norm(fragment.querySelector(".lecture-body")?.textContent ?? "");
+      const tail = srcText.length >= 12 ? srcText.slice(-25) : "";
+      const isComplete = () => !tail || norm(outputEl?.textContent ?? "").includes(tail);
+
+      const layout = async (frag: DocumentFragment, relaxed: boolean) => {
+        destroyPagedInstance();
+        if (outputEl) outputEl.innerHTML = ""; // رندر نظيف قبل كل إعادة تصفيح
+
+        setPagesBuilt(0);
+        setStage(
+          relaxed ? 72 : 65,
+          relaxed ? "إعادة تصفيح الصفحات لتجنّب الاقتصاص..." : "تصفيح الصفحات...",
+        );
+
+        const paged = new Previewer();
+        pagedInstance = paged;
+
+        // تتبّع الصفحات المبنية فعلياً أثناء عمل Paged.js (إن دعمها الإصدار الحالي)
+        paged.chunker?.on?.("page", () => {
+          if (isStale()) return;
+          setPagesBuilt((n) => {
+            const next = n + 1;
+            const nextPct = Math.min(95, 65 + Math.round((next / (next + 3)) * 30));
+            setProgress((p) => Math.max(p, nextPct));
+            setStatusText(`تصفيح الصفحات... (تم بناء ${next} صفحة)`);
+            return next;
+          });
+        });
+
+        const result = await paged.preview(
+          frag,
+          [
+            PAGED_PRINT_CSS_URL,
+            { "nova-page-break.css": PAGE_BREAK_CSS } as any,
+            {
+              "nova-print-fixes.css":
+                NOVA_PRINT_FIXES_CSS + (relaxed ? RELAXED_BREAKS_CSS : ""),
+            } as any,
+            // غلاف الملخص: stylesheet إضافي فقط عند اختياره، القالب الأساسي لا يتغيّر
+            ...((props.cover ?? "lecture") === "summary"
+              ? [{ "nova-summary-cover.css": SUMMARY_COVER_CSS } as any]
+              : []),
+          ],
+          outputEl,
+        );
+
+        if (isStale()) {
+          try {
+            paged?.polisher?.destroy();
+          } catch {}
+          if (pagedInstance === paged) pagedInstance = null;
+          return null;
+        }
+
+        return result;
+      };
+
+      let flow = await layout(fragment, false);
+      if (!flow || isStale()) return;
+
+      if (!isComplete()) {
+        // المحاولة الثانية: السماح بتقطيع الجداول/الأشكال الطويلة بدل أن يتوقف التصفيح
+        flow = await layout(pristine.cloneNode(true) as DocumentFragment, true);
+        if (!flow || isStale()) return;
+      }
+
+      setTruncatedAt(isComplete() ? null : flow.total);
+
+      const pageCount = flow.total;
+      outputEl?.querySelectorAll(".footer-pages-count").forEach((el) => {
+        el.textContent = pageCount.toString();
+      });
+
+      attachEditableHandlers();
+
+      setStage(100, "جاهز للطباعة");
+      setReady(true);
+      naturalPageWidth = 0; // الـDOM اتبنى من جديد كامل، لازم نعيد القياس
+      requestAnimationFrame(applyResponsiveScale);
+    } catch (err) {
+      if (!isStale()) {
+        setBuildError(
+          err instanceof Error ? err.message : "تعذّر تحضير المحاضرة للطباعة",
+        );
+      }
     }
-    setTruncatedAt(isComplete() ? null : flow.total);
-
-    const pageCount = flow.total;
-    outputEl?.querySelectorAll(".footer-pages-count").forEach((el) => {
-      el.textContent = pageCount.toString();
-    });
-
-    attachEditableHandlers();
-
-    setReady(true);
-    naturalPageWidth = 0; // الـDOM اتبنى من جديد كامل، لازم نعيد القياس
-    requestAnimationFrame(applyResponsiveScale);
   }
 
   // نربط onblur لكل حقل قابل للتعديل بعد كل رندر (العناصر نفسها
@@ -198,21 +254,20 @@ export default function LecturePrint(props: Props) {
       const text = doctorEl.textContent?.trim() ?? "";
       if (text === doctorName()) return; // ما تغيّر شي، ما في داعي لإعادة رندر
       setDoctorName(text);
-      renderDocument();
+      void renderDocument();
     });
 
     descEl?.addEventListener("blur", () => {
       const text = descEl.textContent?.trim() ?? "";
       if (text === description()) return;
       setDescription(text);
-      renderDocument();
+      void renderDocument();
     });
   }
 
   // ============================================
   // تصغير الصفحة لتملأ الشاشات الصغيرة — بدون تكبيرها أبداً فوق حجم
-  // A4 الحقيقي بالشاشات الكبيرة (max scale = 1). عبر JS مو CSS بس،
-  // عشان نقدر نلغي الـtransform وقت الطباعة الفعلية (beforeprint).
+  // A4 الحقيقي بالشاشات الكبيرة (max scale = 1).
   // ============================================
   function applyResponsiveScale() {
     if (!outputEl) return;
@@ -220,8 +275,6 @@ export default function LecturePrint(props: Props) {
     const pageEl = outputEl.querySelector<HTMLElement>(".pagedjs_page");
     if (!pagesEl || !pageEl) return;
 
-    // نستخدم zoom بدل transform: يغيّر الـlayout الفعلي (لا حاجة لهوامش سالبة)
-    // ولا يولّد طبقة رسم ضخمة قد تُقصّ في المحاضرات الطويلة على الهاتف.
     pagesEl.style.transform = "none";
     pagesEl.style.marginBottom = "0";
 
@@ -250,48 +303,75 @@ export default function LecturePrint(props: Props) {
     pagesEl.style.zoom = "1";
   }
 
-  onMount(async () => {
-    // 1. تحويل Markdown عبر نفس محرك Tiptap يلي بمحرر المراجعة
-    const rawHtml = sanitizeHtml(await jsonToPrintHtml(props.content));
+  onSettled(() => {
+    cancelled = false;
 
-    // 2. توليد جدول المحتويات + id لكل h1 — مرة وحدة بس، محفوظة
-    //    بمتغيّرات الclosure فوق، ومو معاد حسابها بكل renderDocument
-    const { html, tocRows } = buildTocFromContent(rawHtml);
-    cachedContentWithIds = html;
-    cachedTocRows = tocRows;
+    const init = async () => {
+      try {
+        setBuildError(null);
+        setStage(10, "تحويل المحتوى...");
 
-    await renderDocument();
+        // 1. تحويل المحتوى عبر نفس محرك Tiptap يلي بمحرر المراجعة
+        const rawHtml = sanitizeHtml(await jsonToPrintHtml(props.content));
+        if (cancelled) return;
 
-    window.addEventListener("resize", applyResponsiveScale);
-    window.addEventListener("beforeprint", resetScaleForPrint);
-    window.addEventListener("afterprint", applyResponsiveScale);
-    // Android Chrome often skips beforeprint/afterprint; the media query
-    // change is the reliable signal.
-    printMql = window.matchMedia("print");
-    printMql.addEventListener("change", onPrintMediaChange);
+        // 2. توليد جدول المحتويات + id لكل h1 — مرة واحدة فقط
+        setStage(25, "توليد جدول المحتويات...");
+        const { html, tocRows } = buildTocFromContent(rawHtml);
+        cachedTocRows = tocRows;
+
+        // 3. رسم المخططات مرة واحدة فقط وتخزين الناتج لتسريع تغيير الغلاف/الوصف
+        setStage(40, "رسم المخططات والرسوم...");
+        const contentContainer = document.createElement("div");
+        contentContainer.innerHTML = html;
+        await renderAllDiagramsInContainer(contentContainer, true);
+        if (cancelled) return;
+        cachedContentWithIds = contentContainer.innerHTML;
+
+        await renderDocument();
+        if (cancelled) return;
+
+        window.addEventListener("resize", applyResponsiveScale);
+        window.addEventListener("beforeprint", resetScaleForPrint);
+        window.addEventListener("afterprint", applyResponsiveScale);
+        // Android Chrome often skips beforeprint/afterprint; the media query
+        // change is the reliable signal.
+        printMql = window.matchMedia("print");
+        printMql.addEventListener("change", onPrintMediaChange);
+      } catch (err) {
+        if (!cancelled) {
+          setBuildError(
+            err instanceof Error ? err.message : "تعذّر تحضير المحاضرة للطباعة",
+          );
+        }
+      }
+    };
+
+    void init();
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener("resize", applyResponsiveScale);
+      window.removeEventListener("beforeprint", resetScaleForPrint);
+      window.removeEventListener("afterprint", applyResponsiveScale);
+      printMql?.removeEventListener("change", onPrintMediaChange);
+    };
   });
 
-  // تغيير الغلاف بعد الرسم الأول → إعادة تصفيح فقط (المحتوى والفهرس مخزّنان مسبقاً)
+  // تغيير الغلاف بعد الرسم الأول → إعادة تصفيح فقط (المحتوى والفهرس والمخططات مخزّنة مسبقاً)
   createEffect(
-    on(
-      () => props.cover,
-      () => {
-        if (ready()) renderDocument();
-      },
-      { defer: true },
-    ),
+    () => props.cover,
+    () => {
+      if (cachedContentWithIds) void renderDocument();
+    },
+    { defer: true },
   );
 
   onCleanup(() => {
-    window.removeEventListener("resize", applyResponsiveScale);
-    window.removeEventListener("beforeprint", resetScaleForPrint);
-    window.removeEventListener("afterprint", applyResponsiveScale);
-    printMql?.removeEventListener("change", onPrintMediaChange);
+    cancelled = true;
     // Paged.js injects <style> tags (incl. @page rules) into <head>. Remove them
     // when leaving, so they don't leak into the questions tab of the print center.
-    try {
-      pagedInstance?.polisher?.destroy();
-    } catch {}
+    destroyPagedInstance();
   });
 
   return (
@@ -305,6 +385,43 @@ export default function LecturePrint(props: Props) {
           >
             طباعة / حفظ PDF
           </button>
+        </div>
+      </Show>
+
+      <Show when={!ready() && !buildError()}>
+        <div
+          dir="rtl"
+          role="status"
+          aria-live="polite"
+          class="mx-auto my-8 w-full max-w-md rounded-2xl bg-surface-light p-6 shadow-sm print:hidden dark:bg-surface-dark"
+        >
+          <div class="mb-2 flex items-center justify-between text-xs font-bold text-ink-soft-light dark:text-ink-soft-dark">
+            <span>{statusText()}</span>
+            <span>{progress()}%</span>
+          </div>
+
+          <div class="h-2.5 w-full overflow-hidden rounded-full bg-chip-light dark:bg-chip-dark">
+            <div
+              class="h-full rounded-full bg-main transition-all duration-300 ease-out"
+              style={{ width: `${progress()}%` }}
+            />
+          </div>
+
+          <Show when={pagesBuilt() > 0}>
+            <p class="mt-2 text-center text-[11px] text-ink-muted-light">
+              تم تجهيز {pagesBuilt()} صفحة حتى الآن
+            </p>
+          </Show>
+        </div>
+      </Show>
+
+      <Show when={buildError()}>
+        <div
+          dir="rtl"
+          role="alert"
+          class="m-4 rounded-xl bg-red-100 p-4 text-sm font-bold text-red-800 print:hidden"
+        >
+          ⚠️ {buildError()}
         </div>
       </Show>
 

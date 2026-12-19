@@ -15,31 +15,36 @@ export function useTheme() {
     (localStorage.getItem(THEME_KEY) as ThemeT) || "Ola",
   );
 
-// لون كل ثيم يطابق theme.css
+  // لون كل ثيم يطابق theme.css
 
   function applyTheme(newTheme: ThemeT) {
     document.documentElement.setAttribute("data-theme", newTheme);
-  
+
     if (newTheme === "custom" && customColor()) {
-      document.documentElement.style.setProperty("--color-main", customColor()!);
-      document.querySelector('meta[name="theme-color"]')?.setAttribute("content", customColor()!);
+      document.documentElement.style.setProperty(
+        "--color-main",
+        customColor()!,
+      );
+      document
+        .querySelector('meta[name="theme-color"]')
+        ?.setAttribute("content", customColor()!);
     } else {
       document.documentElement.style.removeProperty("--color-main");
       const color = colors[theme()]?.main ?? "#b118d7";
-      document.querySelector('meta[name="theme-color"]')?.setAttribute("content", color);
+      document
+        .querySelector('meta[name="theme-color"]')
+        ?.setAttribute("content", color);
     }
-  
+
     localStorage.setItem(THEME_KEY, newTheme);
   }
 
-  
-  createEffect(() => {
-    if (theme() === "custom" && customColor()) {
-      applyTheme("custom");
-    } else {
-      applyTheme(theme());
-    }
-  });
+  createEffect(
+    () => [theme(), theme() === "custom" ? customColor() : undefined] as const,
+    ([currentTheme]) => {
+      applyTheme(currentTheme);
+    },
+  );
 
   return {
     theme,
