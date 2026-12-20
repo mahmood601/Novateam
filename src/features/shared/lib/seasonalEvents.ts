@@ -1,3 +1,5 @@
+import { createSignal } from "solid-js";
+
 export type SeasonEventId = "christmas" | "new-year" | "ramadan" | "eid";
 
 export interface MonthDay {
@@ -7,6 +9,7 @@ export interface MonthDay {
 
 export interface SeasonEvent {
   id: SeasonEventId;
+  label: string;
   start: MonthDay;
   end: MonthDay;
   /** كلاس إضافي يُضاف إلى حاوية الاسم عند تفعيل المناسبة */
@@ -17,13 +20,49 @@ export interface SeasonEvent {
 export const SEASONAL_EVENTS: SeasonEvent[] = [
   {
     id: "christmas",
+    label: "الكريسماس",
     start: { month: 12, day: 18 },
     end: { month: 12, day: 28 },
     wrapperClass: "nova-christmas",
   },
   // أمثلة جاهزة لتفعيلها لاحقاً:
-  // { id: "new-year", start: { month: 12, day: 29 }, end: { month: 1, day: 2 } },
+  // { id: "new-year", label: "رأس السنة", start: { month: 12, day: 29 }, end: { month: 1, day: 2 } },
 ];
+
+const preferenceKey = (eventId: SeasonEventId) =>
+  `${eventId}-animations-enabled`;
+
+function readEventPreferences(): Partial<Record<SeasonEventId, boolean>> {
+  const preferences: Partial<Record<SeasonEventId, boolean>> = {};
+  for (const event of SEASONAL_EVENTS) {
+    try {
+      preferences[event.id] =
+        localStorage.getItem(preferenceKey(event.id)) !== "false";
+    } catch {
+      preferences[event.id] = true;
+    }
+  }
+  return preferences;
+}
+
+const [eventPreferences, setEventPreferences] =
+  createSignal(readEventPreferences());
+
+export function isSeasonalEventEnabled(eventId: SeasonEventId) {
+  return eventPreferences()[eventId] ?? true;
+}
+
+export function setSeasonalEventEnabled(
+  eventId: SeasonEventId,
+  enabled: boolean,
+) {
+  setEventPreferences((previous) => ({ ...previous, [eventId]: enabled }));
+  try {
+    localStorage.setItem(preferenceKey(eventId), String(enabled));
+  } catch {
+    // The preference still applies for this session.
+  }
+}
 
 const toMMDD = ({ month, day }: MonthDay) => month * 100 + day;
 
@@ -45,10 +84,12 @@ export function resolveActiveEvent(
   forceEvent?: SeasonEventId | null,
 ): SeasonEvent | null {
   if (forceEvent === null) return null;
-  if (forceEvent) {
-    return SEASONAL_EVENTS.find((ev) => ev.id === forceEvent) ?? null;
-  }
-  return getActiveEvent();
+  const event = forceEvent
+    ? SEASONAL_EVENTS.find((ev) => ev.id === forceEvent) ?? null
+    : getActiveEvent();
+  return event && !isSeasonalEventEnabled(event.id)
+    ? null
+    : event;
 }
 
 export function isChristmasActive(forceEvent?: SeasonEventId | null): boolean {

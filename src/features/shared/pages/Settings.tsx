@@ -9,6 +9,11 @@ import CopyDiagnosticsButton from "../components/CopyDiagnosticsButton";
 import ColorSettings from "../components/ColorSettings";
 import { useShapeTheme } from "../hooks/useShapeTheme";
 import AiSettingsCard from "../components/AiSettingsCard";
+import {
+  isSeasonalEventEnabled,
+  SEASONAL_EVENTS,
+  setSeasonalEventEnabled,
+} from "../lib/seasonalEvents";
 
 export default function Settings() {
   const { shapeTheme, setShapeTheme, shapeThemes } = useShapeTheme();
@@ -91,6 +96,55 @@ export default function Settings() {
       <h1 class="py-5 text-2xl font-bold dark:text-ink-dark">الاعدادات</h1>
       <div class="flex w-full flex-1 flex-col items-center gap-2 overflow-y-auto mb-18">
         <ColorSettings />
+
+        <Show when={SEASONAL_EVENTS.length > 0}>
+          <div
+            class="mb-6 w-full rounded-2xl bg-surface-light p-5 shadow-sm dark:bg-surface-dark"
+            dir="rtl"
+          >
+            <div class="mb-4 flex items-center gap-2">
+              <span class="text-xl">✨</span>
+              <h3 class="font-bold">المؤثرات الموسمية</h3>
+            </div>
+            <div class="space-y-4">
+              <For each={SEASONAL_EVENTS}>
+                {(event) => {
+                  const enabled = () => isSeasonalEventEnabled(event.id);
+                  return (
+                    <div class="flex items-center justify-between gap-3">
+                      <div>
+                        <h4 class="mb-1 font-semibold">{event.label}</h4>
+                        <p class="text-xs text-ink-muted-light">
+                          إظهار أو إخفاء المؤثرات الخاصة بهذه المناسبة
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-label={`مؤثرات ${event.label}`}
+                        aria-checked={enabled() ? "true" : "false"}
+                        onClick={() =>
+                          setSeasonalEventEnabled(event.id, !enabled())
+                        }
+                        class={`relative h-7 w-12 shrink-0 rounded-full transition-colors ${
+                          enabled()
+                            ? "bg-main"
+                            : "bg-slate-300 dark:bg-slate-600"
+                        }`}
+                      >
+                        <span
+                          class={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-all ${
+                            enabled() ? "right-0.5" : "right-5.5"
+                          }`}
+                        />
+                      </button>
+                    </div>
+                  );
+                }}
+              </For>
+            </div>
+          </div>
+        </Show>
 
         {/* ─── شكل أشكال المحاضرات (بطاقات، خطوات، ...) ─── */}
         <div
