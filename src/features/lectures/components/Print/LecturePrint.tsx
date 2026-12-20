@@ -14,6 +14,7 @@ import {
   PAGED_PRINT_CSS_URL,
   RELAXED_BREAKS_CSS,
   SUMMARY_COVER_CSS,
+  restoreSplitTableColgroups,
   stampPageBreaks,
 } from "@/features/editor/lib/pagedShared";
 import {
@@ -223,6 +224,8 @@ export default function LecturePrint(props: Props) {
       }
 
       setTruncatedAt(isComplete() ? null : flow.total);
+
+      if (outputEl) restoreSplitTableColgroups(outputEl);
 
       const pageCount = flow.total;
       outputEl?.querySelectorAll(".footer-pages-count").forEach((el) => {

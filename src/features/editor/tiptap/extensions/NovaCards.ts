@@ -29,6 +29,7 @@
 
 import { Node, mergeAttributes } from "@tiptap/core";
 import { stampSectionColorsIn } from "../../lib/sectionColors";
+import { stampShapeVariantsIn } from "./NovaShapes";
 
 export const CARDS_MIN_COLS = 1;
 export const CARDS_MAX_COLS = 3;
@@ -51,8 +52,10 @@ export function addNovaCardNumbers(html: string): string {
   });
 
   // Same post-processing step, also gives plain blocks their section's
-  // data-color (so manual "section color" fills resolve in read/print).
+  // data-color (so manual "section color" fills resolve in read/print),
+  // and stamps per-type cycling variants (circle → bignum → square).
   stampSectionColorsIn(document.body);
+  stampShapeVariantsIn(document.body);
 
   return document.body.innerHTML;
 }

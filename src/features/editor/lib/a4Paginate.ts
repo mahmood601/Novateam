@@ -26,6 +26,7 @@ import { renderDiagramToSvg, sectionColorOf } from "./diagram-renderer";
 import {
   PAGE_BREAK_CSS,
   PAGED_PRINT_CSS_URL,
+  restoreSplitTableColgroups,
   stampPageBreaks,
 } from "./pagedShared";
 import { CONTENT_H, MARGIN_TOP, setA4Lines } from "./a4Lines";
@@ -106,6 +107,7 @@ export async function computeA4Breaks(editor: Editor): Promise<A4Break[] | null>
       [PAGED_PRINT_CSS_URL, { "nova-page-break.css": PAGE_BREAK_CSS } as any],
       host,
     );
+    restoreSplitTableColgroups(host);
     return readBreaks(host);
   } finally {
     // Remove the <style> tags Paged.js injected into <head>.

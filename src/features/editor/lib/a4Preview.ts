@@ -16,6 +16,7 @@ import type { CoverData } from "./printFrontMatter";
 import {
   PAGE_BREAK_CSS,
   PAGED_PRINT_CSS_URL,
+  restoreSplitTableColgroups,
   stampPageBreaks,
 } from "./pagedShared";
 
@@ -152,6 +153,7 @@ export async function renderA4Pages(
       [PAGED_PRINT_CSS_URL, { "nova-page-break.css": PAGE_BREAK_CSS } as any],
       host,
     );
+    restoreSplitTableColgroups(host);
     host
       .querySelectorAll(".footer-pages-count")
       .forEach((el) => (el.textContent = String(flow.total)));

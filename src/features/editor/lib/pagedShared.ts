@@ -139,3 +139,112 @@ export const RELAXED_BREAKS_CSS = `
   page-break-inside: auto !important;
 }
 `;
+
+/**
+ * When Paged.js splits a long <table> across pages, continuation fragments can
+ * lose their <colgroup> (or keep an empty one) and fall back to equal column
+ * widths under `table-layout: fixed`.
+ *
+ * NOTE: Paged.js often gives EVERY fragment of a split table the SAME
+ * `data-ref`, and may put `data-split-from` on `<table>`, `<tbody>`, or the
+ * `.tableWrapper` parent. So we index the FIRST fragment that actually owns
+ * `<col>` widths, never overwrite it, and also apply those widths directly to
+ * the continuation table's first row as a fallback for print engines.
+ */
+function applyColWidthsToFirstRow(table: HTMLTableElement, widths: string[]): void {
+  const firstRow = table.querySelector<HTMLTableRowElement>(":scope > thead > tr, :scope > tbody > tr, :scope > tr");
+  if (!firstRow) return;
+  let colIdx = 0;
+  for (const cell of Array.from(firstRow.children)) {
+    if (!(cell instanceof HTMLTableCellElement)) continue;
+    const span = Math.max(1, cell.colSpan || 1);
+    const slice = widths.slice(colIdx, colIdx + span);
+    if (slice.length === span && slice.every((w) => w.endsWith("%"))) {
+      const sum = slice.reduce((acc, w) => acc + parseFloat(w), 0);
+      if (Number.isFinite(sum) && sum > 0) {
+        cell.style.width = `${sum.toFixed(3)}%`;
+      }
+    } else if (slice.length === 1 && slice[0]) {
+      cell.style.width = slice[0];
+    }
+    colIdx += span;
+  }
+}
+
+export function restoreSplitTableColgroups(root: ParentNode): void {
+  const tables = Array.from(root.querySelectorAll<HTMLTableElement>("table"));
+  if (!tables.length) return;
+
+  // Map each split key (data-ref / data-a4-i / wrapper data-ref) to the FIRST
+  // fragment that actually carries <col> widths. Never overwrite it with a later part.
+  const originsByKey = new Map<string, HTMLTableElement>();
+
+  const keysOf = (table: HTMLTableElement): string[] => {
+    const keys: string[] = [];
+    const tRef = table.getAttribute("data-ref");
+    if (tRef) keys.push(`t:${tRef}`);
+    const tSplitFrom = table.getAttribute("data-split-from");
+    if (tSplitFrom) keys.push(`t:${tSplitFrom}`);
+
+    const wrapper = table.closest<HTMLElement>(".tableWrapper");
+    if (wrapper) {
+      const wRef = wrapper.getAttribute("data-ref");
+      if (wRef) keys.push(`w:${wRef}`);
+      const wSplitFrom = wrapper.getAttribute("data-split-from");
+      if (wSplitFrom) keys.push(`w:${wSplitFrom}`);
+      const a4i = wrapper.getAttribute("data-a4-i");
+      if (a4i) keys.push(`a4:${a4i}`);
+    }
+    const tableA4i = table.getAttribute("data-a4-i");
+    if (tableA4i) keys.push(`a4:${tableA4i}`);
+    return keys;
+  };
+
+  for (const table of tables) {
+    const cols = table.querySelectorAll(":scope > colgroup > col");
+    if (cols.length === 0) continue;
+    for (const key of keysOf(table)) {
+      if (!originsByKey.has(key)) originsByKey.set(key, table);
+    }
+  }
+
+  for (const table of tables) {
+    const existingCols = table.querySelectorAll(":scope > colgroup > col");
+    if (existingCols.length > 0) continue;
+
+    // Only repair fragments that are part of a split table.
+    const isSplit =
+      table.hasAttribute("data-split-from") ||
+      Boolean(table.querySelector(":scope > tbody[data-split-from]")) ||
+      Boolean(table.closest("[data-split-from]"));
+    if (!isSplit) continue;
+
+    let origin: HTMLTableElement | undefined;
+    for (const key of keysOf(table)) {
+      const hit = originsByKey.get(key);
+      if (hit && hit !== table) {
+        origin = hit;
+        break;
+      }
+    }
+    if (!origin) continue;
+
+    const originColgroup = origin.querySelector(":scope > colgroup");
+    if (!originColgroup) continue;
+
+    // Remove any empty <colgroup> left behind by Paged.js before prepending the clone.
+    table.querySelectorAll(":scope > colgroup").forEach((cg) => cg.remove());
+    table.prepend(originColgroup.cloneNode(true));
+
+    if (origin.style.width && !table.style.width) {
+      table.style.width = origin.style.width;
+    }
+
+    const widths = Array.from(originColgroup.querySelectorAll<HTMLElement>("col")).map(
+      (c) => c.style.width.trim(),
+    );
+    if (widths.some(Boolean)) {
+      applyColWidthsToFirstRow(table, widths);
+    }
+  }
+}

@@ -1,6 +1,7 @@
 import { Node, Extension, mergeAttributes, type Editor } from "@tiptap/core";
 import { SUPPORTED_ADMONITION_TYPES, type AdmonitionType } from "./NovaAdmonition";
 import { Plugin, PluginKey, Selection, TextSelection } from "@tiptap/pm/state";
+import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import type { EditorState, Transaction } from "@tiptap/pm/state";
 import type { Node as PMNode, ResolvedPos } from "@tiptap/pm/model";
 
@@ -23,6 +24,35 @@ export function addNovaStepNumbers(html: string): string {
   });
 
   return document.body.innerHTML;
+}
+
+const SHAPE_CYCLE_VARIANTS = ["circle", "bignum", "square"] as const;
+const CYCLE_SHAPE_KEYS = ["cards", "steps", "compare", "chips", "case", "summary"] as const;
+const CYCLE_SHAPE_SELECTOR = CYCLE_SHAPE_KEYS.map((k) => `[data-nova-block="${k}"]`).join(",");
+const CYCLE_NODE_NAMES = new Set([
+  "novaCards",
+  "novaSteps",
+  "novaCompare",
+  "novaChips",
+  "novaCase",
+  "novaSummary",
+]);
+
+/**
+ * Stamps `data-shape-variant="circle" | "bignum" | "square"` on each shape
+ * element with an independent counter per shape type (cards, steps, chips, ...).
+ * Used in reading view, print, and A4 preview; CSS activates it only when
+ * `data-shape-theme="cycle"` is set on an ancestor (<html>).
+ */
+export function stampShapeVariantsIn(root: HTMLElement): void {
+  const counts = new Map<string, number>();
+  root.querySelectorAll<HTMLElement>(CYCLE_SHAPE_SELECTOR).forEach((el) => {
+    const kind = el.getAttribute("data-nova-block");
+    if (!kind) return;
+    const index = counts.get(kind) ?? 0;
+    el.setAttribute("data-shape-variant", SHAPE_CYCLE_VARIANTS[index % SHAPE_CYCLE_VARIANTS.length]);
+    counts.set(kind, index + 1);
+  });
 }
 
 const SHAPES: Record<ShapeName, { className: string; content: string }> = {
@@ -457,7 +487,38 @@ export const NovaShapeTitleEditor = Extension.create({
   },
 
   addProseMirrorPlugins() {
+    // View-only per-type cycling decorations (same caching pattern as NovaSectionTokens).
+    // Selection moves reuse the previous DecorationSet with zero work.
+    let lastDoc: PMNode | null = null;
+    let lastDecoSet = DecorationSet.empty;
+
     return [
+      new Plugin({
+        key: new PluginKey("novaShapeCycleDecorations"),
+        props: {
+          decorations(state) {
+            if (state.doc === lastDoc) return lastDecoSet;
+
+            const decos: Decoration[] = [];
+            const counts = new Map<string, number>();
+            state.doc.forEach((node, offset) => {
+              const name = node.type.name;
+              if (!CYCLE_NODE_NAMES.has(name)) return;
+              const index = counts.get(name) ?? 0;
+              decos.push(
+                Decoration.node(offset, offset + node.nodeSize, {
+                  "data-shape-variant": SHAPE_CYCLE_VARIANTS[index % SHAPE_CYCLE_VARIANTS.length],
+                }),
+              );
+              counts.set(name, index + 1);
+            });
+
+            lastDoc = state.doc;
+            lastDecoSet = DecorationSet.create(state.doc, decos);
+            return lastDecoSet;
+          },
+        },
+      }),
       new Plugin({
         key: new PluginKey("novaShapeTitleEditor"),
         props: {

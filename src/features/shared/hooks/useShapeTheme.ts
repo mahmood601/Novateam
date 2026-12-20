@@ -5,7 +5,7 @@
 // How it fits together:
 //   • The lecture never stores a look. It stores :::cards, :::steps, ...
 //   • public/print/paged-print.css draws every shape, and changes its
-//     look when an ancestor has data-shape-theme="bignum" | "square".
+//     look when an ancestor has data-shape-theme="bignum" | "square" | "cycle".
 //   • This file only sets that one attribute on <html> and remembers
 //     the choice in localStorage, the same way useTheme.tsx does for the
 //     app color. No lecture is touched when the theme changes.
@@ -19,6 +19,7 @@ export const SHAPE_THEMES = [
   { id: "circle", label: "دائري" },
   { id: "bignum", label: "رقم كبير" },
   { id: "square", label: "مربع" },
+  { id: "cycle", label: "دوري" },
 ] as const;
 
 export type ShapeThemeId = (typeof SHAPE_THEMES)[number]["id"];
