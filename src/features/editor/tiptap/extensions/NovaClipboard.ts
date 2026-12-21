@@ -267,10 +267,12 @@ export async function novaPasteMarkdown(editor: Editor): Promise<boolean> {
 
 export function pasteMarkdownText(editor: Editor, text: string): boolean {
   if (!editor.isEditable || !text.trim()) return false;
-  return editor.commands.insertContent(text, {
+  const normalized = text.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
+  return editor.commands.insertContent(normalized, {
     contentType: "markdown",
   });
 }
+
 
 export function looksLikeMarkdown(text: string): boolean {
   return /(^|\n)\s*(#{1,6}\s|:::[a-z]+(?:\s|$)|```(?:mermaid|markdown)?\s*$|\|.+\|\s*\n\|[-:| ]+\||[-*+]\s+\S+|\d+[.)]\s+\S+)/m.test(text);

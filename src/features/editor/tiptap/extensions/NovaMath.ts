@@ -91,13 +91,35 @@ const SafeInlineMath = InlineMath.extend({
   },
 });
 
+const SafeBlockMath = BlockMath.extend({
+  group: "block",
+  markdownTokenizer: {
+    name: "blockMath",
+    level: "block" as const,
+    start: (src: string) => src.indexOf("$$"),
+    tokenize: (src: string) => {
+      const multi = src.match(/^\$\$[ \t]*\n([\s\S]+?)\n[ \t]*\$\$(?:[ \t]*\n|$)/);
+      const single = !multi
+        ? src.match(/^\$\$([^$\n]+?)\$\$(?:[ \t]*\n|$)/)
+        : null;
+      const match = multi ?? single;
+      if (!match) return undefined;
+      return {
+        type: "blockMath",
+        raw: match[0],
+        latex: match[1].trim(),
+      };
+    },
+  },
+});
+
 export const NovaInlineMath = SafeInlineMath.configure({
   katexOptions: baseOptions(false),
   onClick: (node, pos) =>
     editHandler?.({ kind: "inline", latex: String(node.attrs.latex ?? ""), pos }),
 });
 
-export const NovaBlockMath = BlockMath.configure({
+export const NovaBlockMath = SafeBlockMath.configure({
   katexOptions: baseOptions(true),
   onClick: (node, pos) =>
     editHandler?.({ kind: "block", latex: String(node.attrs.latex ?? ""), pos }),

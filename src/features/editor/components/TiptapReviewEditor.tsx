@@ -353,6 +353,161 @@ export default function TiptapReviewEditor(props: {
 
   // One picker for both formats: .md is converted, .json is imported as a
   // Tiptap document (the same file the "تصدير JSON" menu item produces).
+  type ErrorLocation = {
+    line?: number;
+    column?: number;
+    snippet?: string;
+  };
+
+  const getRawErrorMessage = (error: unknown): string => {
+    if (error instanceof Error) return error.message || error.name;
+    return typeof error === "string" ? error : "Unknown error";
+  };
+
+  const truncateLine = (line: string, maxLength = 120): string =>
+    line.length > maxLength ? `${line.slice(0, maxLength)}…` : line;
+
+  const getLineSnippet = (
+    text: string,
+    lineNumber: number,
+    radius = 1,
+  ): string | undefined => {
+    const lines = text.split(/\r?\n/);
+    if (lineNumber < 1 || lineNumber > lines.length) return undefined;
+
+    const start = Math.max(1, lineNumber - radius);
+    const end = Math.min(lines.length, lineNumber + radius);
+
+    const excerpt: string[] = [];
+    for (let i = start; i <= end; i++) {
+      const marker = i === lineNumber ? ">" : " ";
+      excerpt.push(`${marker} ${i} | ${truncateLine(lines[i - 1])}`);
+    }
+    return excerpt.join("\n");
+  };
+
+  const getLineAndColumnFromPosition = (
+    text: string,
+    position: number,
+  ): { line: number; column: number } => {
+    const safePos = Math.max(0, Math.min(position, text.length));
+    const before = text.slice(0, safePos);
+    const lines = before.split(/\r?\n/);
+    return {
+      line: lines.length,
+      column: lines[lines.length - 1].length + 1,
+    };
+  };
+
+  const findPatternLine = (text: string, regex: RegExp): number | undefined => {
+    const match = regex.exec(text);
+    if (!match || match.index === undefined) return undefined;
+    return getLineAndColumnFromPosition(text, match.index).line;
+  };
+
+  const extractJsonSyntaxLocation = (
+    error: unknown,
+    text: string,
+  ): ErrorLocation => {
+    const message = getRawErrorMessage(error);
+
+    // Firefox / some Chromium versions: "at line X column Y"
+    const lineColMatch = message.match(/line\s+(\d+)\s+column\s+(\d+)/i);
+    if (lineColMatch) {
+      const line = Number(lineColMatch[1]);
+      const column = Number(lineColMatch[2]);
+      return { line, column, snippet: getLineSnippet(text, line) };
+    }
+
+    // V8 / Chrome: "at position N"
+    const posMatch = message.match(/position\s+(\d+)/i);
+    if (posMatch) {
+      const position = Number(posMatch[1]);
+      const { line, column } = getLineAndColumnFromPosition(text, position);
+      return { line, column, snippet: getLineSnippet(text, line) };
+    }
+
+    return {};
+  };
+
+  const extractSchemaErrorLocation = (
+    error: unknown,
+    text: string,
+  ): ErrorLocation => {
+    const message = getRawErrorMessage(error);
+
+    // Match unknown node/mark or invalid content errors from ProseMirror
+    const typeMatch = message.match(
+      /(?:Unknown node type|Unknown mark type|Invalid content for node)\s*:\s*([a-zA-Z0-9_-]+)/i,
+    );
+    if (!typeMatch) return {};
+
+    const escapedName = typeMatch[1].replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const line = findPatternLine(
+      text,
+      new RegExp(`"type"\\s*:\\s*"${escapedName}"`),
+    );
+    if (!line) return {};
+
+    return { line, snippet: getLineSnippet(text, line) };
+  };
+
+  const formatJsonSyntaxErrorAr = (rawMessage: string): string => {
+    if (/Unexpected end of JSON input/i.test(rawMessage)) {
+      return "نهاية غير متوقعة للملف (قد يكون قوس الإغلاق مفقوداً أو الملف مقطوعاً).";
+    }
+    const unexpectedToken = rawMessage.match(/Unexpected token\s+([^\s]+)/i);
+    if (unexpectedToken) {
+      return `رمز غير متوقع في بنية الملف: ${unexpectedToken[1]}`;
+    }
+    if (/Expected property name/i.test(rawMessage)) {
+      return "يُتوقع اسم خاصية بين علامتي تنصيص مزدوجتين.";
+    }
+    if (/Expected ',' or '}'/i.test(rawMessage)) {
+      return "فاصلة (,) أو قوس إغلاق (}) مفقود داخل الكائن.";
+    }
+    if (/Expected ',' or ']'/i.test(rawMessage)) {
+      return "فاصلة (,) أو قوس إغلاق (]) مفقود داخل المصفوفة.";
+    }
+    return "خطأ في صيغة ملف JSON.";
+  };
+
+  const formatSchemaErrorAr = (rawMessage: string): string => {
+    const unknownNode = rawMessage.match(/Unknown node type:\s*([^\s]+)/i);
+    if (unknownNode) {
+      return `نوع عقدة غير مدعوم في المحرر: ${unknownNode[1]}`;
+    }
+    const unknownMark = rawMessage.match(/Unknown mark type:\s*([^\s]+)/i);
+    if (unknownMark) {
+      return `نوع تنسيق (mark) غير مدعوم في المحرر: ${unknownMark[1]}`;
+    }
+    const invalidContent = rawMessage.match(
+      /Invalid content for node\s*([^:]+)/i,
+    );
+    if (invalidContent) {
+      return `محتوى غير صالح داخل العقدة: ${invalidContent[1].trim()}`;
+    }
+    return "محتوى المستند غير متوافق مع مخطط المحرر.";
+  };
+
+  const buildErrorMessageAr = (
+    fileName: string,
+    reasonAr: string,
+    location: ErrorLocation = {},
+  ): string => {
+    const parts = [`الملف: ${fileName}`, `السبب: ${reasonAr}`];
+
+    if (location.line) {
+      const colPart = location.column ? `، العمود: ${location.column}` : "";
+      parts.push(`الموقع: السطر ${location.line}${colPart}`);
+    }
+    if (location.snippet) {
+      parts.push(`مقطع من المحتوى:\n${location.snippet}`);
+    }
+
+    return parts.join("\n");
+  };
+
   const handleFileUpload = (event: Event) => {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
@@ -360,26 +515,79 @@ export default function TiptapReviewEditor(props: {
     if (!file) return;
 
     const reader = new FileReader();
+
+    reader.onerror = async () => {
+      const rawError = getRawErrorMessage(reader.error);
+      console.error(
+        `[TiptapReviewEditor] Failed to read file "${file.name}": ${rawError}`,
+        reader.error,
+      );
+      await askInput("تعذر قراءة الملف", [], {
+        message: buildErrorMessageAr(
+          file.name,
+          "فشلت قراءة محتوى الملف. تأكد من أنه غير تالف وقابل للوصول ثم حاول مرة أخرى.",
+        ),
+        submitLabel: "حسناً",
+      });
+    };
+
     reader.onload = async (e) => {
-      const text = e.target?.result as string;
+      if (!editor) {
+        console.error(
+          `[TiptapReviewEditor] Editor instance is not ready for importing "${file.name}".`,
+        );
+        await askInput("المحرر غير جاهز", [], {
+          message:
+            "تعذر استيراد الملف لأن المحرر لم يكتمل تحميله بعد. حاول مرة أخرى بعد لحظات.",
+          submitLabel: "حسناً",
+        });
+        return;
+      }
+
+      const rawText =
+        typeof e.target?.result === "string" ? e.target.result : "";
+      const text = rawText
+        .replace(/[\uFEFF\u200B-\u200F\u202A-\u202E\u2066-\u2069]/g, "")
+        .replace(/\r\n?/g, "\n")
+        // إذا التصقت ::: بنهاية سطر عادي، نفصلها لسطر مستقل (دون المساس بأسطر :::pagebreak :::)
+        .replace(/^(?!\s*:::)(.+?\S)[ \t]+:::[ \t]*$/gm, "$1\n:::");
 
       if (!file.name.toLowerCase().endsWith(".json")) {
         try {
-          const imported = editor?.commands.setContent(
-            text.replace(/^\uFEFF/, ""),
-            {
-              contentType: "markdown",
-              emitUpdate: true,
-            },
-          );
+          if (!text.trim()) {
+            throw new Error("File is empty");
+          }
+          const imported = editor.commands.setContent(text, {
+            contentType: "markdown",
+            emitUpdate: true,
+          });
           if (!imported) {
             throw new Error("Markdown import returned false");
           }
         } catch (error) {
-          console.error("[TiptapReviewEditor] Markdown import failed", error);
+          const rawError = getRawErrorMessage(error);
+          const firstNonEmptyLine = findPatternLine(text, /\S/);
+          const location: ErrorLocation = firstNonEmptyLine
+            ? {
+                line: firstNonEmptyLine,
+                snippet: getLineSnippet(text, firstNonEmptyLine),
+              }
+            : {};
+
+          console.error(
+            `[TiptapReviewEditor] Markdown import failed for "${file.name}"` +
+              (location.line ? ` (line ${location.line})` : "") +
+              `: ${rawError}`,
+            { location, error },
+          );
+
+          const reasonAr =
+            rawError === "File is empty"
+              ? "الملف فارغ ولا يحتوي على نص."
+              : "تعذر تحليل محتوى Markdown داخل المحرر.";
+
           await askInput("تعذر استيراد Markdown", [], {
-            message:
-              "تعذر تحليل هذا الملف. تأكد من أنه ملف Markdown صالح ثم حاول مرة أخرى.",
+            message: buildErrorMessageAr(file.name, reasonAr, location),
             submitLabel: "حسناً",
           });
         }
@@ -389,24 +597,83 @@ export default function TiptapReviewEditor(props: {
       // JSON: accept the bare document, or a { content: { raw } } / { raw }
       // wrapper like the one stored in Supabase.
       let doc: JSONContent | null = null;
+      let errorTitleAr = "ملف JSON غير صالح";
+      let errorReasonAr = "تعذر التحقق من بنية ملف JSON.";
+      let errorLocation: ErrorLocation = {};
+
       try {
-        const parsed = JSON.parse(text);
+        let parsed: any;
+        try {
+          parsed = JSON.parse(text);
+        } catch (parseError) {
+          errorTitleAr = "خطأ في صيغة JSON";
+          errorLocation = extractJsonSyntaxLocation(parseError, text);
+          errorReasonAr = formatJsonSyntaxErrorAr(
+            getRawErrorMessage(parseError),
+          );
+          throw parseError;
+        }
+
         const candidate =
           parsed?.type === "doc"
             ? parsed
             : (parsed?.content?.raw ?? parsed?.raw ?? parsed?.content);
-        const migrated = migrateLegacyDiagramNodes(candidate) as JSONContent;
-        if (migrated?.type === "doc") {
-          editor?.schema.nodeFromJSON(migrated).check(); // throws if invalid
-          doc = migrated;
+
+        if (!candidate || typeof candidate !== "object") {
+          errorTitleAr = "بنية JSON غير متوافقة";
+          const foundType = candidate === null ? "null" : typeof candidate;
+          const firstLine = findPatternLine(text, /\S/);
+          errorLocation = firstLine
+            ? { line: firstLine, snippet: getLineSnippet(text, firstLine) }
+            : {};
+          errorReasonAr = `لم يُعثر على كائن مستند في الجذر أو داخل (content.raw / raw / content). نوع القيمة الموجودة: ${foundType}.`;
+          throw new Error(
+            `Invalid document container. Expected an object in root, content.raw, raw, or content; received "${foundType}".`,
+          );
         }
-      } catch {
-        doc = null;
+
+        const migrated = migrateLegacyDiagramNodes(candidate) as JSONContent;
+
+        if (migrated?.type !== "doc") {
+          errorTitleAr = "نوع المستند غير صالح";
+          const line = findPatternLine(text, /"type"\s*:/);
+          errorLocation = line
+            ? { line, snippet: getLineSnippet(text, line) }
+            : {};
+          errorReasonAr = `المتوقع أن تكون قيمة "type" هي "doc"، لكن الموجود هو: ${String(migrated?.type ?? "غير محدد")}.`;
+          throw new Error(
+            `Invalid root node type. Expected "doc", got "${String(migrated?.type ?? "undefined")}".`,
+          );
+        }
+
+        try {
+          editor.schema.nodeFromJSON(migrated).check(); // throws if invalid
+        } catch (schemaError) {
+          errorTitleAr = "محتوى غير متوافق مع بنية المحرر";
+          errorLocation = extractSchemaErrorLocation(schemaError, text);
+          errorReasonAr = formatSchemaErrorAr(getRawErrorMessage(schemaError));
+          throw schemaError;
+        }
+
+        doc = migrated;
+      } catch (error) {
+        const rawError = getRawErrorMessage(error);
+        const locText = errorLocation.line
+          ? ` (line ${errorLocation.line}${errorLocation.column ? `, column ${errorLocation.column}` : ""})`
+          : "";
+        console.error(
+          `[TiptapReviewEditor] JSON import failed for "${file.name}"${locText}: ${rawError}`,
+          {
+            fileName: file.name,
+            location: errorLocation,
+            error,
+          },
+        );
       }
 
       if (!doc) {
-        await askInput("ملف غير صالح", [], {
-          message: "هذا الملف ليس مستند JSON صالحاً للمحرر.",
+        await askInput(errorTitleAr, [], {
+          message: buildErrorMessageAr(file.name, errorReasonAr, errorLocation),
           submitLabel: "حسناً",
         });
         return;
@@ -419,11 +686,29 @@ export default function TiptapReviewEditor(props: {
       });
       if (!res) return;
 
-      editor?.commands.setContent(doc, {
-        contentType: "json",
-        emitUpdate: true, // marks dirty + writes the local draft
-      });
+      try {
+        const applied = editor.commands.setContent(doc, {
+          contentType: "json",
+          emitUpdate: true, // marks dirty + writes the local draft
+        });
+        if (!applied) {
+          throw new Error("editor.commands.setContent returned false for JSON");
+        }
+      } catch (error) {
+        console.error(
+          `[TiptapReviewEditor] Applying JSON document failed for "${file.name}": ${getRawErrorMessage(error)}`,
+          error,
+        );
+        await askInput("تعذر تطبيق محتوى JSON", [], {
+          message: buildErrorMessageAr(
+            file.name,
+            "فشل تطبيق المستند داخل المحرر رغم صحة بنيته.",
+          ),
+          submitLabel: "حسناً",
+        });
+      }
     };
+
     reader.readAsText(file);
   };
 
@@ -1951,7 +2236,9 @@ export default function TiptapReviewEditor(props: {
               title="اتجاه النص: من اليمين إلى اليسار (RTL)"
               aria-label="اتجاه النص من اليمين إلى اليسار"
               aria-pressed={currentDirection() === "rtl"}
-              onClick={() => editor?.chain().focus().setTextDirection("rtl").run()}
+              onClick={() =>
+                editor?.chain().focus().setTextDirection("rtl").run()
+              }
             >
               RTL
             </button>
@@ -1965,7 +2252,9 @@ export default function TiptapReviewEditor(props: {
               title="اتجاه النص: من اليسار إلى اليمين (LTR)"
               aria-label="اتجاه النص من اليسار إلى اليمين"
               aria-pressed={currentDirection() === "ltr"}
-              onClick={() => editor?.chain().focus().setTextDirection("ltr").run()}
+              onClick={() =>
+                editor?.chain().focus().setTextDirection("ltr").run()
+              }
             >
               LTR
             </button>
@@ -2102,7 +2391,10 @@ function EditorHeader(props: {
         >
           <Switch>
             <Match when={props.status() == "typing"}>
-              <Save size={20} class={props.dirty() ? "text-amber-600" : undefined} />
+              <Save
+                size={20}
+                class={props.dirty() ? "text-amber-600" : undefined}
+              />
             </Match>
             <Match when={props.status() == "saving"}>
               <CloudSync class="animate-pulse" size={20} />

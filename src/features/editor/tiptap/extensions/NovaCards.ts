@@ -151,16 +151,28 @@ export const NovaCards = Node.create({
     // Tells the Markdown parser where a cards block could begin, so it can
     // interrupt a paragraph that runs right into it.
     start(src: string) {
-      const match = src.match(/^:::cards\b/m);
+      const match = src.match(/^[ \t]*:::cards\b/m);
       return match ? (match.index ?? -1) : -1;
     },
     tokenize(src: string, _tokens: unknown, lexer: any) {
       // :::cards [cols=N] [Title]  \n  content  \n  :::
-      const match =
-        /^:::cards(?:[ \t]+cols=([1-3]))?(?:[ \t]+([^\n]+))?[ \t]*\n([\s\S]*?)\n:::[ \t]*(?:\n|$)/.exec(
-          src,
-        );
+      // Supports both LF (\n) and CRLF (\r\n), optional leading spaces on the
+      // opening/closing fence, and mirrors NovaShapes' forgiving fallback when
+      // a closing `:::` is missing.
+      const OPEN =
+        "^[ \\t]*:::cards(?:[ \\t]+cols=([1-3]))?(?:[ \\t]+([^\\r\\n]+))?[ \\t]*\\r?\\n";
+      const closed = new RegExp(
+        `${OPEN}(?:((?:(?!\\r?\\n[ \\t]*:::[A-Za-z])[\\s\\S])*?)\\r?\\n)?[ \\t]*:::[ \\t]*(?:\\r?\\n|$)`,
+      ).exec(src);
+      const open = !closed
+        ? new RegExp(
+            `${OPEN}([\\s\\S]*?)(?=\\r?\\n[ \\t]*:::|\\r?\\n#{1,6}[ \\t]|$)`,
+          ).exec(src)
+        : null;
+      const match = closed ?? open;
       if (!match) return undefined;
+
+      const body = (match[3] || "").replace(/\r\n?/g, "\n").trim();
 
       return {
         type: "novaCards",
@@ -169,17 +181,21 @@ export const NovaCards = Node.create({
           cols: clampCols(match[1]),
           title: match[2]?.trim() || null,
         },
-        tokens: lexer.blockTokens(match[3] || ""),
+        tokens: lexer.blockTokens(body),
       };
     },
   },
 
-  parseMarkdown: (token: any, helpers: any) =>
-    helpers.createNode(
+  parseMarkdown: (token: any, helpers: any) => {
+    const children = helpers.parseChildren(token.tokens || []);
+    const safeChildren =
+      children.length > 0 ? children : [helpers.createNode("paragraph")];
+    return helpers.createNode(
       "novaCards",
       token.attrs || { cols: CARDS_DEFAULT_COLS, title: null },
-      helpers.parseChildren(token.tokens || []),
-    ),
+      safeChildren,
+    );
+  },
 
   // ── Document → Markdown ────────────────────────────────────────────
   renderMarkdown: (node: any, helpers: any) => {
