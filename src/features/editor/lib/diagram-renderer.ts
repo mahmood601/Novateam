@@ -82,7 +82,14 @@ export async function renderDiagramToSvg(
   try {
     // Pele's render() returns an object ({ svg, ... }), not a string.
     const result: unknown = render(src, {
-      ...(forPrint ? {} : { maxWidth: window.innerWidth }),
+      ...(forPrint
+        ? {}
+        : {
+            responsive: true,
+            maxWidth: Math.max(240, window.innerWidth - 48),
+            autoDirection: true,
+            directionBreakpoint: 640,
+          }),
       padding: 24,
     });
     const svg =

@@ -1,0 +1,2273 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>محرر المخططات التفاعلي (Pele)</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/pele@1/dist/pele.global.js"></script>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-2: #f1f5f9;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --text-muted: #64748b;
+      --accent: #2563eb;
+      --accent-hover: #1d4ed8;
+      --grid-dot: #cbd5e1;
+      --editor-bg: #ffffff;
+      --editor-gutter: #f8fafc;
+      --editor-line: #94a3b8;
+
+      /* Pele Light Theme Variables */
+      --pele-bg: transparent;
+      --pele-fg: #0f172a;
+      --pele-fg-on-light: #0f172a;
+      --pele-fg-on-dark: #f8fafc;
+      --pele-muted: #64748b;
+      --pele-line: #475569;
+      --pele-surface: #ffffff;
+      --pele-surface-alt: #f1f5f9;
+      --pele-border: #94a3b8;
+      --pele-accent: #2563eb;
+      --pele-radius: 8px;
+      --pele-font: "Inter", "Segoe UI", Tahoma, Arial, sans-serif;
+    }
+
+    [data-theme="dark"] {
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-2: #1f2937;
+      --border: #334155;
+      --text: #f1f5f9;
+      --text-muted: #94a3b8;
+      --accent: #3b82f6;
+      --accent-hover: #60a5fa;
+      --grid-dot: #1e293b;
+      --editor-bg: #0f172a;
+      --editor-gutter: #111827;
+      --editor-line: #64748b;
+
+      /* Pele Dark Theme Variables */
+      --pele-bg: transparent;
+      --pele-fg: #f1f5f9;
+      --pele-muted: #94a3b8;
+      --pele-line: #94a3b8;
+      --pele-surface: #1e293b;
+      --pele-surface-alt: #0f172a;
+      --pele-border: #475569;
+      --pele-accent: #60a5fa;
+    }
+
+    /* Extra Pele diagram palettes */
+    #previewCanvas.pele-theme-forest {
+      --pele-accent: #16a34a;
+      --pele-line: #15803d;
+      --pele-border: #4ade80;
+      --pele-surface: #f0fdf4;
+      --pele-surface-alt: #dcfce7;
+      --pele-fg: #14532d;
+    }
+    [data-theme="dark"] #previewCanvas.pele-theme-forest {
+      --pele-surface: #052e16;
+      --pele-surface-alt: #14532d;
+      --pele-fg: #dcfce7;
+      --pele-border: #22c55e;
+      --pele-line: #4ade80;
+    }
+
+    #previewCanvas.pele-theme-neutral {
+      --pele-accent: #475569;
+      --pele-line: #64748b;
+      --pele-border: #94a3b8;
+      --pele-surface: #f8fafc;
+      --pele-surface-alt: #e2e8f0;
+      --pele-fg: #1e293b;
+    }
+    [data-theme="dark"] #previewCanvas.pele-theme-neutral {
+      --pele-surface: #1f2937;
+      --pele-surface-alt: #111827;
+      --pele-fg: #e2e8f0;
+      --pele-border: #64748b;
+      --pele-line: #94a3b8;
+    }
+
+    #previewCanvas.pele-theme-rose {
+      --pele-accent: #d00054;
+      --pele-line: #991f60;
+      --pele-border: #ec008c;
+      --pele-surface: #fff1f5;
+      --pele-surface-alt: #fce7f3;
+      --pele-fg: #4a0425;
+    }
+    [data-theme="dark"] #previewCanvas.pele-theme-rose {
+      --pele-surface: #3b0a22;
+      --pele-surface-alt: #500724;
+      --pele-fg: #fce7f3;
+      --pele-border: #f43f5e;
+      --pele-line: #fb7185;
+    }
+
+    #previewCanvas.pele-theme-dark {
+      --pele-bg: transparent;
+      --pele-fg: #f1f5f9;
+      --pele-muted: #94a3b8;
+      --pele-line: #94a3b8;
+      --pele-surface: #1e293b;
+      --pele-surface-alt: #0f172a;
+      --pele-border: #475569;
+      --pele-accent: #60a5fa;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      height: 100%;
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Inter", "Segoe UI", Tahoma, Arial, sans-serif;
+      overflow: hidden;
+    }
+
+    .surface { background: var(--surface); border-color: var(--border); }
+    .surface-2 { background: var(--surface-2); border-color: var(--border); }
+    .muted { color: var(--text-muted); }
+
+    .preview-grid {
+      background-color: var(--bg);
+      background-image: radial-gradient(var(--grid-dot) 1.15px, transparent 1.15px);
+      background-size: 20px 20px;
+    }
+
+    .code-font {
+      font-family: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    .editor-textarea {
+      background: var(--editor-bg);
+      color: var(--text);
+      line-height: 1.6;
+      tab-size: 2;
+      resize: none;
+      outline: none;
+      border: none;
+    }
+
+    .editor-gutter {
+      background: var(--editor-gutter);
+      color: var(--editor-line);
+      line-height: 1.6;
+      border-color: var(--border);
+      user-select: none;
+    }
+
+    .resizer {
+      width: 6px;
+      cursor: col-resize;
+      background: var(--border);
+      transition: background 0.15s ease;
+      position: relative;
+      flex-shrink: 0;
+    }
+    .resizer:hover, .resizer.dragging { background: var(--accent); }
+    .resizer::after {
+      content: "";
+      position: absolute;
+      top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      width: 2px; height: 36px;
+      border-radius: 999px;
+      background: var(--surface);
+      opacity: 0.85;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.35rem;
+      padding: 0.375rem 0.65rem;
+      border-radius: 0.5rem;
+      font-size: 0.8rem;
+      font-weight: 500;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+      white-space: nowrap;
+    }
+    .btn:hover { background: var(--surface-2); }
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+    .btn-primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+    .btn-ai {
+      background: linear-gradient(135deg, #4f46e5, #9333ea);
+      border-color: transparent;
+      color: #ffffff;
+    }
+    .btn-ai:hover {
+      filter: brightness(1.08);
+      background: linear-gradient(135deg, #4f46e5, #9333ea);
+    }
+    .btn-ai:disabled {
+      opacity: 0.65;
+      cursor: not-allowed;
+    }
+    .btn-icon { padding: 0.375rem; }
+
+    .select-input {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 0.5rem;
+      padding: 0.35rem 0.55rem;
+      font-size: 0.8rem;
+      outline: none;
+      cursor: pointer;
+    }
+    .select-input:focus { border-color: var(--accent); }
+
+    /* Responsive SVG styling */
+    #previewFrame {
+      width: 100%;
+      max-width: 100%;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      transition: width 0.2s ease, max-width 0.2s ease;
+      margin: 0 auto;
+    }
+
+    #previewFrame.device-framed {
+      border: 1px dashed var(--accent);
+      border-radius: 14px;
+      background: color-mix(in srgb, var(--surface) 75%, transparent);
+      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
+    }
+
+    #previewCanvas {
+      width: 100%;
+      display: flex;
+      justify-content: center;
+      padding: 1.25rem;
+    }
+
+    #previewCanvas svg.pele {
+      width: 100%;
+      max-width: 100%;
+      height: auto;
+      display: block;
+    }
+
+    /* Interactive selection on Pele SVG nodes & edges */
+    #previewCanvas svg .pele-node {
+      cursor: pointer;
+      transition: filter 0.12s ease;
+    }
+    #previewCanvas svg .pele-node:hover {
+      filter: drop-shadow(0 0 5px rgba(37, 99, 235, 0.45));
+    }
+    #previewCanvas svg .pele-node.pele-node-selected {
+      filter: drop-shadow(0 0 0 2px #2563eb) drop-shadow(0 0 8px rgba(37, 99, 235, 0.55));
+    }
+    #previewCanvas svg .pele-node.pele-node-selected rect,
+    #previewCanvas svg .pele-node.pele-node-selected polygon,
+    #previewCanvas svg .pele-node.pele-node-selected circle,
+    #previewCanvas svg .pele-node.pele-node-selected ellipse,
+    #previewCanvas svg .pele-node.pele-node-selected path {
+      stroke-dasharray: 5 3;
+    }
+
+    #previewCanvas svg .pele-edge {
+      cursor: pointer;
+    }
+    #previewCanvas svg .pele-edge path {
+      transition: filter 0.12s ease, stroke-width 0.12s ease;
+    }
+    #previewCanvas svg .pele-edge:hover path {
+      filter: drop-shadow(0 0 4px rgba(37, 99, 235, 0.7));
+    }
+    #previewCanvas svg .pele-edge.pele-edge-selected path {
+      filter: drop-shadow(0 0 5px rgba(37, 99, 235, 0.9));
+    }
+
+    .color-swatch {
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      border: 2px solid transparent;
+      cursor: pointer;
+      transition: transform 0.12s ease, border-color 0.12s ease;
+      flex-shrink: 0;
+    }
+    .color-swatch:hover { transform: scale(1.12); border-color: var(--text); }
+
+    .color-input-wrap {
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 0.5rem;
+      padding: 0.25rem 0.4rem;
+    }
+    .color-input-wrap input[type="color"] {
+      width: 22px;
+      height: 22px;
+      padding: 0;
+      border: none;
+      background: transparent;
+      cursor: pointer;
+      border-radius: 4px;
+    }
+
+    .seg-btn {
+      padding: 0.25rem 0.45rem;
+      font-size: 0.7rem;
+      font-weight: 600;
+      border-radius: 0.4rem;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      cursor: pointer;
+      transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+    }
+    .seg-btn:hover { border-color: var(--accent); }
+    .seg-btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+
+    input[type="range"] { accent-color: var(--accent); }
+
+    .toast {
+      position: fixed;
+      bottom: 1rem;
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      opacity: 0;
+      pointer-events: none;
+      background: #0f172a;
+      color: #f8fafc;
+      padding: 0.5rem 1rem;
+      border-radius: 0.65rem;
+      font-size: 0.8rem;
+      font-weight: 500;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.25);
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      z-index: 60;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    [data-theme="dark"] .toast { background: #f8fafc; color: #0f172a; }
+
+    .embed-mode .hide-in-embed { display: none !important; }
+    .modal-backdrop { background: rgba(15, 23, 42, 0.6); backdrop-filter: blur(4px); }
+
+    /* Small screens: bottom-sheet style floating inspectors + stacked mobile layout */
+    @media (max-width: 767px) {
+      .resizer { display: none; }
+      .pane-hidden-mobile { display: none !important; }
+      #editorPane, #previewPane { width: 100% !important; }
+      .floating-panel {
+        top: auto !important;
+        bottom: 0.5rem !important;
+        left: 0.5rem !important;
+        right: 0.5rem !important;
+        width: auto !important;
+        max-height: 55vh;
+        overflow-y: auto;
+      }
+      #previewCanvas { padding: 0.75rem; }
+    }
+  </style>
+</head>
+<body data-theme="light">
+  <div id="app" class="flex flex-col h-screen w-full overflow-hidden">
+    <!-- Header Toolbar -->
+    <header class="surface border-b px-3 py-2 flex items-center justify-between gap-2 flex-wrap shrink-0 z-20">
+      <div class="flex items-center gap-2 min-w-0">
+        <div class="w-8 h-8 rounded-lg flex items-center justify-center text-white shrink-0" style="background: var(--accent);">
+          <i data-lucide="flame" class="w-4 h-4"></i>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <h1 class="text-sm font-bold leading-tight truncate">محرر Pele</h1>
+            <span id="statusDot" class="inline-flex items-center gap-1 text-[11px] px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 font-medium">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+              <span id="statusText">جاهز</span>
+            </span>
+          </div>
+          <p class="hide-in-embed text-[11px] muted leading-tight truncate">متوافق مع الشاشات الصغيرة • رسم فوري بـ pele.run</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 flex-wrap">
+        <select id="templateSelect" class="select-input" title="قالب جاهز" aria-label="اختر قالباً جاهزاً">
+          <option value="">قالب جاهز...</option>
+          <option value="flowchart">مخطط انسيابي (Flowchart)</option>
+          <option value="sequence">مخطط تسلسلي (Sequence)</option>
+          <option value="class">مخطط أصناف (Class)</option>
+          <option value="state">مخطط حالات (State)</option>
+          <option value="er">علاقات كيانات (ER)</option>
+          <option value="gantt">مخطط زمني (Gantt)</option>
+          <option value="pie">مخطط دائري (Pie)</option>
+          <option value="mindmap">خريطة ذهنية (Mindmap)</option>
+        </select>
+
+        <select id="diagramThemeSelect" class="select-input" title="سمة المخطط" aria-label="سمة المخطط">
+          <option value="default">سمة: تلقائي</option>
+          <option value="rose">سمة: نوفا وردي</option>
+          <option value="forest">سمة: غابة</option>
+          <option value="neutral">سمة: محايد</option>
+          <option value="dark">سمة: داكن</option>
+        </select>
+
+        <button id="toggleEmbedModeBtn" class="btn hide-in-embed" title="معاينة وضع التضمين">
+          <i data-lucide="minimize-2" class="w-3.5 h-3.5"></i>
+          <span class="hidden sm:inline">وضع التضمين</span>
+        </button>
+
+        <button id="openAiPanelBtn" class="btn btn-ai" title="إنشاء أو تعديل المخطط بمساعدة Gemini">
+          <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+          <span>Gemini</span>
+        </button>
+
+        <button id="openEmbedModalBtn" class="btn btn-primary" title="كود الدمج">
+          <i data-lucide="code-2" class="w-3.5 h-3.5"></i>
+          <span class="hidden sm:inline">كود الدمج</span>
+        </button>
+
+        <button id="toggleUiThemeBtn" class="btn btn-icon" title="تبديل المظهر الفاتح/الداكن" aria-label="تبديل المظهر">
+          <i id="uiThemeIcon" data-lucide="moon" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </header>
+
+    <!-- Mobile View Switcher -->
+    <div class="md:hidden surface-2 border-b px-2 py-1.5 flex gap-1.5 shrink-0">
+      <button id="mobileTabPreview" class="btn btn-primary flex-1 text-xs">
+        <i data-lucide="eye" class="w-3.5 h-3.5"></i>
+        المعاينة
+      </button>
+      <button id="mobileTabEditor" class="btn flex-1 text-xs">
+        <i data-lucide="file-code-2" class="w-3.5 h-3.5"></i>
+        الكود
+      </button>
+    </div>
+
+    <!-- Main Split Workspace -->
+    <main id="workspace" class="flex flex-1 min-h-0 overflow-hidden relative">
+      <!-- Editor Pane -->
+      <section id="editorPane" class="flex flex-col min-w-0 min-h-0 surface pane-hidden-mobile" style="width: 42%;">
+        <div class="surface-2 border-b px-3 py-1.5 flex items-center justify-between gap-2 shrink-0">
+          <div class="flex items-center gap-2 text-xs font-medium muted">
+            <i data-lucide="terminal" class="w-3.5 h-3.5"></i>
+            <span>محرر الكود (صياغة Mermaid)</span>
+          </div>
+          <div class="flex items-center gap-1">
+            <button id="copyCodeBtn" class="btn text-xs py-1 px-2" title="نسخ الكود">
+              <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+              <span class="hidden sm:inline">نسخ</span>
+            </button>
+            <button id="downloadMmdBtn" class="btn text-xs py-1 px-2" title="تنزيل .mmd">
+              <i data-lucide="file-down" class="w-3.5 h-3.5"></i>
+              <span class="hidden sm:inline">.mmd</span>
+            </button>
+            <button id="resetCodeBtn" class="btn btn-icon py-1 px-1.5" title="إعادة تعيين المثال الافتراضي" aria-label="إعادة تعيين">
+              <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+        </div>
+
+        <div class="flex flex-1 min-h-0 overflow-hidden relative" dir="ltr">
+          <pre id="lineNumbers" class="editor-gutter code-font text-[13px] py-3 px-2.5 text-right border-r m-0 overflow-hidden shrink-0 min-w-[2.75rem]">1</pre>
+          <textarea
+            id="codeInput"
+            class="editor-textarea code-font text-[13px] p-3 flex-1 w-full h-full overflow-auto"
+            spellcheck="false"
+            autocomplete="off"
+            autocapitalize="off"
+            placeholder="اكتب كود Mermaid هنا..."
+          ></textarea>
+        </div>
+
+        <div id="errorBanner" class="hidden border-t border-red-500/30 bg-red-500/10 text-red-600 px-3 py-2 text-xs shrink-0">
+          <div class="flex items-start gap-2">
+            <i data-lucide="alert-triangle" class="w-4 h-4 shrink-0 mt-0.5"></i>
+            <div class="min-w-0 flex-1">
+              <div class="font-semibold">خطأ في الصياغة</div>
+              <pre id="errorMessage" class="code-font text-[11px] whitespace-pre-wrap break-words m-0 mt-0.5 opacity-90" dir="ltr"></pre>
+            </div>
+          </div>
+        </div>
+
+        <div class="surface-2 border-t px-3 py-1 flex items-center justify-between text-[11px] muted shrink-0">
+          <span id="editorStats">0 سطر • 0 حرف</span>
+          <span id="renderTimeStats" dir="ltr">0 ms</span>
+        </div>
+      </section>
+
+      <!-- Resizer Handle -->
+      <div id="resizer" class="resizer" role="separator" aria-orientation="vertical" aria-label="تغيير عرض النوافذ"></div>
+
+      <!-- Preview Pane -->
+      <section id="previewPane" class="flex flex-col flex-1 min-w-0 min-h-0">
+        <div class="surface-2 border-b px-2.5 py-1.5 flex items-center justify-between gap-2 flex-wrap shrink-0">
+          <div class="flex items-center gap-1 flex-wrap">
+            <button id="zoomOutBtn" class="btn btn-icon py-1 px-1.5" title="تصغير" aria-label="تصغير">
+              <i data-lucide="zoom-out" class="w-3.5 h-3.5"></i>
+            </button>
+            <span id="zoomLabel" class="text-xs font-medium w-11 text-center select-none" dir="ltr">100%</span>
+            <button id="zoomInBtn" class="btn btn-icon py-1 px-1.5" title="تكبير" aria-label="تكبير">
+              <i data-lucide="zoom-in" class="w-3.5 h-3.5"></i>
+            </button>
+            <button id="zoomResetBtn" class="btn text-xs py-1 px-2" title="ملاءمة للشاشة">
+              <i data-lucide="maximize-2" class="w-3.5 h-3.5"></i>
+              <span class="hidden sm:inline">ملاءمة</span>
+            </button>
+
+            <button id="toggleArrowPanelBtn" class="btn text-xs py-1 px-2" title="الأسهم والتخطيط والتجاوب">
+              <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>
+              <span class="hidden sm:inline">الأسهم والتجاوب</span>
+            </button>
+
+            <!-- Viewport width simulator for testing small screens -->
+            <div class="hidden sm:flex items-center gap-0.5 surface border rounded-lg p-0.5 mr-1" id="deviceWidthGroup" title="معاينة عرض الشاشة">
+              <button type="button" class="seg-btn active" data-width="auto" title="تلقائي حسب المساحة">تلقائي</button>
+              <button type="button" class="seg-btn" data-width="360" title="جوال 360px">جوال</button>
+              <button type="button" class="seg-btn" data-width="620" title="لوحي 620px">لوحي</button>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-1">
+            <button id="copySvgBtn" class="btn text-xs py-1 px-2" title="نسخ كود SVG">
+              <i data-lucide="clipboard-copy" class="w-3.5 h-3.5"></i>
+              <span class="hidden lg:inline">نسخ SVG</span>
+            </button>
+            <button id="downloadSvgBtn" class="btn text-xs py-1 px-2" title="تنزيل SVG">
+              <i data-lucide="download" class="w-3.5 h-3.5"></i>
+              <span>SVG</span>
+            </button>
+            <button id="downloadPngBtn" class="btn text-xs py-1 px-2" title="تنزيل PNG">
+              <i data-lucide="image" class="w-3.5 h-3.5"></i>
+              <span>PNG</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="previewViewport" class="preview-grid flex-1 min-h-0 overflow-hidden relative cursor-grab active:cursor-grabbing select-none flex items-center justify-center">
+          <div id="previewStage" class="w-full flex items-center justify-center origin-center will-change-transform">
+            <div id="previewFrame">
+              <div id="previewCanvas"></div>
+            </div>
+          </div>
+
+          <div class="hidden sm:block absolute bottom-2.5 right-3 text-[11px] muted px-2 py-1 rounded-md surface border opacity-85 pointer-events-none">
+            انقر على شكل أو سهم لتعديله • اسحب للتحريك
+          </div>
+
+          <button id="exitEmbedBtn" class="hidden absolute top-2.5 left-3 btn text-xs shadow-sm z-20">
+            <i data-lucide="maximize-2" class="w-3.5 h-3.5"></i>
+            خروج
+          </button>
+
+          <!-- Gemini AI Diagram Assistant Panel -->
+          <div id="aiPanel" class="floating-panel hidden absolute bottom-3 left-3 w-80 surface border rounded-xl shadow-2xl p-3 z-40 text-xs space-y-2.5" style="cursor: default;">
+            <div class="flex items-center justify-between gap-2 pb-2 border-b" style="border-color: var(--border);">
+              <div class="font-bold flex items-center gap-1.5">
+                <i data-lucide="sparkles" class="w-3.5 h-3.5 text-purple-600"></i>
+                <span>مساعد Gemini للمخططات</span>
+              </div>
+              <button id="closeAiPanelBtn" class="btn btn-icon py-1 px-1" aria-label="إغلاق">
+                <i data-lucide="x" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+
+            <div class="flex flex-wrap gap-1" id="aiQuickActions">
+              <button type="button" class="seg-btn" data-prompt="حسّن تنظيم المخطط الحالي واجعل الأسهم واضحة ومتوازنة مع ألوان مناسبة">تحسين وتنسيق</button>
+              <button type="button" class="seg-btn" data-prompt="أضف ألواناً متناسقة ومقروءة لكل شكل باستخدام أسطر style مع الحفاظ على النص">تلوين الأشكال</button>
+              <button type="button" class="seg-btn" data-prompt="أصلح أي خطأ في الصياغة داخل المخطط الحالي وأعده سليماً">إصلاح الصياغة</button>
+              <button type="button" class="seg-btn" data-prompt="حوّل المخطط الحالي ليكون أكثر اختصاراً ووضوحاً على شاشة الجوال">تكييف للجوال</button>
+            </div>
+
+            <textarea
+              id="aiPromptInput"
+              rows="3"
+              class="select-input w-full text-xs leading-relaxed resize-none"
+              placeholder="صف المخطط الذي تريده أو التعديل المطلوب... (مثال: مخطط انسيابي لتشخيص ارتفاع الحرارة)"
+            ></textarea>
+
+            <div id="aiStatusMsg" class="hidden text-[11px] rounded-lg px-2.5 py-1.5 border"></div>
+
+            <div class="flex items-center justify-between gap-2">
+              <span id="aiKeyBadge" class="text-[10px] muted">متصل بمفتاح Gemini في نوفا</span>
+              <button id="sendAiPromptBtn" type="button" class="btn btn-ai text-xs py-1.5 px-3">
+                <i data-lucide="send" class="w-3.5 h-3.5"></i>
+                <span id="sendAiBtnText">توليد</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Arrow, Layout & Responsive Settings Panel -->
+          <div id="arrowPanel" class="floating-panel hidden absolute top-3 right-3 w-72 surface border rounded-xl shadow-xl p-3 z-30 text-xs space-y-2.5" style="cursor: default;">
+            <div class="flex items-center justify-between gap-2 pb-2 border-b" style="border-color: var(--border);">
+              <div class="font-bold flex items-center gap-1.5">
+                <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5" style="color: var(--accent);"></i>
+                <span>الأسهم والتخطيط والتجاوب</span>
+              </div>
+              <button id="closeArrowPanelBtn" class="btn btn-icon py-1 px-1" aria-label="إغلاق">
+                <i data-lucide="x" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+
+            <div>
+              <span class="block text-[11px] muted mb-1">اتجاه المخطط والأسهم</span>
+              <div id="directionButtons" class="grid grid-cols-4 gap-1" dir="ltr">
+                <button type="button" class="seg-btn" data-dir="TD">TD ↓</button>
+                <button type="button" class="seg-btn" data-dir="BT">BT ↑</button>
+                <button type="button" class="seg-btn" data-dir="LR">LR →</button>
+                <button type="button" class="seg-btn" data-dir="RL">RL ←</button>
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-[11px] muted mb-1" for="arrowCurveSelect">شكل انحناء الأسهم</label>
+              <select id="arrowCurveSelect" class="select-input w-full text-xs py-1">
+                <option value="basis">منحني ناعم (Basis)</option>
+                <option value="linear">خط مستقيم (Linear)</option>
+                <option value="stepAfter">زوايا قائمة بعد (StepAfter)</option>
+                <option value="stepBefore">زوايا قائمة قبل (StepBefore)</option>
+                <option value="cardinal">انسيابي (Cardinal)</option>
+                <option value="natural">طبيعي (Natural)</option>
+              </select>
+            </div>
+
+            <div>
+              <div class="flex items-center justify-between text-[11px] mb-0.5">
+                <span class="muted">طول الأسهم (بين الصفوف)</span>
+                <span id="rankSpacingVal" class="code-font font-semibold" dir="ltr">50px</span>
+              </div>
+              <input id="rankSpacingSlider" type="range" min="20" max="150" step="5" value="50" class="w-full" />
+            </div>
+
+            <div>
+              <div class="flex items-center justify-between text-[11px] mb-0.5">
+                <span class="muted">المسافة الجانبية بين الأشكال</span>
+                <span id="nodeSpacingVal" class="code-font font-semibold" dir="ltr">50px</span>
+              </div>
+              <input id="nodeSpacingSlider" type="range" min="15" max="130" step="5" value="50" class="w-full" />
+            </div>
+
+            <label class="flex items-center justify-between gap-2 pt-1 cursor-pointer select-none surface-2 border rounded-lg px-2.5 py-2">
+              <span class="text-[11px] font-medium">تحويل تلقائي لعمودي على الشاشات الصغيرة (&lt;640px)</span>
+              <input id="autoDirectionCheck" type="checkbox" checked class="w-4 h-4 accent-blue-600 shrink-0" />
+            </label>
+
+            <div class="flex items-center gap-1.5 pt-1">
+              <button id="embedLayoutConfigBtn" type="button" class="btn btn-primary flex-1 text-[11px] py-1.5">
+                <i data-lucide="file-code-2" class="w-3.5 h-3.5"></i>
+                تضمين في الكود
+              </button>
+              <button id="resetArrowLayoutBtn" type="button" class="btn text-[11px] py-1.5 px-2.5" title="إعادة الضبط">
+                <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+          </div>
+
+          <!-- Floating Node Inspector -->
+          <div id="nodeInspector" class="floating-panel hidden absolute top-3 left-3 w-64 surface border rounded-xl shadow-xl p-3 z-30 text-xs space-y-2.5" style="cursor: default;">
+            <div class="flex items-center justify-between gap-2 pb-2 border-b" style="border-color: var(--border);">
+              <div class="min-w-0">
+                <div class="font-bold flex items-center gap-1.5">
+                  <i data-lucide="palette" class="w-3.5 h-3.5" style="color: var(--accent);"></i>
+                  <span>تنسيق الشكل</span>
+                  <span id="selectedNodeIdBadge" class="code-font text-[10px] px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-600" dir="ltr">A</span>
+                </div>
+                <div id="selectedNodeLabel" class="text-[11px] muted truncate mt-0.5"></div>
+              </div>
+              <button id="closeNodeInspectorBtn" class="btn btn-icon py-1 px-1" aria-label="إغلاق">
+                <i data-lucide="x" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+
+            <div>
+              <span class="block text-[11px] muted mb-1.5">ألوان سريعة</span>
+              <div id="quickPalette" class="flex items-center gap-1.5 flex-wrap">
+                <button type="button" class="color-swatch" data-fill="#dbeafe" data-stroke="#2563eb" data-color="#1e3a8a" style="background:#dbeafe; border-color:#2563eb;" title="أزرق"></button>
+                <button type="button" class="color-swatch" data-fill="#dcfce7" data-stroke="#16a34a" data-color="#14532d" style="background:#dcfce7; border-color:#16a34a;" title="أخضر"></button>
+                <button type="button" class="color-swatch" data-fill="#fef3c7" data-stroke="#d97706" data-color="#78350f" style="background:#fef3c7; border-color:#d97706;" title="أصفر"></button>
+                <button type="button" class="color-swatch" data-fill="#ffe4e6" data-stroke="#e11d48" data-color="#881337" style="background:#ffe4e6; border-color:#e11d48;" title="وردي"></button>
+                <button type="button" class="color-swatch" data-fill="#f3e8ff" data-stroke="#9333ea" data-color="#581c87" style="background:#f3e8ff; border-color:#9333ea;" title="بنفسجي"></button>
+                <button type="button" class="color-swatch" data-fill="#ccfbf1" data-stroke="#0d9488" data-color="#134e4a" style="background:#ccfbf1; border-color:#0d9488;" title="تركواز"></button>
+                <button type="button" class="color-swatch" data-fill="#ffedd5" data-stroke="#ea580c" data-color="#7c2d12" style="background:#ffedd5; border-color:#ea580c;" title="برتقالي"></button>
+                <button type="button" class="color-swatch" data-fill="#1e293b" data-stroke="#0f172a" data-color="#f8fafc" style="background:#1e293b; border-color:#475569;" title="داكن"></button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+              <label class="block">
+                <span class="block text-[11px] muted mb-1">التعبئة</span>
+                <div class="color-input-wrap">
+                  <input id="nodeFillInput" type="color" value="#dbeafe" />
+                  <span id="nodeFillHex" class="code-font text-[10px] muted" dir="ltr">#dbeafe</span>
+                </div>
+              </label>
+              <label class="block">
+                <span class="block text-[11px] muted mb-1">الإطار</span>
+                <div class="color-input-wrap">
+                  <input id="nodeStrokeInput" type="color" value="#2563eb" />
+                  <span id="nodeStrokeHex" class="code-font text-[10px] muted" dir="ltr">#2563eb</span>
+                </div>
+              </label>
+              <label class="block">
+                <span class="block text-[11px] muted mb-1">لون النص</span>
+                <div class="color-input-wrap">
+                  <input id="nodeTextColorInput" type="color" value="#1e3a8a" />
+                  <span id="nodeTextColorHex" class="code-font text-[10px] muted" dir="ltr">#1e3a8a</span>
+                </div>
+              </label>
+              <label class="block">
+                <span class="block text-[11px] muted mb-1">سُمك الإطار</span>
+                <select id="nodeStrokeWidthSelect" class="select-input w-full text-xs py-1">
+                  <option value="1">1px</option>
+                  <option value="2" selected>2px</option>
+                  <option value="3">3px</option>
+                  <option value="4">4px</option>
+                </select>
+              </label>
+            </div>
+
+            <div id="nodeStyleUnsupportedNote" class="hidden text-[11px] text-amber-600 bg-amber-500/10 border border-amber-500/30 rounded-lg p-2 leading-snug">
+              حفظ الألوان داخل الكود مدعوم تلقائياً في مخططات Flowchart/Graph؛ هنا يتم التطبيق بصرياً على المعاينة فقط.
+            </div>
+
+            <div class="flex items-center gap-1.5 pt-1">
+              <button id="applyNodeStyleBtn" type="button" class="btn btn-primary flex-1 text-xs py-1.5">
+                <i data-lucide="check" class="w-3.5 h-3.5"></i>
+                تطبيق
+              </button>
+              <button id="resetNodeStyleBtn" type="button" class="btn text-xs py-1.5 px-2.5" title="إزالة اللون">
+                <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                إزالة
+              </button>
+            </div>
+          </div>
+
+          <!-- Floating Edge Inspector -->
+          <div id="edgeInspector" class="floating-panel hidden absolute top-3 left-3 w-64 surface border rounded-xl shadow-xl p-3 z-30 text-xs space-y-2.5" style="cursor: default;">
+            <div class="flex items-center justify-between gap-2 pb-2 border-b" style="border-color: var(--border);">
+              <div class="min-w-0">
+                <div class="font-bold flex items-center gap-1.5">
+                  <i data-lucide="arrow-left-right" class="w-3.5 h-3.5" style="color: var(--accent);"></i>
+                  <span>تعديل السهم</span>
+                  <span id="selectedEdgeBadge" class="code-font text-[10px] px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-600" dir="ltr">#0</span>
+                </div>
+                <div id="selectedEdgeLabel" class="text-[11px] muted truncate mt-0.5" dir="ltr">A → B</div>
+              </div>
+              <button id="closeEdgeInspectorBtn" class="btn btn-icon py-1 px-1" aria-label="إغلاق">
+                <i data-lucide="x" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+
+            <div>
+              <span class="block text-[11px] muted mb-1">طول السهم</span>
+              <div id="edgeLengthButtons" class="grid grid-cols-4 gap-1">
+                <button type="button" class="seg-btn" data-len="1">عادي</button>
+                <button type="button" class="seg-btn" data-len="2">أطول</button>
+                <button type="button" class="seg-btn" data-len="3">طويل</button>
+                <button type="button" class="seg-btn" data-len="4">أقصى</button>
+              </div>
+            </div>
+
+            <div>
+              <span class="block text-[11px] muted mb-1">نمط السهم</span>
+              <div id="edgeTypeButtons" class="grid grid-cols-5 gap-1" dir="ltr">
+                <button type="button" class="seg-btn" data-arrow="solid" title="متصل">--&gt;</button>
+                <button type="button" class="seg-btn" data-arrow="thick" title="عريض">==&gt;</button>
+                <button type="button" class="seg-btn" data-arrow="dotted" title="متقطع">-.-&gt;</button>
+                <button type="button" class="seg-btn" data-arrow="line" title="بدون رأس">---</button>
+                <button type="button" class="seg-btn" data-arrow="both" title="مزدوج">&lt;--&gt;</button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+              <label class="block">
+                <span class="block text-[11px] muted mb-1">لون السهم</span>
+                <div class="color-input-wrap">
+                  <input id="edgeColorInput" type="color" value="#334155" />
+                  <span id="edgeColorHex" class="code-font text-[10px] muted" dir="ltr">#334155</span>
+                </div>
+              </label>
+              <label class="block">
+                <span class="block text-[11px] muted mb-1">سُمك السهم</span>
+                <select id="edgeWidthSelect" class="select-input w-full text-xs py-1">
+                  <option value="1">1px</option>
+                  <option value="2" selected>2px</option>
+                  <option value="3">3px</option>
+                  <option value="4">4px</option>
+                  <option value="5">5px</option>
+                </select>
+              </label>
+            </div>
+
+            <div id="edgeUnsupportedNote" class="hidden text-[11px] text-amber-600 bg-amber-500/10 border border-amber-500/30 rounded-lg p-2 leading-snug">
+              تعديل الأسهم داخل الكود متاح تلقائياً في مخططات Flowchart/Graph.
+            </div>
+
+            <div class="flex items-center gap-1.5 pt-1">
+              <button id="applyEdgeStyleBtn" type="button" class="btn btn-primary flex-1 text-xs py-1.5">
+                <i data-lucide="check" class="w-3.5 h-3.5"></i>
+                تطبيق اللون
+              </button>
+              <button id="resetEdgeStyleBtn" type="button" class="btn text-xs py-1.5 px-2.5" title="إزالة اللون">
+                <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                إزالة
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Embed Code Modal -->
+  <div id="embedModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop">
+    <div class="surface border rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-3.5 border-b flex items-center justify-between" style="border-color: var(--border);">
+        <div class="flex items-center gap-2">
+          <i data-lucide="code-2" class="w-5 h-5" style="color: var(--accent);"></i>
+          <h2 class="text-base font-bold">دمج المحرر (Pele) ضمن موقعك</h2>
+        </div>
+        <button id="closeEmbedModalBtn" class="btn btn-icon" aria-label="إغلاق">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-4 text-sm">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <label class="block">
+            <span class="block text-xs font-medium muted mb-1">ارتفاع الإطار (px)</span>
+            <input id="embedHeightInput" type="number" value="540" min="320" max="1400" class="select-input w-full" />
+          </label>
+          <label class="block">
+            <span class="block text-xs font-medium muted mb-1">المظهر الافتراضي</span>
+            <select id="embedThemeSelect" class="select-input w-full">
+              <option value="light">فاتح (light)</option>
+              <option value="dark">داكن (dark)</option>
+            </select>
+          </label>
+          <label class="flex items-center gap-2 pt-5 cursor-pointer select-none">
+            <input id="embedCompactCheck" type="checkbox" checked class="w-4 h-4 accent-blue-600" />
+            <span class="text-xs font-medium">الوضع المصغّر (embed=1)</span>
+          </label>
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-xs font-semibold">1. تضمين سريع عبر iframe</span>
+            <button id="copyIframeSnippetBtn" class="btn text-xs py-1 px-2">
+              <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+              نسخ الكود
+            </button>
+          </div>
+          <pre id="iframeSnippetCode" dir="ltr" class="code-font text-xs p-3 rounded-xl border overflow-x-auto surface-2 m-0"></pre>
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-xs font-semibold">2. تمرير الكود واستقبال SVG عبر postMessage</span>
+            <button id="copyPostMsgSnippetBtn" class="btn text-xs py-1 px-2">
+              <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+              نسخ الكود
+            </button>
+          </div>
+          <pre id="postMsgSnippetCode" dir="ltr" class="code-font text-xs p-3 rounded-xl border overflow-x-auto surface-2 m-0"></pre>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = "embeddable_pele_editor_state_v1";
+
+      const TEMPLATES = {
+        flowchart: `flowchart LR
+    A([بداية الطلب]) --> B{هل المستخدم مسجّل؟}
+    B -->|نعم| C[عرض لوحة التحكم]
+    B -->|لا| D[صفحة تسجيل الدخول]
+    D --> E[التحقق من البيانات]
+    E -->|صحيحة| C
+    E -->|خطأ| F[عرض رسالة خطأ]
+    F --> D
+    C --> G([نهاية])`,
+
+        sequence: `sequenceDiagram
+    autonumber
+    actor U as المستخدم
+    participant W as الموقع
+    participant A as الخادم API
+    participant D as قاعدة البيانات
+
+    U->>W: إرسال نموذج تسجيل الدخول
+    W->>A: POST /auth/login
+    A->>D: البحث عن الحساب
+    D-->>A: بيانات المستخدم
+    A-->>W: JWT Token
+    W-->>U: الدخول بنجاح`,
+
+        class: `classDiagram
+    class User {
+      +int id
+      +string name
+      +string email
+      +login() bool
+    }
+    class Order {
+      +int orderId
+      +date createdAt
+      +float total
+      +calculateTotal() float
+    }
+    class Product {
+      +int sku
+      +string title
+      +float price
+    }
+    User "1" --> "*" Order : يقدم
+    Order "*" -- "*" Product : يحتوي`,
+
+        state: `stateDiagram-v2
+    [*] --> مسودة
+    مسودة --> قيد_المراجعة : إرسال
+    قيد_المراجعة --> معتمد : موافقة
+    قيد_المراجعة --> مرفوض : رفض
+    مرفوض --> مسودة : تعديل
+    معتمد --> منشور : نشر
+    منشور --> [*]`,
+
+        er: `erDiagram
+    CUSTOMER ||--o{ ORDER : places
+    ORDER ||--|{ LINE_ITEM : contains
+    PRODUCT ||--o{ LINE_ITEM : referenced_in
+
+    CUSTOMER {
+      int id PK
+      string full_name
+      string email
+    }
+    ORDER {
+      int id PK
+      date order_date
+      string status
+    }
+    PRODUCT {
+      int id PK
+      string name
+      float price
+    }`,
+
+        gantt: `gantt
+    title خطة إطلاق الموقع الجديد
+    dateFormat YYYY-MM-DD
+    section التخطيط
+    تحليل المتطلبات      :a1, 2026-01-01, 5d
+    تصميم الواجهات       :a2, after a1, 7d
+    section التطوير
+    تطوير الواجهة الأمامية :b1, after a2, 10d
+    تطوير الخادم API     :b2, after a2, 10d
+    section الإطلاق
+    الاختبار والمراجعة    :c1, after b1, 4d
+    النشر النهائي        :milestone, after c1, 0d`,
+
+        pie: `pie showData
+    title توزيع مصادر الزيارات
+    "البحث العضوي" : 45
+    "مباشر" : 25
+    "وسائل التواصل" : 18
+    "إحالات خارجية" : 12`,
+
+        mindmap: `mindmap
+  root((مشروع ويب))
+    الواجهة الأمامية
+      HTML / CSS
+      JavaScript
+      إمكانية الوصول
+    الخادم والبيانات
+      REST API
+      قاعدة البيانات
+      الأمان
+    التشغيل والنشر
+      الاستضافة
+      المراقبة
+      النسخ الاحتياطي`
+      };
+
+      // DOM refs
+      const codeInput = document.getElementById("codeInput");
+      const lineNumbers = document.getElementById("lineNumbers");
+      const previewFrame = document.getElementById("previewFrame");
+      const previewCanvas = document.getElementById("previewCanvas");
+      const previewViewport = document.getElementById("previewViewport");
+      const previewStage = document.getElementById("previewStage");
+      const errorBanner = document.getElementById("errorBanner");
+      const errorMessage = document.getElementById("errorMessage");
+      const statusDot = document.getElementById("statusDot");
+      const statusText = document.getElementById("statusText");
+      const editorStats = document.getElementById("editorStats");
+      const renderTimeStats = document.getElementById("renderTimeStats");
+      const templateSelect = document.getElementById("templateSelect");
+      const diagramThemeSelect = document.getElementById("diagramThemeSelect");
+      const toggleUiThemeBtn = document.getElementById("toggleUiThemeBtn");
+      const uiThemeIcon = document.getElementById("uiThemeIcon");
+      const toggleEmbedModeBtn = document.getElementById("toggleEmbedModeBtn");
+      const exitEmbedBtn = document.getElementById("exitEmbedBtn");
+      const openEmbedModalBtn = document.getElementById("openEmbedModalBtn");
+      const closeEmbedModalBtn = document.getElementById("closeEmbedModalBtn");
+      const embedModal = document.getElementById("embedModal");
+      const embedHeightInput = document.getElementById("embedHeightInput");
+      const embedThemeSelect = document.getElementById("embedThemeSelect");
+      const embedCompactCheck = document.getElementById("embedCompactCheck");
+      const iframeSnippetCode = document.getElementById("iframeSnippetCode");
+      const postMsgSnippetCode = document.getElementById("postMsgSnippetCode");
+      const copyIframeSnippetBtn = document.getElementById("copyIframeSnippetBtn");
+      const copyPostMsgSnippetBtn = document.getElementById("copyPostMsgSnippetBtn");
+      const copyCodeBtn = document.getElementById("copyCodeBtn");
+      const copySvgBtn = document.getElementById("copySvgBtn");
+      const downloadSvgBtn = document.getElementById("downloadSvgBtn");
+      const downloadPngBtn = document.getElementById("downloadPngBtn");
+      const downloadMmdBtn = document.getElementById("downloadMmdBtn");
+      const resetCodeBtn = document.getElementById("resetCodeBtn");
+      const zoomInBtn = document.getElementById("zoomInBtn");
+      const zoomOutBtn = document.getElementById("zoomOutBtn");
+      const zoomResetBtn = document.getElementById("zoomResetBtn");
+      const zoomLabel = document.getElementById("zoomLabel");
+      const deviceWidthGroup = document.getElementById("deviceWidthGroup");
+      const resizer = document.getElementById("resizer");
+      const editorPane = document.getElementById("editorPane");
+      const previewPane = document.getElementById("previewPane");
+      const workspace = document.getElementById("workspace");
+      const mobileTabEditor = document.getElementById("mobileTabEditor");
+      const mobileTabPreview = document.getElementById("mobileTabPreview");
+      const toastEl = document.getElementById("toast");
+
+      const toggleArrowPanelBtn = document.getElementById("toggleArrowPanelBtn");
+      const arrowPanel = document.getElementById("arrowPanel");
+      const closeArrowPanelBtn = document.getElementById("closeArrowPanelBtn");
+      const directionButtons = document.getElementById("directionButtons");
+      const arrowCurveSelect = document.getElementById("arrowCurveSelect");
+      const rankSpacingSlider = document.getElementById("rankSpacingSlider");
+      const rankSpacingVal = document.getElementById("rankSpacingVal");
+      const nodeSpacingSlider = document.getElementById("nodeSpacingSlider");
+      const nodeSpacingVal = document.getElementById("nodeSpacingVal");
+      const autoDirectionCheck = document.getElementById("autoDirectionCheck");
+      const embedLayoutConfigBtn = document.getElementById("embedLayoutConfigBtn");
+      const resetArrowLayoutBtn = document.getElementById("resetArrowLayoutBtn");
+
+      const nodeInspector = document.getElementById("nodeInspector");
+      const selectedNodeIdBadge = document.getElementById("selectedNodeIdBadge");
+      const selectedNodeLabel = document.getElementById("selectedNodeLabel");
+      const closeNodeInspectorBtn = document.getElementById("closeNodeInspectorBtn");
+      const quickPalette = document.getElementById("quickPalette");
+      const nodeFillInput = document.getElementById("nodeFillInput");
+      const nodeFillHex = document.getElementById("nodeFillHex");
+      const nodeStrokeInput = document.getElementById("nodeStrokeInput");
+      const nodeStrokeHex = document.getElementById("nodeStrokeHex");
+      const nodeTextColorInput = document.getElementById("nodeTextColorInput");
+      const nodeTextColorHex = document.getElementById("nodeTextColorHex");
+      const nodeStrokeWidthSelect = document.getElementById("nodeStrokeWidthSelect");
+      const nodeStyleUnsupportedNote = document.getElementById("nodeStyleUnsupportedNote");
+      const applyNodeStyleBtn = document.getElementById("applyNodeStyleBtn");
+      const resetNodeStyleBtn = document.getElementById("resetNodeStyleBtn");
+
+      const edgeInspector = document.getElementById("edgeInspector");
+      const selectedEdgeBadge = document.getElementById("selectedEdgeBadge");
+      const selectedEdgeLabel = document.getElementById("selectedEdgeLabel");
+      const closeEdgeInspectorBtn = document.getElementById("closeEdgeInspectorBtn");
+      const edgeLengthButtons = document.getElementById("edgeLengthButtons");
+      const edgeTypeButtons = document.getElementById("edgeTypeButtons");
+      const edgeColorInput = document.getElementById("edgeColorInput");
+      const edgeColorHex = document.getElementById("edgeColorHex");
+      const edgeWidthSelect = document.getElementById("edgeWidthSelect");
+      const edgeUnsupportedNote = document.getElementById("edgeUnsupportedNote");
+      const applyEdgeStyleBtn = document.getElementById("applyEdgeStyleBtn");
+      const resetEdgeStyleBtn = document.getElementById("resetEdgeStyleBtn");
+      const openAiPanelBtn = document.getElementById("openAiPanelBtn");
+      const aiPanel = document.getElementById("aiPanel");
+      const closeAiPanelBtn = document.getElementById("closeAiPanelBtn");
+      const aiQuickActions = document.getElementById("aiQuickActions");
+      const aiPromptInput = document.getElementById("aiPromptInput");
+      const aiStatusMsg = document.getElementById("aiStatusMsg");
+      const aiKeyBadge = document.getElementById("aiKeyBadge");
+      const sendAiPromptBtn = document.getElementById("sendAiPromptBtn");
+      const sendAiBtnText = document.getElementById("sendAiBtnText");
+
+      let hostHasGemini = false;
+      let pendingAiRequestId = null;
+
+      let currentSvg = "";
+      let renderCounter = 0;
+      let renderTimer = null;
+      let toastTimer = null;
+      let panX = 0, panY = 0, zoom = 1;
+      let isPanning = false;
+      let panStartX = 0, panStartY = 0;
+      let pointerDownX = 0, pointerDownY = 0;
+
+      let uiTheme = "light";
+      let diagramTheme = "default";
+      let arrowCurve = "basis";
+      let rankSpacing = 50;
+      let nodeSpacing = 50;
+      let autoDirection = true;
+      let previewDeviceWidth = "auto";
+
+      let selectedNodeId = null;
+      let selectedNodeEl = null;
+      let selectedEdgeIndex = null;
+      let selectedEdgeEl = null;
+      let visualOverrides = {};
+
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2000);
+      }
+
+      function copyText(text, successMsg) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(
+            () => showToast(successMsg),
+            () => fallbackCopy(text, successMsg)
+          );
+        } else {
+          fallbackCopy(text, successMsg);
+        }
+      }
+
+      function fallbackCopy(text, successMsg) {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand("copy"); showToast(successMsg); }
+        catch (e) { showToast("تعذّر النسخ تلقائياً"); }
+        document.body.removeChild(ta);
+      }
+
+      function safeLoadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          return raw ? JSON.parse(raw) : null;
+        } catch (e) { return null; }
+      }
+
+      function safeSaveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({
+            code: codeInput.value,
+            uiTheme, diagramTheme,
+            arrowCurve, rankSpacing, nodeSpacing, autoDirection
+          }));
+        } catch (e) {}
+      }
+
+      function applyUiTheme(theme) {
+        uiTheme = theme === "dark" ? "dark" : "light";
+        document.body.setAttribute("data-theme", uiTheme);
+        if (uiThemeIcon) {
+          uiThemeIcon.setAttribute("data-lucide", uiTheme === "dark" ? "sun" : "moon");
+          if (window.lucide) lucide.createIcons();
+        }
+        embedThemeSelect.value = uiTheme;
+        updateEmbedSnippets();
+      }
+
+      function applyDiagramThemeClass() {
+        previewCanvas.className = "";
+        if (diagramTheme && diagramTheme !== "default") {
+          previewCanvas.classList.add("pele-theme-" + diagramTheme);
+        }
+      }
+
+      function applyPreviewFrameWidth() {
+        if (previewDeviceWidth === "auto") {
+          previewFrame.style.width = "100%";
+          previewFrame.style.maxWidth = "100%";
+          previewFrame.classList.remove("device-framed");
+        } else {
+          const w = Number(previewDeviceWidth);
+          previewFrame.style.width = w + "px";
+          previewFrame.style.maxWidth = "100%";
+          previewFrame.classList.add("device-framed");
+        }
+      }
+
+      function getEffectiveMaxWidth() {
+        if (previewDeviceWidth !== "auto") {
+          return Math.max(240, Number(previewDeviceWidth) - 32);
+        }
+        const w = previewViewport.clientWidth || window.innerWidth || 640;
+        return Math.max(240, w - 40);
+      }
+
+      function updateLineNumbers() {
+        const text = codeInput.value;
+        const count = text.split("\n").length;
+        const lines = [];
+        for (let i = 1; i <= count; i++) lines.push(i);
+        lineNumbers.textContent = lines.join("\n");
+        editorStats.textContent = count + " سطر • " + text.length + " حرف";
+      }
+
+      function setStatus(type, label) {
+        statusText.textContent = label;
+        const dot = statusDot.querySelector("span");
+        statusDot.className = "inline-flex items-center gap-1 text-[11px] px-1.5 py-0.5 rounded-full font-medium";
+        if (type === "ok") {
+          statusDot.classList.add("bg-emerald-500/15", "text-emerald-600");
+          dot.className = "w-1.5 h-1.5 rounded-full bg-emerald-500";
+        } else if (type === "error") {
+          statusDot.classList.add("bg-red-500/15", "text-red-600");
+          dot.className = "w-1.5 h-1.5 rounded-full bg-red-500";
+        } else {
+          statusDot.classList.add("bg-amber-500/15", "text-amber-600");
+          dot.className = "w-1.5 h-1.5 rounded-full bg-amber-500";
+        }
+      }
+
+      function isFlowchartCode(code) {
+        const firstLine = code.trim().split(/\r?\n/).find(l => l.trim() && !l.trim().startsWith("%%")) || "";
+        return /^(flowchart|graph)\b/i.test(firstLine.trim());
+      }
+
+      function escapeRegex(str) {
+        return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      }
+
+      function rgbToHex(rgb) {
+        if (!rgb) return null;
+        if (rgb.startsWith("#")) {
+          if (rgb.length === 4) return "#" + rgb[1] + rgb[1] + rgb[2] + rgb[2] + rgb[3] + rgb[3];
+          return rgb.slice(0, 7).toLowerCase();
+        }
+        const m = rgb.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/i);
+        if (!m) return null;
+        const toHex = (n) => Number(n).toString(16).padStart(2, "0");
+        return "#" + toHex(m[1]) + toHex(m[2]) + toHex(m[3]);
+      }
+
+      function renderDiagram() {
+        const code = codeInput.value.trim();
+        if (!code) {
+          previewCanvas.innerHTML = `<div class="text-sm muted text-center p-6">اكتب كود المخطط في المحرر أو اختر قالباً جاهزاً.</div>`;
+          currentSvg = "";
+          errorBanner.classList.add("hidden");
+          setStatus("ok", "فارغ");
+          renderTimeStats.textContent = "0 ms";
+          return;
+        }
+        if (!window.pele || typeof window.pele.render !== "function") {
+          errorMessage.textContent = "تعذّر تحميل مكتبة Pele (pele.run). تحقق من الاتصال بالإنترنت.";
+          errorBanner.classList.remove("hidden");
+          setStatus("error", "خطأ تحميل");
+          return;
+        }
+
+        const t0 = performance.now();
+        try {
+          applyDiagramThemeClass();
+          const maxWidth = getEffectiveMaxWidth();
+          const fontFamily = getComputedStyle(previewCanvas).fontFamily || "Inter, sans-serif";
+          const result = window.pele.render(code, {
+            idPrefix: "pele-ed-" + (++renderCounter),
+            responsive: true,
+            maxWidth: maxWidth,
+            autoDirection: autoDirection,
+            directionBreakpoint: 640,
+            padding: 18,
+            fontFamily: fontFamily,
+            config: {
+              flowchart: {
+                curve: arrowCurve,
+                rankSpacing: rankSpacing,
+                nodeSpacing: nodeSpacing
+              }
+            }
+          });
+          const elapsed = (performance.now() - t0).toFixed(2);
+          renderTimeStats.textContent = elapsed + " ms";
+          currentSvg = result.svg;
+          previewCanvas.innerHTML = currentSvg;
+          applyVisualOverridesToSvg();
+          reapplySelectedHighlight();
+          reapplySelectedEdgeHighlight();
+          errorBanner.classList.add("hidden");
+          setStatus("ok", "محدّث");
+
+          try {
+            if (window.parent && window.parent !== window) {
+              window.parent.postMessage({ type: "mermaid:rendered", code, svg: currentSvg }, "*");
+            }
+          } catch (e) {}
+        } catch (err) {
+          const msg = (err && err.message) ? String(err.message) : "تحقق من صحة صياغة المخطط.";
+          errorMessage.textContent = msg;
+          errorBanner.classList.remove("hidden");
+          setStatus("error", "خطأ صياغة");
+        }
+      }
+
+      function scheduleRender() {
+        updateLineNumbers();
+        safeSaveState();
+        clearTimeout(renderTimer);
+        renderTimer = setTimeout(renderDiagram, 40);
+      }
+
+      // Node selection & styling helpers (Pele uses .pele-node with data-id)
+      function extractNodeId(nodeEl) {
+        if (!nodeEl) return null;
+        return nodeEl.getAttribute("data-id") || nodeEl.getAttribute("id") || null;
+      }
+
+      function parseExistingStyleFromCode(code, nodeId) {
+        const re = new RegExp("^\\s*style\\s+" + escapeRegex(nodeId) + "\\s+(.+)$", "m");
+        const m = code.match(re);
+        if (!m) return null;
+        const props = {};
+        m[1].split(",").forEach(part => {
+          const idx = part.indexOf(":");
+          if (idx > -1) props[part.slice(0, idx).trim().toLowerCase()] = part.slice(idx + 1).trim();
+        });
+        return props;
+      }
+
+      function syncColorHexLabels() {
+        nodeFillHex.textContent = nodeFillInput.value.toLowerCase();
+        nodeStrokeHex.textContent = nodeStrokeInput.value.toLowerCase();
+        nodeTextColorHex.textContent = nodeTextColorInput.value.toLowerCase();
+      }
+
+      function clearSelection() {
+        selectedNodeId = null;
+        selectedNodeEl = null;
+        selectedEdgeIndex = null;
+        selectedEdgeEl = null;
+        previewCanvas.querySelectorAll(".pele-node-selected").forEach(el => el.classList.remove("pele-node-selected"));
+        previewCanvas.querySelectorAll(".pele-edge-selected").forEach(el => el.classList.remove("pele-edge-selected"));
+        nodeInspector.classList.add("hidden");
+        edgeInspector.classList.add("hidden");
+      }
+
+      function reapplySelectedHighlight() {
+        if (!selectedNodeId) return;
+        let found = null;
+        previewCanvas.querySelectorAll(".pele-node").forEach(el => {
+          el.classList.remove("pele-node-selected");
+          if (extractNodeId(el) === selectedNodeId) {
+            el.classList.add("pele-node-selected");
+            found = el;
+          }
+        });
+        selectedNodeEl = found;
+        if (!found) {
+          nodeInspector.classList.add("hidden");
+          selectedNodeId = null;
+        }
+      }
+
+      function applyStyleToNodeDom(nodeEl, styleObj) {
+        if (!nodeEl || !styleObj) return;
+        nodeEl.querySelectorAll("rect, polygon, circle, ellipse, path").forEach(s => {
+          if (s.closest(".pele-label")) return;
+          if (styleObj.fill) s.style.fill = styleObj.fill;
+          if (styleObj.stroke) s.style.stroke = styleObj.stroke;
+          if (styleObj.strokeWidth) s.style.strokeWidth = styleObj.strokeWidth + "px";
+        });
+        if (styleObj.color) {
+          nodeEl.querySelectorAll("text, tspan, .pele-label").forEach(t => {
+            t.style.fill = styleObj.color;
+          });
+        }
+      }
+
+      function applyVisualOverridesToSvg() {
+        Object.keys(visualOverrides).forEach(id => {
+          previewCanvas.querySelectorAll(".pele-node").forEach(el => {
+            if (extractNodeId(el) === id) applyStyleToNodeDom(el, visualOverrides[id]);
+          });
+        });
+      }
+
+      function selectNode(nodeEl) {
+        const id = extractNodeId(nodeEl);
+        if (!id) return;
+        edgeInspector.classList.add("hidden");
+        selectedEdgeIndex = null;
+        selectedEdgeEl = null;
+        previewCanvas.querySelectorAll(".pele-edge-selected").forEach(el => el.classList.remove("pele-edge-selected"));
+        previewCanvas.querySelectorAll(".pele-node-selected").forEach(el => el.classList.remove("pele-node-selected"));
+        nodeEl.classList.add("pele-node-selected");
+        selectedNodeId = id;
+        selectedNodeEl = nodeEl;
+
+        const labelText = (nodeEl.textContent || "").trim().replace(/\s+/g, " ");
+        selectedNodeIdBadge.textContent = id;
+        selectedNodeLabel.textContent = labelText || "عنصر بدون نص";
+
+        const isFlow = isFlowchartCode(codeInput.value);
+        nodeStyleUnsupportedNote.classList.toggle("hidden", isFlow);
+
+        const existing = isFlow ? parseExistingStyleFromCode(codeInput.value, id) : visualOverrides[id];
+        let fill = "#dbeafe", stroke = "#2563eb", color = "#1e3a8a", strokeWidth = "2";
+        if (existing) {
+          fill = rgbToHex(existing.fill) || fill;
+          stroke = rgbToHex(existing.stroke) || stroke;
+          color = rgbToHex(existing.color) || color;
+          const sw = existing["stroke-width"] || existing.strokeWidth;
+          if (sw) strokeWidth = String(parseInt(sw, 10) || 2);
+        } else {
+          const shapeEl = nodeEl.querySelector("rect, polygon, circle, ellipse, path");
+          if (shapeEl) {
+            const cs = getComputedStyle(shapeEl);
+            fill = rgbToHex(cs.fill) || fill;
+            stroke = rgbToHex(cs.stroke) || stroke;
+          }
+          const txtEl = nodeEl.querySelector(".pele-label, text");
+          if (txtEl) {
+            color = rgbToHex(getComputedStyle(txtEl).fill) || color;
+          }
+        }
+
+        nodeFillInput.value = fill;
+        nodeStrokeInput.value = stroke;
+        nodeTextColorInput.value = color;
+        nodeStrokeWidthSelect.value = ["1", "2", "3", "4"].includes(strokeWidth) ? strokeWidth : "2";
+        syncColorHexLabels();
+        nodeInspector.classList.remove("hidden");
+        if (window.lucide) lucide.createIcons();
+      }
+
+      function applyStyleToSelectedNode(styleObj) {
+        if (!selectedNodeId) return;
+        const { fill, stroke, color } = styleObj;
+        const strokeWidth = styleObj.strokeWidth || "2";
+        if (isFlowchartCode(codeInput.value)) {
+          const styleLine = `    style ${selectedNodeId} fill:${fill},stroke:${stroke},stroke-width:${strokeWidth}px,color:${color}`;
+          const re = new RegExp("^\\s*style\\s+" + escapeRegex(selectedNodeId) + "\\s+.*$", "m");
+          if (re.test(codeInput.value)) {
+            codeInput.value = codeInput.value.replace(re, styleLine);
+          } else {
+            codeInput.value = codeInput.value.replace(/\s+$/, "") + "\n" + styleLine;
+          }
+          delete visualOverrides[selectedNodeId];
+          updateLineNumbers();
+          safeSaveState();
+          renderDiagram();
+          showToast(`تم تلوين الشكل ${selectedNodeId}`);
+        } else {
+          visualOverrides[selectedNodeId] = { fill, stroke, color, strokeWidth };
+          applyStyleToNodeDom(selectedNodeEl, visualOverrides[selectedNodeId]);
+          const svgEl = previewCanvas.querySelector("svg");
+          if (svgEl) currentSvg = new XMLSerializer().serializeToString(svgEl);
+          showToast("تم تطبيق اللون على المعاينة");
+        }
+      }
+
+      function removeStyleFromSelectedNode() {
+        if (!selectedNodeId) return;
+        if (isFlowchartCode(codeInput.value)) {
+          const re = new RegExp("\\n?[ \\t]*style\\s+" + escapeRegex(selectedNodeId) + "\\s+[^\\n]*", "g");
+          codeInput.value = codeInput.value.replace(re, "").replace(/\s+$/, "");
+          delete visualOverrides[selectedNodeId];
+          updateLineNumbers();
+          safeSaveState();
+          renderDiagram();
+          showToast(`تمت إزالة تنسيق الشكل ${selectedNodeId}`);
+        } else {
+          delete visualOverrides[selectedNodeId];
+          renderDiagram();
+          showToast("تمت إزالة اللون المخصّص");
+        }
+      }
+
+      // Edge (Arrow) & Layout helpers
+      function getCurrentDirection() {
+        const m = codeInput.value.match(/^\s*(?:flowchart|graph)\s+(TD|TB|BT|LR|RL)\b/m);
+        if (!m) return "TD";
+        return m[1] === "TB" ? "TD" : m[1];
+      }
+
+      function syncArrowPanelControls() {
+        const dir = getCurrentDirection();
+        directionButtons.querySelectorAll(".seg-btn").forEach(btn => {
+          btn.classList.toggle("active", btn.dataset.dir === dir);
+        });
+        arrowCurveSelect.value = arrowCurve;
+        rankSpacingSlider.value = rankSpacing;
+        rankSpacingVal.textContent = rankSpacing + "px";
+        nodeSpacingSlider.value = nodeSpacing;
+        nodeSpacingVal.textContent = nodeSpacing + "px";
+        autoDirectionCheck.checked = autoDirection;
+      }
+
+      function setDiagramDirection(dir) {
+        if (!isFlowchartCode(codeInput.value)) {
+          showToast("تغيير الاتجاه متاح لمخططات Flowchart/Graph");
+          return;
+        }
+        const re = /^(\s*(?:flowchart|graph)\s+)(?:TD|TB|BT|LR|RL)\b/m;
+        if (re.test(codeInput.value)) {
+          codeInput.value = codeInput.value.replace(re, `$1${dir}`);
+        } else {
+          codeInput.value = codeInput.value.replace(/^(\s*(?:flowchart|graph)\b)/m, `$1 ${dir}`);
+        }
+        syncArrowPanelControls();
+        updateLineNumbers();
+        safeSaveState();
+        renderDiagram();
+        showToast(`تم تغيير الاتجاه إلى ${dir}`);
+      }
+
+      function embedLayoutConfigInCode() {
+        const initDirective = `%%{init: {'flowchart': {'curve': '${arrowCurve}', 'rankSpacing': ${rankSpacing}, 'nodeSpacing': ${nodeSpacing}}}}%%`;
+        const re = /^\s*%%\{init:[\s\S]*?\}%%\s*\n?/;
+        if (re.test(codeInput.value)) {
+          codeInput.value = codeInput.value.replace(re, initDirective + "\n");
+        } else {
+          codeInput.value = initDirective + "\n" + codeInput.value;
+        }
+        updateLineNumbers();
+        safeSaveState();
+        renderDiagram();
+        showToast("تم تضمين إعدادات الأسهم داخل الكود");
+      }
+
+      function getFlowchartEdges() {
+        return Array.from(previewCanvas.querySelectorAll("svg .pele-edge"));
+      }
+
+      function findEdgeLineMatches(code) {
+        const lines = code.split(/\r?\n/);
+        const edgeRe = /(<-->|<==>|<-\\.->|={2,}>|={3,}|-{2,}>|-{3,}|-\.{1,4}->|-\.{1,4}-)/;
+        const matches = [];
+        for (let i = 0; i < lines.length; i++) {
+          const line = lines[i];
+          const trimmed = line.trim();
+          if (!trimmed || trimmed.startsWith("%%") || /^(style|linkStyle|classDef|class|click|subgraph|end|direction|flowchart|graph)\b/i.test(trimmed)) continue;
+          const m = line.match(edgeRe);
+          if (m) matches.push({ lineIndex: i, operator: m[1], matchIndex: m.index });
+        }
+        return matches;
+      }
+
+      function classifyArrow(op) {
+        let type = "solid", len = 1;
+        if (op.startsWith("<") && op.endsWith(">")) {
+          type = "both";
+          len = Math.max(1, Math.min(4, (op.match(/-/g) || []).length - 1));
+        } else if (op.includes(".")) {
+          type = "dotted";
+          len = Math.max(1, Math.min(4, (op.match(/\./g) || []).length));
+        } else if (op.includes("=")) {
+          type = "thick";
+          len = Math.max(1, Math.min(4, (op.match(/=/g) || []).length - 1));
+        } else if (!op.endsWith(">")) {
+          type = "line";
+          len = Math.max(1, Math.min(4, (op.match(/-/g) || []).length - 2));
+        } else {
+          type = "solid";
+          len = Math.max(1, Math.min(4, (op.match(/-/g) || []).length - 1));
+        }
+        return { type, len };
+      }
+
+      function buildArrowOperator(type, len) {
+        const n = Math.max(1, Math.min(4, Number(len) || 1));
+        if (type === "thick") return "=".repeat(n + 1) + ">";
+        if (type === "dotted") return "-" + ".".repeat(n) + "->";
+        if (type === "line") return "-".repeat(n + 2);
+        if (type === "both") return "<" + "-".repeat(n + 1) + ">";
+        return "-".repeat(n + 1) + ">";
+      }
+
+      function syncEdgeInspectorButtons(op) {
+        const info = classifyArrow(op || "-->");
+        edgeLengthButtons.querySelectorAll(".seg-btn").forEach(btn => {
+          btn.classList.toggle("active", Number(btn.dataset.len) === info.len);
+        });
+        edgeTypeButtons.querySelectorAll(".seg-btn").forEach(btn => {
+          btn.classList.toggle("active", btn.dataset.arrow === info.type);
+        });
+      }
+
+      function parseExistingLinkStyle(code, edgeIndex) {
+        const re = new RegExp("^\\s*linkStyle\\s+" + edgeIndex + "\\s+(.+)$", "m");
+        const m = code.match(re);
+        if (!m) return null;
+        const props = {};
+        m[1].replace(/;\s*$/, "").split(",").forEach(part => {
+          const idx = part.indexOf(":");
+          if (idx > -1) props[part.slice(0, idx).trim().toLowerCase()] = part.slice(idx + 1).trim();
+        });
+        return props;
+      }
+
+      function selectEdge(edgeEl) {
+        const edges = getFlowchartEdges();
+        const idx = edges.indexOf(edgeEl);
+        if (idx === -1) return;
+
+        clearSelection();
+        edgeEl.classList.add("pele-edge-selected");
+        selectedEdgeIndex = idx;
+        selectedEdgeEl = edgeEl;
+
+        const isFlow = isFlowchartCode(codeInput.value);
+        edgeUnsupportedNote.classList.toggle("hidden", isFlow);
+        selectedEdgeBadge.textContent = "#" + idx;
+
+        const matches = isFlow ? findEdgeLineMatches(codeInput.value) : [];
+        const match = matches[idx];
+        const lineText = match ? codeInput.value.split(/\r?\n/)[match.lineIndex].trim() : "";
+        selectedEdgeLabel.textContent = lineText || `سهم رقم ${idx}`;
+
+        if (isFlow) {
+          syncEdgeInspectorButtons(match ? match.operator : "-->");
+          const existing = parseExistingLinkStyle(codeInput.value, idx);
+          if (existing) {
+            edgeColorInput.value = rgbToHex(existing.stroke) || "#334155";
+            const sw = existing["stroke-width"];
+            edgeWidthSelect.value = sw ? String(parseInt(sw, 10) || 2) : "2";
+          } else {
+            const p = edgeEl.querySelector("path");
+            edgeColorInput.value = (p && rgbToHex(getComputedStyle(p).stroke)) || "#334155";
+            edgeWidthSelect.value = "2";
+          }
+          edgeColorHex.textContent = edgeColorInput.value.toLowerCase();
+        }
+        edgeInspector.classList.remove("hidden");
+        if (window.lucide) lucide.createIcons();
+      }
+
+      function updateSelectedEdgeOperator(newType, newLen) {
+        if (selectedEdgeIndex === null || !isFlowchartCode(codeInput.value)) return;
+        const lines = codeInput.value.split(/\r?\n/);
+        const matches = findEdgeLineMatches(codeInput.value);
+        const target = matches[selectedEdgeIndex];
+        if (!target) {
+          showToast("تعذّر العثور على سطر السهم في الكود");
+          return;
+        }
+        const cur = classifyArrow(target.operator);
+        const newOp = buildArrowOperator(newType || cur.type, newLen || cur.len);
+        const line = lines[target.lineIndex];
+        lines[target.lineIndex] = line.slice(0, target.matchIndex) + newOp + line.slice(target.matchIndex + target.operator.length);
+        codeInput.value = lines.join("\n");
+        syncEdgeInspectorButtons(newOp);
+        updateLineNumbers();
+        safeSaveState();
+        renderDiagram();
+      }
+
+      function applyStyleToSelectedEdge() {
+        if (selectedEdgeIndex === null) return;
+        const color = edgeColorInput.value;
+        const width = edgeWidthSelect.value;
+        if (isFlowchartCode(codeInput.value)) {
+          const styleLine = `    linkStyle ${selectedEdgeIndex} stroke:${color},stroke-width:${width}px;`;
+          const re = new RegExp("^\\s*linkStyle\\s+" + selectedEdgeIndex + "\\s+.*$", "m");
+          if (re.test(codeInput.value)) {
+            codeInput.value = codeInput.value.replace(re, styleLine);
+          } else {
+            codeInput.value = codeInput.value.replace(/\s+$/, "") + "\n" + styleLine;
+          }
+          updateLineNumbers();
+          safeSaveState();
+          renderDiagram();
+          showToast(`تم تنسيق السهم #${selectedEdgeIndex}`);
+        } else if (selectedEdgeEl) {
+          selectedEdgeEl.querySelectorAll("path").forEach(p => {
+            p.style.stroke = color;
+            p.style.strokeWidth = width + "px";
+          });
+          showToast("تم تطبيق اللون على المعاينة");
+        }
+      }
+
+      function removeStyleFromSelectedEdge() {
+        if (selectedEdgeIndex === null || !isFlowchartCode(codeInput.value)) return;
+        const re = new RegExp("\\n?[ \\t]*linkStyle\\s+" + selectedEdgeIndex + "\\s+[^\\n]*", "g");
+        codeInput.value = codeInput.value.replace(re, "").replace(/\s+$/, "");
+        updateLineNumbers();
+        safeSaveState();
+        renderDiagram();
+        showToast(`تمت إزالة تنسيق السهم #${selectedEdgeIndex}`);
+      }
+
+      function reapplySelectedEdgeHighlight() {
+        if (selectedEdgeIndex === null) return;
+        const edges = getFlowchartEdges();
+        if (edges[selectedEdgeIndex]) {
+          edges[selectedEdgeIndex].classList.add("pele-edge-selected");
+          selectedEdgeEl = edges[selectedEdgeIndex];
+        } else {
+          selectedEdgeIndex = null;
+          selectedEdgeEl = null;
+          edgeInspector.classList.add("hidden");
+        }
+      }
+
+      function applyTransform() {
+        previewStage.style.transform = `translate(${panX}px, ${panY}px) scale(${zoom})`;
+        zoomLabel.textContent = Math.round(zoom * 100) + "%";
+      }
+
+      function resetView() {
+        panX = 0; panY = 0; zoom = 1;
+        applyTransform();
+      }
+
+      function downloadBlob(blob, filename) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+
+      function exportPng() {
+        const svgEl = previewCanvas.querySelector("svg");
+        if (!svgEl) return showToast("لا يوجد مخطط للتصدير");
+        const clone = svgEl.cloneNode(true);
+        const rect = svgEl.getBoundingClientRect();
+        const width = Math.max(Math.ceil(rect.width), 300);
+        const height = Math.max(Math.ceil(rect.height), 200);
+        clone.setAttribute("width", width);
+        clone.setAttribute("height", height);
+        const svgData = new XMLSerializer().serializeToString(clone);
+        const url = URL.createObjectURL(new Blob([svgData], { type: "image/svg+xml;charset=utf-8" }));
+        const img = new Image();
+        img.onload = function () {
+          const scale = 2, pad = 24;
+          const canvas = document.createElement("canvas");
+          canvas.width = (width + pad * 2) * scale;
+          canvas.height = (height + pad * 2) * scale;
+          const ctx = canvas.getContext("2d");
+          ctx.scale(scale, scale);
+          ctx.fillStyle = (diagramTheme === "dark" || uiTheme === "dark") ? "#0f172a" : "#ffffff";
+          ctx.fillRect(0, 0, width + pad * 2, height + pad * 2);
+          ctx.drawImage(img, pad, pad, width, height);
+          URL.revokeObjectURL(url);
+          canvas.toBlob((blob) => {
+            if (blob) { downloadBlob(blob, "pele-diagram.png"); showToast("تم تنزيل صورة PNG"); }
+          }, "image/png");
+        };
+        img.onerror = function () {
+          URL.revokeObjectURL(url);
+          showToast("تعذّر تحويل SVG إلى PNG — استخدم SVG");
+        };
+        img.src = url;
+      }
+
+      function updateEmbedSnippets() {
+        const h = parseInt(embedHeightInput.value, 10) || 540;
+        const th = embedThemeSelect.value || "light";
+        const params = [];
+        if (embedCompactCheck.checked) params.push("embed=1");
+        if (th === "dark") params.push("theme=dark");
+        const query = params.length ? "?" + params.join("&") : "";
+
+        iframeSnippetCode.textContent = `<iframe
+  id="peleEditorFrame"
+  src="/mermaid-editor.html${query}"
+  width="100%"
+  height="${h}"
+  style="border: 1px solid #e2e8f0; border-radius: 12px;"
+  title="محرر Pele للمخططات"
+></iframe>`;
+
+        postMsgSnippetCode.textContent = `const frame = document.getElementById('peleEditorFrame');
+
+frame.contentWindow.postMessage({
+  type: 'mermaid:setCode',
+  code: 'flowchart LR\\n  A[بداية] --> B[نهاية]',
+  theme: '${th}'
+}, '*');
+
+window.addEventListener('message', (event) => {
+  if (event.data?.type === 'mermaid:rendered') {
+    console.log('SVG:', event.data.svg);
+  }
+});`;
+      }
+
+      function setEmbedMode(enabled) {
+        document.body.classList.toggle("embed-mode", enabled);
+        exitEmbedBtn.classList.toggle("hidden", !enabled);
+      }
+
+      // Event Listeners
+      codeInput.addEventListener("input", scheduleRender);
+      codeInput.addEventListener("scroll", () => { lineNumbers.scrollTop = codeInput.scrollTop; });
+      codeInput.addEventListener("keydown", (e) => {
+        if (e.key === "Tab") {
+          e.preventDefault();
+          const s = codeInput.selectionStart, end = codeInput.selectionEnd;
+          codeInput.value = codeInput.value.substring(0, s) + "  " + codeInput.value.substring(end);
+          codeInput.selectionStart = codeInput.selectionEnd = s + 2;
+          scheduleRender();
+        }
+      });
+
+      templateSelect.addEventListener("change", () => {
+        const key = templateSelect.value;
+        if (key && TEMPLATES[key]) {
+          codeInput.value = TEMPLATES[key];
+          templateSelect.value = "";
+          visualOverrides = {};
+          clearSelection();
+          resetView();
+          syncArrowPanelControls();
+          scheduleRender();
+          showToast("تم تحميل القالب");
+        }
+      });
+
+      diagramThemeSelect.addEventListener("change", () => {
+        diagramTheme = diagramThemeSelect.value;
+        safeSaveState();
+        renderDiagram();
+      });
+
+      toggleUiThemeBtn.addEventListener("click", () => {
+        applyUiTheme(uiTheme === "dark" ? "light" : "dark");
+        if (diagramTheme === "default" && uiTheme === "dark") {
+          diagramTheme = "dark";
+          diagramThemeSelect.value = "dark";
+        } else if (diagramTheme === "dark" && uiTheme === "light") {
+          diagramTheme = "default";
+          diagramThemeSelect.value = "default";
+        }
+        safeSaveState();
+        renderDiagram();
+      });
+
+      deviceWidthGroup.addEventListener("click", (e) => {
+        const btn = e.target.closest(".seg-btn");
+        if (!btn) return;
+        previewDeviceWidth = btn.dataset.width;
+        deviceWidthGroup.querySelectorAll(".seg-btn").forEach(b => b.classList.toggle("active", b === btn));
+        applyPreviewFrameWidth();
+        resetView();
+        renderDiagram();
+      });
+
+      toggleEmbedModeBtn.addEventListener("click", () => setEmbedMode(true));
+      exitEmbedBtn.addEventListener("click", () => setEmbedMode(false));
+
+      openEmbedModalBtn.addEventListener("click", () => { updateEmbedSnippets(); embedModal.classList.remove("hidden"); });
+      closeEmbedModalBtn.addEventListener("click", () => embedModal.classList.add("hidden"));
+      embedModal.addEventListener("click", (e) => { if (e.target === embedModal) embedModal.classList.add("hidden"); });
+      embedHeightInput.addEventListener("input", updateEmbedSnippets);
+      embedThemeSelect.addEventListener("change", updateEmbedSnippets);
+      embedCompactCheck.addEventListener("change", updateEmbedSnippets);
+
+      copyIframeSnippetBtn.addEventListener("click", () => copyText(iframeSnippetCode.textContent, "تم نسخ كود iframe"));
+      copyPostMsgSnippetBtn.addEventListener("click", () => copyText(postMsgSnippetCode.textContent, "تم نسخ كود postMessage"));
+
+      copyCodeBtn.addEventListener("click", () => copyText(codeInput.value, "تم نسخ الكود"));
+      copySvgBtn.addEventListener("click", () => currentSvg ? copyText(currentSvg, "تم نسخ كود SVG") : showToast("لا يوجد SVG لنسخه"));
+      downloadSvgBtn.addEventListener("click", () => {
+        if (!currentSvg) return showToast("لا يوجد SVG لتنزيله");
+        downloadBlob(new Blob([currentSvg], { type: "image/svg+xml;charset=utf-8" }), "pele-diagram.svg");
+        showToast("تم تنزيل SVG");
+      });
+      downloadPngBtn.addEventListener("click", exportPng);
+      downloadMmdBtn.addEventListener("click", () => {
+        downloadBlob(new Blob([codeInput.value], { type: "text/plain;charset=utf-8" }), "diagram.mmd");
+        showToast("تم تنزيل .mmd");
+      });
+      resetCodeBtn.addEventListener("click", () => {
+        codeInput.value = TEMPLATES.flowchart;
+        visualOverrides = {};
+        clearSelection();
+        resetView();
+        syncArrowPanelControls();
+        scheduleRender();
+        showToast("تمت إعادة التعيين");
+      });
+
+      zoomInBtn.addEventListener("click", () => { zoom = Math.min(zoom + 0.15, 3); applyTransform(); });
+      zoomOutBtn.addEventListener("click", () => { zoom = Math.max(zoom - 0.15, 0.3); applyTransform(); });
+      zoomResetBtn.addEventListener("click", resetView);
+
+      previewViewport.addEventListener("wheel", (e) => {
+        e.preventDefault();
+        zoom = Math.min(Math.max(zoom + (e.deltaY < 0 ? 0.1 : -0.1), 0.3), 3);
+        applyTransform();
+      }, { passive: false });
+
+      previewViewport.addEventListener("mousedown", (e) => {
+        if (e.target.closest("button") || e.target.closest("#nodeInspector") || e.target.closest("#edgeInspector") || e.target.closest("#arrowPanel") || e.target.closest("#aiPanel")) return;
+        isPanning = true;
+        pointerDownX = e.clientX;
+        pointerDownY = e.clientY;
+        panStartX = e.clientX - panX;
+        panStartY = e.clientY - panY;
+      });
+      window.addEventListener("mousemove", (e) => {
+        if (!isPanning) return;
+        panX = e.clientX - panStartX;
+        panY = e.clientY - panStartY;
+        applyTransform();
+      });
+      window.addEventListener("mouseup", (e) => {
+        if (!isPanning) return;
+        isPanning = false;
+        const moved = Math.hypot(e.clientX - pointerDownX, e.clientY - pointerDownY);
+        if (moved < 5) {
+          const nodeEl = e.target.closest ? e.target.closest("#previewCanvas svg .pele-node") : null;
+          const edgeEl = !nodeEl && e.target.closest ? e.target.closest("#previewCanvas svg .pele-edge") : null;
+          if (nodeEl) {
+            selectNode(nodeEl);
+          } else if (edgeEl) {
+            selectEdge(edgeEl);
+          } else if (!e.target.closest || (!e.target.closest("#nodeInspector") && !e.target.closest("#edgeInspector") && !e.target.closest("#arrowPanel") && !e.target.closest("#aiPanel"))) {
+            clearSelection();
+          }
+        }
+      });
+
+      // Inspector listeners
+      closeNodeInspectorBtn.addEventListener("click", clearSelection);
+      [nodeFillInput, nodeStrokeInput, nodeTextColorInput].forEach(inp => {
+        inp.addEventListener("input", () => {
+          syncColorHexLabels();
+          if (selectedNodeEl) {
+            applyStyleToNodeDom(selectedNodeEl, {
+              fill: nodeFillInput.value,
+              stroke: nodeStrokeInput.value,
+              color: nodeTextColorInput.value,
+              strokeWidth: nodeStrokeWidthSelect.value
+            });
+          }
+        });
+      });
+      nodeStrokeWidthSelect.addEventListener("change", () => {
+        if (selectedNodeId) {
+          applyStyleToSelectedNode({
+            fill: nodeFillInput.value, stroke: nodeStrokeInput.value,
+            color: nodeTextColorInput.value, strokeWidth: nodeStrokeWidthSelect.value
+          });
+        }
+      });
+      quickPalette.addEventListener("click", (e) => {
+        const sw = e.target.closest(".color-swatch");
+        if (!sw) return;
+        nodeFillInput.value = sw.dataset.fill;
+        nodeStrokeInput.value = sw.dataset.stroke;
+        nodeTextColorInput.value = sw.dataset.color;
+        syncColorHexLabels();
+        applyStyleToSelectedNode({
+          fill: sw.dataset.fill, stroke: sw.dataset.stroke,
+          color: sw.dataset.color, strokeWidth: nodeStrokeWidthSelect.value
+        });
+      });
+      applyNodeStyleBtn.addEventListener("click", () => {
+        applyStyleToSelectedNode({
+          fill: nodeFillInput.value, stroke: nodeStrokeInput.value,
+          color: nodeTextColorInput.value, strokeWidth: nodeStrokeWidthSelect.value
+        });
+      });
+      resetNodeStyleBtn.addEventListener("click", removeStyleFromSelectedNode);
+
+      // Arrow panel listeners
+      toggleArrowPanelBtn.addEventListener("click", () => {
+        syncArrowPanelControls();
+        arrowPanel.classList.toggle("hidden");
+        if (window.lucide) lucide.createIcons();
+      });
+      closeArrowPanelBtn.addEventListener("click", () => arrowPanel.classList.add("hidden"));
+      directionButtons.addEventListener("click", (e) => {
+        const btn = e.target.closest(".seg-btn");
+        if (btn) setDiagramDirection(btn.dataset.dir);
+      });
+      arrowCurveSelect.addEventListener("change", () => {
+        arrowCurve = arrowCurveSelect.value;
+        safeSaveState();
+        renderDiagram();
+      });
+      rankSpacingSlider.addEventListener("input", () => {
+        rankSpacing = Number(rankSpacingSlider.value);
+        rankSpacingVal.textContent = rankSpacing + "px";
+        safeSaveState();
+        renderDiagram();
+      });
+      nodeSpacingSlider.addEventListener("input", () => {
+        nodeSpacing = Number(nodeSpacingSlider.value);
+        nodeSpacingVal.textContent = nodeSpacing + "px";
+        safeSaveState();
+        renderDiagram();
+      });
+      autoDirectionCheck.addEventListener("change", () => {
+        autoDirection = autoDirectionCheck.checked;
+        safeSaveState();
+        renderDiagram();
+      });
+      embedLayoutConfigBtn.addEventListener("click", embedLayoutConfigInCode);
+      resetArrowLayoutBtn.addEventListener("click", () => {
+        arrowCurve = "basis";
+        rankSpacing = 50;
+        nodeSpacing = 50;
+        autoDirection = true;
+        syncArrowPanelControls();
+        safeSaveState();
+        renderDiagram();
+        showToast("تمت إعادة ضبط التخطيط");
+      });
+
+      // Edge inspector listeners
+      closeEdgeInspectorBtn.addEventListener("click", clearSelection);
+      edgeLengthButtons.addEventListener("click", (e) => {
+        const btn = e.target.closest(".seg-btn");
+        if (btn) updateSelectedEdgeOperator(null, Number(btn.dataset.len));
+      });
+      edgeTypeButtons.addEventListener("click", (e) => {
+        const btn = e.target.closest(".seg-btn");
+        if (btn) updateSelectedEdgeOperator(btn.dataset.arrow, null);
+      });
+      edgeColorInput.addEventListener("input", () => {
+        edgeColorHex.textContent = edgeColorInput.value.toLowerCase();
+        if (selectedEdgeEl) {
+          selectedEdgeEl.querySelectorAll("path").forEach(p => {
+            p.style.stroke = edgeColorInput.value;
+            p.style.strokeWidth = edgeWidthSelect.value + "px";
+          });
+        }
+      });
+      applyEdgeStyleBtn.addEventListener("click", applyStyleToSelectedEdge);
+      resetEdgeStyleBtn.addEventListener("click", removeStyleFromSelectedEdge);
+
+      // Resizer (RTL-aware)
+      let isResizing = false;
+      resizer.addEventListener("mousedown", () => {
+        isResizing = true;
+        resizer.classList.add("dragging");
+        document.body.style.cursor = "col-resize";
+      });
+      window.addEventListener("mousemove", (e) => {
+        if (!isResizing) return;
+        const rect = workspace.getBoundingClientRect();
+        const pct = ((rect.right - e.clientX) / rect.width) * 100;
+        editorPane.style.width = Math.min(Math.max(pct, 22), 72) + "%";
+      });
+      window.addEventListener("mouseup", () => {
+        if (!isResizing) return;
+        isResizing = false;
+        resizer.classList.remove("dragging");
+        document.body.style.cursor = "";
+        renderDiagram();
+      });
+
+      // Mobile tabs
+      mobileTabEditor.addEventListener("click", () => {
+        editorPane.classList.remove("pane-hidden-mobile");
+        previewPane.classList.add("pane-hidden-mobile");
+        mobileTabEditor.classList.add("btn-primary");
+        mobileTabPreview.classList.remove("btn-primary");
+      });
+      mobileTabPreview.addEventListener("click", () => {
+        previewPane.classList.remove("pane-hidden-mobile");
+        editorPane.classList.add("pane-hidden-mobile");
+        mobileTabPreview.classList.add("btn-primary");
+        mobileTabEditor.classList.remove("btn-primary");
+        renderDiagram();
+      });
+
+      // Automatically reflow diagram when preview container resizes (Pele responsive mode)
+      if (window.ResizeObserver) {
+        let lastWidth = 0;
+        const ro = new ResizeObserver(() => {
+          const w = previewViewport.clientWidth;
+          if (Math.abs(w - lastWidth) > 12) {
+            lastWidth = w;
+            if (previewDeviceWidth === "auto") {
+              renderDiagram();
+            }
+          }
+        });
+        ro.observe(previewViewport);
+      }
+
+      // Gemini AI Assistant via Nova host bridge (uses existing key without exposing it)
+      function setAiStatus(kind, text) {
+        if (!text) {
+          aiStatusMsg.classList.add("hidden");
+          aiStatusMsg.textContent = "";
+          return;
+        }
+        aiStatusMsg.textContent = text;
+        aiStatusMsg.className = "text-[11px] rounded-lg px-2.5 py-1.5 border";
+        if (kind === "error") {
+          aiStatusMsg.classList.add("bg-red-500/10", "border-red-500/30", "text-red-600");
+        } else if (kind === "ok") {
+          aiStatusMsg.classList.add("bg-emerald-500/10", "border-emerald-500/30", "text-emerald-600");
+        } else {
+          aiStatusMsg.classList.add("bg-purple-500/10", "border-purple-500/30", "text-purple-600");
+        }
+      }
+
+      function requestGeminiDiagram(promptText) {
+        const prompt = (promptText || "").trim();
+        if (!prompt) {
+          setAiStatus("error", "اكتب وصفاً للمخطط أو التعديل المطلوب أولاً.");
+          return;
+        }
+        if (!window.parent || window.parent === window || !hostHasGemini) {
+          setAiStatus("error", "استخدم زر «محرر بصري» من داخل مشروع نوفا ليستخدم مفتاح Gemini الحالي تلقائياً.");
+          return;
+        }
+        const reqId = "ai_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7);
+        pendingAiRequestId = reqId;
+        sendAiPromptBtn.disabled = true;
+        sendAiBtnText.textContent = "جارٍ التوليد...";
+        setAiStatus("busy", "يتواصل الآن مع Gemini باستخدام المفتاح الحالي...");
+
+        const currentErr = !errorBanner.classList.contains("hidden") ? errorMessage.textContent : "";
+        window.parent.postMessage({
+          type: "mermaid:aiGenerate",
+          requestId: reqId,
+          prompt,
+          currentCode: codeInput.value,
+          errorMessage: currentErr
+        }, "*");
+      }
+
+      openAiPanelBtn.addEventListener("click", () => {
+        aiPanel.classList.toggle("hidden");
+        if (!aiPanel.classList.contains("hidden")) {
+          aiKeyBadge.textContent = hostHasGemini
+            ? "متصل بمفتاح Gemini في نوفا"
+            : "يُفعَّل تلقائياً عند فتحه من داخل نوفا";
+          aiPromptInput.focus();
+          if (window.lucide) lucide.createIcons();
+        }
+      });
+      closeAiPanelBtn.addEventListener("click", () => aiPanel.classList.add("hidden"));
+      sendAiPromptBtn.addEventListener("click", () => requestGeminiDiagram(aiPromptInput.value));
+      aiPromptInput.addEventListener("keydown", (e) => {
+        if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+          e.preventDefault();
+          requestGeminiDiagram(aiPromptInput.value);
+        }
+      });
+      aiQuickActions.addEventListener("click", (e) => {
+        const btn = e.target.closest(".seg-btn");
+        if (!btn) return;
+        const p = btn.dataset.prompt || "";
+        aiPromptInput.value = p;
+        requestGeminiDiagram(p);
+      });
+
+      // postMessage API for embedding hosts (Nova & any iframe host)
+      window.addEventListener("message", (event) => {
+        const data = event.data;
+        if (!data || typeof data !== "object") return;
+        if (data.type === "mermaid:setCode" && typeof data.code === "string") {
+          if (data.aiAvailable) {
+            hostHasGemini = true;
+            aiKeyBadge.textContent = "متصل بمفتاح Gemini في نوفا";
+          }
+          codeInput.value = data.code;
+          if (typeof data.theme === "string") {
+            applyUiTheme(data.theme);
+            if (["default", "dark", "forest", "neutral", "rose"].includes(data.theme)) {
+              diagramTheme = data.theme;
+              diagramThemeSelect.value = diagramTheme;
+            }
+          }
+          visualOverrides = {};
+          clearSelection();
+          updateLineNumbers();
+          syncArrowPanelControls();
+          safeSaveState();
+          renderDiagram();
+        } else if (data.type === "mermaid:aiResult" && data.requestId === pendingAiRequestId) {
+          pendingAiRequestId = null;
+          sendAiPromptBtn.disabled = false;
+          sendAiBtnText.textContent = "توليد";
+          if (data.ok && typeof data.code === "string" && data.code.trim()) {
+            codeInput.value = data.code.trim();
+            visualOverrides = {};
+            clearSelection();
+            resetView();
+            updateLineNumbers();
+            syncArrowPanelControls();
+            safeSaveState();
+            renderDiagram();
+            setAiStatus("ok", "تم تحديث المخطط بنجاح!");
+            showToast("تم توليد المخطط عبر Gemini");
+          } else {
+            setAiStatus("error", data.error || "تعذّر توليد المخطط.");
+          }
+        } else if (data.type === "mermaid:requestCode") {
+          try {
+            if (window.parent && window.parent !== window) {
+              window.parent.postMessage({ type: "mermaid:code", code: codeInput.value, svg: currentSvg }, "*");
+            }
+          } catch (e) {}
+        }
+      });
+
+      // Init
+      const params = new URLSearchParams(window.location.search);
+      const saved = safeLoadState();
+      if (params.get("embed") === "1") setEmbedMode(true);
+
+      const initialUiTheme = params.get("theme") || (saved && saved.uiTheme) || "light";
+      diagramTheme = (saved && saved.diagramTheme) || (initialUiTheme === "dark" ? "dark" : "default");
+      diagramThemeSelect.value = diagramTheme;
+
+      if (saved) {
+        if (saved.arrowCurve) arrowCurve = saved.arrowCurve;
+        if (typeof saved.rankSpacing === "number") rankSpacing = saved.rankSpacing;
+        if (typeof saved.nodeSpacing === "number") nodeSpacing = saved.nodeSpacing;
+        if (typeof saved.autoDirection === "boolean") autoDirection = saved.autoDirection;
+      }
+      codeInput.value = (saved && saved.code) ? saved.code : TEMPLATES.flowchart;
+
+      applyUiTheme(initialUiTheme);
+      applyPreviewFrameWidth();
+      syncArrowPanelControls();
+      updateLineNumbers();
+      if (window.lucide) lucide.createIcons();
+      renderDiagram();
+
+      try {
+        if (window.parent && window.parent !== window) {
+          window.parent.postMessage({ type: "mermaid:ready" }, "*");
+        }
+      } catch (e) {}
+    })();
+  </script>
+</body>
+</html>

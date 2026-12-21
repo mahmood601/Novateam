@@ -10,9 +10,11 @@ import type { DiagramNodeViewProps } from "./types";
 import { renderDiagramToSvg } from "@/features/editor/lib/diagram-renderer";
 import { sectionColorAt } from "@/features/editor/lib/sectionColors";
 import { escapeHtml } from "@/features/shared/lib/sanitizeHtml";
+import MermaidEditorModal from "./MermaidEditorModal";
 
 const DiagramView: Component<DiagramNodeViewProps> = (props) => {
   const [isEditing, setIsEditing] = createSignal(false);
+  const [isVisualOpen, setIsVisualOpen] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
   const [isRendering, setIsRendering] = createSignal(false);
 
@@ -136,6 +138,23 @@ createEffect(
         <div style={{ display: "flex", gap: "6px" }}>
           <Show when={!isEditing()}>
             <button
+              type="button"
+              onClick={() => setIsVisualOpen(true)}
+              style={{
+                padding: "3px 10px",
+                "font-size": "12px",
+                background: "var(--primary)",
+                color: "var(--primary-foreground)",
+                border: "none",
+                "border-radius": "5px",
+                cursor: "pointer",
+                "font-weight": "500",
+              }}
+            >
+              محرر بصري
+            </button>
+            <button
+              type="button"
               onClick={() => setIsEditing(true)}
               style={{
                 padding: "3px 10px",
@@ -147,7 +166,7 @@ createEffect(
                 cursor: "pointer",
               }}
             >
-              تعديل
+              تعديل سريع
             </button>
           </Show>
         </div>
@@ -278,6 +297,17 @@ createEffect(
           </Show>
         </div>
       </Show>
+
+      {/* Embedded Visual Mermaid Editor Modal */}
+      <MermaidEditorModal
+        open={isVisualOpen()}
+        initialCode={content()}
+        onSave={(newCode) => {
+          props.updateAttributes({ content: newCode });
+          setIsVisualOpen(false);
+        }}
+        onClose={() => setIsVisualOpen(false)}
+      />
     </div>
   );
 };
