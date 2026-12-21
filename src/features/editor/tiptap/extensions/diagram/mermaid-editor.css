@@ -1,0 +1,607 @@
+.nova-pele-modal {
+  --ne-bg: #f8fafc;
+  --ne-surface: #ffffff;
+  --ne-surface-2: #f1f5f9;
+  --ne-border: #e2e8f0;
+  --ne-text: #0f172a;
+  --ne-muted: #64748b;
+  --ne-accent: #2563eb;
+  --ne-accent-hover: #1d4ed8;
+  --ne-grid-dot: #cbd5e1;
+  --ne-editor-bg: #ffffff;
+  --ne-editor-gutter: #f8fafc;
+  --ne-editor-line: #94a3b8;
+
+  /* Pele Light Theme Variables */
+  --pele-bg: transparent;
+  --pele-fg: #0f172a;
+  --pele-fg-on-light: #0f172a;
+  --pele-fg-on-dark: #f8fafc;
+  --pele-muted: #64748b;
+  --pele-line: #475569;
+  --pele-surface: #ffffff;
+  --pele-surface-alt: #f1f5f9;
+  --pele-border: #94a3b8;
+  --pele-accent: #2563eb;
+  --pele-radius: 8px;
+  --pele-font: "Readex Pro Variable", "Cairo", "Segoe UI", Tahoma, sans-serif;
+
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: rgba(15, 23, 42, 0.65);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  direction: rtl;
+  color: var(--ne-text);
+}
+
+.dark .nova-pele-modal {
+  --ne-bg: #0b1120;
+  --ne-surface: #111827;
+  --ne-surface-2: #1f2937;
+  --ne-border: #334155;
+  --ne-text: #f1f5f9;
+  --ne-muted: #94a3b8;
+  --ne-accent: #3b82f6;
+  --ne-accent-hover: #60a5fa;
+  --ne-grid-dot: #1e293b;
+  --ne-editor-bg: #0f172a;
+  --ne-editor-gutter: #111827;
+  --ne-editor-line: #64748b;
+
+  --pele-fg: #f1f5f9;
+  --pele-muted: #94a3b8;
+  --pele-line: #94a3b8;
+  --pele-surface: #1e293b;
+  --pele-surface-alt: #0f172a;
+  --pele-border: #475569;
+  --pele-accent: #60a5fa;
+}
+
+.nova-pele-shell {
+  width: 100%;
+  max-width: 1360px;
+  height: 92vh;
+  background: var(--ne-bg);
+  border: 1px solid var(--ne-border);
+  border-radius: 14px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.35);
+}
+
+.nova-pele-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  background: var(--ne-surface);
+  border-bottom: 1px solid var(--ne-border);
+  flex-shrink: 0;
+}
+
+.nova-pele-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 6px 10px;
+  background: var(--ne-surface-2);
+  border-bottom: 1px solid var(--ne-border);
+  flex-shrink: 0;
+}
+
+.nova-pele-workspace {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  position: relative;
+}
+
+.nova-pele-editor-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--ne-surface);
+  flex-shrink: 0;
+}
+
+.nova-pele-preview-pane {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.nova-pele-resizer {
+  width: 6px;
+  cursor: col-resize;
+  background: var(--ne-border);
+  flex-shrink: 0;
+  transition: background 0.15s ease;
+}
+
+.nova-pele-resizer:hover {
+  background: var(--ne-accent);
+}
+
+.nova-pele-code-wrap {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  direction: ltr;
+}
+
+.nova-pele-gutter {
+  background: var(--ne-editor-gutter);
+  color: var(--ne-editor-line);
+  border-right: 1px solid var(--ne-border);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.6;
+  padding: 12px 10px;
+  text-align: right;
+  user-select: none;
+  overflow: hidden;
+  min-width: 44px;
+  margin: 0;
+  flex-shrink: 0;
+}
+
+.nova-pele-textarea {
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  background: var(--ne-editor-bg);
+  color: var(--ne-text);
+  border: none;
+  outline: none;
+  resize: none;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.6;
+  padding: 12px;
+  tab-size: 2;
+  overflow: auto;
+}
+
+.nova-pele-viewport {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--ne-bg);
+  background-image: radial-gradient(var(--ne-grid-dot) 1.15px, transparent 1.15px);
+  background-size: 20px 20px;
+  cursor: grab;
+  user-select: none;
+}
+
+.nova-pele-viewport:active {
+  cursor: grabbing;
+}
+
+.nova-pele-stage {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform-origin: center center;
+  will-change: transform;
+}
+
+.nova-pele-frame {
+  width: 100%;
+  max-width: 100%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  transition: width 0.2s ease;
+  margin: 0 auto;
+}
+
+.nova-pele-frame.device-framed {
+  border: 1px dashed var(--ne-accent);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--ne-surface) 80%, transparent);
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.1);
+}
+
+.nova-pele-canvas {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  padding: 18px;
+}
+
+.nova-pele-canvas svg.pele {
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  display: block;
+}
+
+/* Diagram theme palettes */
+.nova-pele-canvas.pele-theme-forest {
+  --pele-accent: #16a34a;
+  --pele-line: #15803d;
+  --pele-border: #4ade80;
+  --pele-surface: #f0fdf4;
+  --pele-surface-alt: #dcfce7;
+  --pele-fg: #14532d;
+}
+.dark .nova-pele-canvas.pele-theme-forest {
+  --pele-surface: #052e16;
+  --pele-surface-alt: #14532d;
+  --pele-fg: #dcfce7;
+  --pele-border: #22c55e;
+  --pele-line: #4ade80;
+}
+
+.nova-pele-canvas.pele-theme-neutral {
+  --pele-accent: #475569;
+  --pele-line: #64748b;
+  --pele-border: #94a3b8;
+  --pele-surface: #f8fafc;
+  --pele-surface-alt: #e2e8f0;
+  --pele-fg: #1e293b;
+}
+.dark .nova-pele-canvas.pele-theme-neutral {
+  --pele-surface: #1f2937;
+  --pele-surface-alt: #111827;
+  --pele-fg: #e2e8f0;
+  --pele-border: #64748b;
+  --pele-line: #94a3b8;
+}
+
+.nova-pele-canvas.pele-theme-rose {
+  --pele-accent: #d00054;
+  --pele-line: #991f60;
+  --pele-border: #ec008c;
+  --pele-surface: #fff1f5;
+  --pele-surface-alt: #fce7f3;
+  --pele-fg: #4a0425;
+}
+.dark .nova-pele-canvas.pele-theme-rose {
+  --pele-surface: #3b0a22;
+  --pele-surface-alt: #500724;
+  --pele-fg: #fce7f3;
+  --pele-border: #f43f5e;
+  --pele-line: #fb7185;
+}
+
+.nova-pele-canvas.pele-theme-dark {
+  --pele-fg: #f1f5f9;
+  --pele-muted: #94a3b8;
+  --pele-line: #94a3b8;
+  --pele-surface: #1e293b;
+  --pele-surface-alt: #0f172a;
+  --pele-border: #475569;
+  --pele-accent: #60a5fa;
+}
+
+/* Interactive node & edge selection */
+.nova-pele-canvas svg .pele-node {
+  cursor: pointer;
+  transition: filter 0.12s ease;
+}
+.nova-pele-canvas svg .pele-node:hover {
+  filter: drop-shadow(0 0 5px rgba(37, 99, 235, 0.45));
+}
+.nova-pele-canvas svg .pele-node.pele-node-selected {
+  filter: drop-shadow(0 0 0 2px #2563eb) drop-shadow(0 0 8px rgba(37, 99, 235, 0.55));
+}
+.nova-pele-canvas svg .pele-node.pele-node-selected rect,
+.nova-pele-canvas svg .pele-node.pele-node-selected polygon,
+.nova-pele-canvas svg .pele-node.pele-node-selected circle,
+.nova-pele-canvas svg .pele-node.pele-node-selected ellipse,
+.nova-pele-canvas svg .pele-node.pele-node-selected path {
+  stroke-dasharray: 5 3;
+}
+
+.nova-pele-canvas svg .pele-edge {
+  cursor: pointer;
+}
+.nova-pele-canvas svg .pele-edge:hover path {
+  filter: drop-shadow(0 0 4px rgba(37, 99, 235, 0.7));
+}
+.nova-pele-canvas svg .pele-edge.pele-edge-selected path {
+  filter: drop-shadow(0 0 5px rgba(37, 99, 235, 0.9));
+}
+
+/* Controls */
+.ne-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 500;
+  border: 1px solid var(--ne-border);
+  background: var(--ne-surface);
+  color: var(--ne-text);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+.ne-btn:hover {
+  background: var(--ne-surface-2);
+}
+.ne-btn-primary {
+  background: var(--ne-accent);
+  border-color: var(--ne-accent);
+  color: #ffffff;
+}
+.ne-btn-primary:hover {
+  background: var(--ne-accent-hover);
+  border-color: var(--ne-accent-hover);
+}
+.ne-btn-ai {
+  background: linear-gradient(135deg, #4f46e5, #9333ea);
+  border-color: transparent;
+  color: #ffffff;
+}
+.ne-btn-ai:hover {
+  filter: brightness(1.08);
+  background: linear-gradient(135deg, #4f46e5, #9333ea);
+}
+.ne-btn-ai:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.ne-select {
+  background: var(--ne-surface);
+  color: var(--ne-text);
+  border: 1px solid var(--ne-border);
+  border-radius: 7px;
+  padding: 4px 8px;
+  font-size: 12px;
+  outline: none;
+  cursor: pointer;
+}
+
+.ne-seg {
+  padding: 4px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 6px;
+  border: 1px solid var(--ne-border);
+  background: var(--ne-surface-2);
+  color: var(--ne-text);
+  cursor: pointer;
+}
+.ne-seg:hover {
+  border-color: var(--ne-accent);
+}
+.ne-seg.active {
+  background: var(--ne-accent);
+  border-color: var(--ne-accent);
+  color: #ffffff;
+}
+
+.ne-panel {
+  position: absolute;
+  z-index: 30;
+  background: var(--ne-surface);
+  border: 1px solid var(--ne-border);
+  border-radius: 12px;
+  box-shadow: 0 20px 35px -10px rgba(0, 0, 0, 0.25);
+  padding: 12px;
+  font-size: 12px;
+  cursor: default;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ne-swatch {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  border: 2px solid transparent;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 0.12s ease;
+}
+.ne-swatch:hover {
+  transform: scale(1.12);
+}
+
+.ne-color-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--ne-surface-2);
+  border: 1px solid var(--ne-border);
+  border-radius: 7px;
+  padding: 3px 6px;
+}
+.ne-color-wrap input[type="color"] {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.ne-mobile-tabs {
+  display: none;
+  gap: 6px;
+  padding: 6px 10px;
+  background: var(--ne-surface-2);
+  border-bottom: 1px solid var(--ne-border);
+  flex-shrink: 0;
+}
+
+.ne-toast {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #0f172a;
+  color: #f8fafc;
+  padding: 6px 14px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  z-index: 50;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.25);
+  pointer-events: none;
+}
+
+.dark .ne-toast {
+  background: #f8fafc;
+  color: #0f172a;
+}
+
+@media (max-width: 767px) {
+  .nova-pele-modal {
+    padding: 0;
+  }
+  .nova-pele-shell {
+    height: 100vh;
+    height: 100dvh;
+    border-radius: 0;
+    border: none;
+  }
+  .ne-mobile-tabs {
+    display: flex;
+  }
+  .nova-pele-resizer {
+    display: none;
+  }
+  .nova-pele-editor-pane,
+  .nova-pele-preview-pane {
+    width: 100% !important;
+  }
+  .ne-hidden-mobile {
+    display: none !important;
+  }
+  .ne-panel {
+    top: auto !important;
+    bottom: 8px !important;
+    left: 8px !important;
+    right: 8px !important;
+    width: auto !important;
+    max-height: 58vh;
+    overflow-y: auto;
+  }
+  .nova-pele-canvas {
+    padding: 10px;
+  }
+}
+
+/* ── Autocomplete Popup ───────────────────────────────────────────────── */
+.nova-pele-code-wrap {
+  position: relative;
+}
+
+.nova-pele-ac {
+  position: absolute;
+  z-index: 60;
+  min-width: 240px;
+  max-width: min(340px, calc(100% - 16px));
+  max-height: 230px;
+  overflow-y: auto;
+  background: var(--ne-surface);
+  border: 1px solid var(--ne-border);
+  border-radius: 10px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.22);
+  padding: 4px;
+  direction: ltr;
+  font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+}
+
+.nova-pele-ac-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: none;
+  background: transparent;
+  color: var(--ne-text);
+  border-radius: 7px;
+  cursor: pointer;
+  text-align: left;
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+.nova-pele-ac-item:hover,
+.nova-pele-ac-item.active {
+  background: var(--ne-accent-soft, rgba(37, 99, 235, 0.14));
+  color: var(--ne-text);
+}
+
+.nova-pele-ac-item.active {
+  outline: 1px solid var(--ne-accent);
+}
+
+.nova-pele-ac-badge {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  direction: rtl;
+  background: rgba(100, 116, 139, 0.16);
+  color: var(--ne-muted);
+}
+
+.nova-pele-ac-badge[data-kind="arrow"] { background: rgba(37, 99, 235, 0.15); color: #2563eb; }
+.nova-pele-ac-badge[data-kind="node"] { background: rgba(16, 185, 129, 0.15); color: #059669; }
+.nova-pele-ac-badge[data-kind="shape"] { background: rgba(168, 85, 247, 0.15); color: #7c3aed; }
+.nova-pele-ac-badge[data-kind="style"] { background: rgba(245, 158, 11, 0.16); color: #b45309; }
+.nova-pele-ac-badge[data-kind="diagram"] { background: rgba(236, 72, 153, 0.15); color: #be185d; }
+.nova-pele-ac-badge[data-kind="snippet"] { background: rgba(14, 165, 233, 0.15); color: #0369a1; }
+
+.nova-pele-ac-label {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-weight: 600;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nova-pele-ac-detail {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--ne-muted);
+  direction: rtl;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 140px;
+}
+
+.nova-pele-ac-hint {
+  font-size: 10px;
+  color: var(--ne-muted);
+  padding: 4px 8px 2px;
+  border-top: 1px solid var(--ne-border);
+  margin-top: 2px;
+  display: flex;
+  justify-content: space-between;
+  direction: rtl;
+}

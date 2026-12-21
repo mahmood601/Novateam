@@ -101,7 +101,7 @@ export const solidDiagramNodeView: NodeViewRenderer = ({
             : null;
 
       // Keep interactions with editor controls inside the NodeView.
-      if (element?.closest("button, textarea, input, select, .nova-mermaid-modal")) {
+      if (element?.closest("button, textarea, input, select, .nova-pele-modal")) {
         return true;
       }
 
