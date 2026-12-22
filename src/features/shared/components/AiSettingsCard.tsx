@@ -20,6 +20,7 @@ import {
   setModel,
   type AIProviderId,
 } from "../services/ai";
+import { getGeminiQuotaHint } from "../services/ai/providers/gemini";
 
 // نتذكر القوائم المجلوبة حتى لا نعيد الطلب كلما بدّل المستخدم التبويب
 const modelsCache = new Map<string, string[]>();
@@ -146,18 +147,25 @@ function ProviderPanel(props: { id: AIProviderId }) {
             <select
               value={model()}
               onChange={(e) => changeModel(e.currentTarget.value)}
-              class="flex-1 rounded-xl bg-chip-light px-3 py-2 text-sm outline-none dark:bg-chip-dark"
+              class="flex-1 rounded-xl bg-chip-light px-3 py-2 text-xs w-3/4 outline-none dark:bg-chip-dark"
               dir="ltr"
             >
               <Show when={!models().includes(model())}>
-                <option value={model()}>{model()}</option>
+                <option value={model()}>
+                  {props.id === "gemini" && getGeminiQuotaHint(model())
+                    ? `${model()} · ${getGeminiQuotaHint(model())}`
+                    : model()}
+                </option>
               </Show>
               <For each={models()}>
-                {(m) => (
-                  <option value={m} selected={m === model()}>
-                    {m}
-                  </option>
-                )}
+                {(m) => {
+                  const hint = props.id === "gemini" ? getGeminiQuotaHint(m) : null;
+                  return (
+                    <option value={m} selected={m === model()}>
+                      {hint ? `${m} · ${hint}` : m}
+                    </option>
+                  );
+                }}
               </For>
             </select>
             <button
@@ -169,8 +177,9 @@ function ProviderPanel(props: { id: AIProviderId }) {
             </button>
           </div>
           <p class="mt-2 text-xs text-ink-muted-light">
-            حدود الاستخدام المجاني تختلف من نموذج لآخر. إن ظهرت رسالة "تجاوزت حد
-            الطلبات" فبدّل النموذج أو انتظر قليلاً.
+            حدود الاستخدام المجاني تختلف من نموذج لآخر (يفضّل{" "}
+            <span dir="ltr">gemini-3.5-flash-lite</span> لحصة 500 طلب/يوم). عند
+            نفاد الحصة ينتقل التطبيق تلقائياً إلى النموذج البديل التالي.
           </p>
         </div>
       </Show>

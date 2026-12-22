@@ -3,6 +3,7 @@ import { toast } from "solid-sonner";
 import { supabase } from "../shared/services/supabase";
 import { useUser } from "../shared/context/user";
 import { getSelectedGeminiModel, DEFAULT_GEMINI_MODEL } from "../shared/services/gemini";
+import { geminiDecisionClassify, type DecisionChoiceOption } from "../shared/services/ai/providers/gemini";
 
 type Subject = { id: string; name: string };
 type Section = { id: number; name: string; value: string | number; type: string };
@@ -11,6 +12,7 @@ type Assignment = { q: Question; section_id: number | null; confidence: number; 
 type ClassificationFilter = "all" | "unclassified" | "classified";
 type LectureScope = "all" | "selected";
 type ReviewFilter = "all" | "matched" | "unmatched";
+type ClassifyEngine = "decision-2" | "generative";
 
 const BATCH_SIZE = 20;
 const GEMINI_KEY = "gemini_api_key";
@@ -106,6 +108,71 @@ ${input}`;
   });
 }
 
+async function classifyQuestionWithDecision2(
+  key: string,
+  question: Question,
+  sections: Section[],
+  context: string,
+  isPartialScope: boolean,
+): Promise<{ section_id: number | null; confidence: number; reason: string }> {
+  const options: DecisionChoiceOption[] = sections.map((s) => ({
+    id: `sec_${s.id}`,
+    description: `${s.value}. ${s.name}`,
+  }));
+  const byOptionId = new Map(sections.map((s) => [`sec_${s.id}`, s.id]));
+
+  if (isPartialScope) {
+    options.push({
+      id: "outside_scope",
+      description: "السؤال لا ينتمي بوضوح لأي من المحاضرات المحددة أعلاه.",
+    });
+  } else if (options.length < 255) {
+    options.push({
+      id: "outside_scope",
+      description: "السؤال خارج نطاق جميع المحاضرات المذكورة.",
+    });
+  }
+
+  const optionsText = (question.options ?? []).filter(Boolean).join(" / ");
+  const input = [
+    `السؤال: ${question.question}`,
+    optionsText ? `الخيارات: ${optionsText}` : "",
+    context.trim() ? `السياق المرجعي:
+${context.trim()}` : "",
+  ]
+    .filter(Boolean)
+    .join("
+
+");
+
+  const instructions = isPartialScope
+    ? "اختر المحاضرة التي ينتمي إليها هذا السؤال الطبي بدقة بناءً على العنوان والسياق المرفق، أو اختر outside_scope إذا كان لا ينتمي لها."
+    : "اختر المحاضرة الأنسب التي ينتمي إليها هذا السؤال الطبي من بين الخيارات المتاحة، أو اختر outside_scope إذا كان خارج النطاق.";
+
+  const res = await geminiDecisionClassify({
+    apiKey: key,
+    input,
+    instructions,
+    options,
+    model: "gemini-decision-2",
+  });
+
+  if (res.choice === "outside_scope") {
+    return {
+      section_id: null,
+      confidence: res.confidence,
+      reason: "خارج النطاق (Decision 2)",
+    };
+  }
+
+  const section_id = byOptionId.get(res.choice) ?? null;
+  return {
+    section_id,
+    confidence: res.confidence,
+    reason: section_id !== null ? "Decision 2" : "لم يتطابق",
+  };
+}
+
 export default function ClassifierPage() {
   const { user } = useUser();
   const [step, setStep] = createSignal<"subjects" | "years" | "context" | "review" | "done">("subjects");
@@ -124,6 +191,7 @@ export default function ClassifierPage() {
   const [reviewFilter, setReviewFilter] = createSignal<ReviewFilter>("all");
   const [geminiKey] = createSignal(localStorage.getItem(GEMINI_KEY)?.trim() ?? "");
   const [model, setModel] = createSignal(localStorage.getItem(MODEL_KEY) || getSelectedGeminiModel() || DEFAULT_GEMINI_MODEL);
+  const [engine, setEngine] = createSignal<ClassifyEngine>("decision-2");
   const [models, setModels] = createSignal<string[]>([]);
   const [busy, setBusy] = createSignal(false);
   const [progress, setProgress] = createSignal({ done: 0, total: 0 });
@@ -258,26 +326,42 @@ export default function ClassifierPage() {
     setBusy(true); setError(""); setProgress({ done: 0, total: qList.length });
     const result: Assignment[] = [];
     try {
-      for (let offset = 0; offset < qList.length; offset += BATCH_SIZE) {
-        const batch = qList.slice(offset, offset + BATCH_SIZE);
-        let response = await classifyBatch(key, model(), batch, sList, context(), isPartialScope);
-        const covered = new Set(response.map(r => r.index));
-        const missing = batch.map((_, i) => i).filter(i => !covered.has(i));
-        if (missing.length) {
-          try {
-            const retry = await classifyBatch(key, model(), missing.map(i => batch[i]), sList, context(), isPartialScope);
-            const mapped = retry.map(r => ({ ...r, index: missing[r.index] }));
-            response = [...response, ...mapped];
-          } catch {
-            // Keep every question visible for manual review even if Gemini truncates/fails on retry.
-          }
+      if (engine() === "decision-2") {
+        // Decision 2: تصنيف فوري بالاحتمالات (صفر رموز إخراج، 10K طلب مجاني/يوم)
+        const DECISION_CONCURRENCY = 5;
+        for (let offset = 0; offset < qList.length; offset += DECISION_CONCURRENCY) {
+          const chunk = qList.slice(offset, offset + DECISION_CONCURRENCY);
+          const outcomes = await Promise.all(
+            chunk.map(async (q) => {
+              const r = await classifyQuestionWithDecision2(key, q, sList, context(), isPartialScope);
+              return { q, section_id: r.section_id, confidence: r.confidence, reason: r.reason, confirmed: false };
+            }),
+          );
+          result.push(...outcomes);
+          setProgress({ done: Math.min(offset + chunk.length, qList.length), total: qList.length });
         }
-        const byIndex = new Map(response.map(r => [r.index, r]));
-        batch.forEach((q, i) => {
-          const r = byIndex.get(i);
-          result.push({ q, section_id: r?.section_id ?? null, confidence: r?.confidence ?? 0, reason: r?.reason ?? "لم يصل تصنيف", confirmed: false });
-        });
-        setProgress({ done: Math.min(offset + batch.length, qList.length), total: qList.length });
+      } else {
+        for (let offset = 0; offset < qList.length; offset += BATCH_SIZE) {
+          const batch = qList.slice(offset, offset + BATCH_SIZE);
+          let response = await classifyBatch(key, model(), batch, sList, context(), isPartialScope);
+          const covered = new Set(response.map(r => r.index));
+          const missing = batch.map((_, i) => i).filter(i => !covered.has(i));
+          if (missing.length) {
+            try {
+              const retry = await classifyBatch(key, model(), missing.map(i => batch[i]), sList, context(), isPartialScope);
+              const mapped = retry.map(r => ({ ...r, index: missing[r.index] }));
+              response = [...response, ...mapped];
+            } catch {
+              // Keep every question visible for manual review even if Gemini truncates/fails on retry.
+            }
+          }
+          const byIndex = new Map(response.map(r => [r.index, r]));
+          batch.forEach((q, i) => {
+            const r = byIndex.get(i);
+            result.push({ q, section_id: r?.section_id ?? null, confidence: r?.confidence ?? 0, reason: r?.reason ?? "لم يصل تصنيف", confirmed: false });
+          });
+          setProgress({ done: Math.min(offset + batch.length, qList.length), total: qList.length });
+        }
       }
       setAssignments(result);
       setReviewFilter(isPartialScope ? "matched" : "all");
@@ -458,6 +542,29 @@ export default function ClassifierPage() {
                   </div>
                 </div>
               </Show>
+            </div>
+
+            {/* 2.5. Classification engine selector */}
+            <div class="mb-5">
+              <p class="mb-2 text-sm font-semibold">محرّك التصنيف</p>
+              <div class="grid gap-2 sm:grid-cols-2">
+                <button
+                  type="button"
+                  class={`rounded-xl border p-3 text-right text-sm transition ${engine() === "decision-2" ? "border-main bg-main/10" : "border-line-light dark:border-line-dark"}`}
+                  onClick={() => setEngine("decision-2")}
+                >
+                  <div class="font-semibold">⚡ Gemini Decision 2 (موصى به)</div>
+                  <div class="mt-0.5 text-xs text-ink-muted-light dark:text-ink-muted-dark">أسرع وأدق بالاحتمالات · صفر رموز إخراج · 10K طلب مجاني/يوم.</div>
+                </button>
+                <button
+                  type="button"
+                  class={`rounded-xl border p-3 text-right text-sm transition ${engine() === "generative" ? "border-main bg-main/10" : "border-line-light dark:border-line-dark"}`}
+                  onClick={() => setEngine("generative")}
+                >
+                  <div class="font-semibold">💬 نموذج المحادثة ({model()})</div>
+                  <div class="mt-0.5 text-xs text-ink-muted-light dark:text-ink-muted-dark">تصنيف بدفعات عبر النموذج المختار في الإعدادات مع سبب نصي.</div>
+                </button>
+              </div>
             </div>
 
             {/* 3. Context textarea */}

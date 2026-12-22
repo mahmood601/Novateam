@@ -63,7 +63,9 @@ import {
   Underline,
   Undo2,
   Sigma,
+  Mic,
   Sparkles,
+  Square,
   Workflow,
   ZoomIn,
   ZoomOut,
@@ -116,6 +118,12 @@ import FormatSheet from "./FormatSheet";
 import FindReplaceSheet from "./FindReplaceSheet";
 import AiAssistSheet from "./AiAssistSheet";
 import { captureTarget as captureAiTarget } from "../lib/aiAssist";
+import { getApiKey } from "../../shared/services/ai";
+import {
+  startLiveTranscribe,
+  type LiveTranscribeSession,
+  type LiveTranscribeStatus,
+} from "../../shared/services/ai/providers/geminiLiveTranscribe";
 import InputSheet, { type InputField, type InputRequest } from "./InputSheet";
 import {
   EDIT_SHAPE_TITLE_EVENT,
@@ -307,6 +315,79 @@ export default function TiptapReviewEditor(props: {
   const [tableRowColActive, setTableRowColActive] = createSignal(false);
   const [findActive, setFindActive] = createSignal(false);
   const [aiActive, setAiActive] = createSignal(false);
+  const [liveStatus, setLiveStatus] = createSignal<LiveTranscribeStatus>("stopped");
+  const [liveInterim, setLiveInterim] = createSignal("");
+  const [liveDraft, setLiveDraft] = createSignal("");
+  const [liveLevel, setLiveLevel] = createSignal(0);
+  const [livePanelOpen, setLivePanelOpen] = createSignal(false);
+  let liveSession: LiveTranscribeSession | null = null;
+
+  const stopLiveDictation = () => {
+    liveSession?.stop();
+    liveSession = null;
+    setLiveStatus("stopped");
+    setLiveInterim("");
+    setLiveLevel(0);
+  };
+
+  const closeLivePanel = () => {
+    stopLiveDictation();
+    setLiveDraft("");
+    setLivePanelOpen(false);
+  };
+
+  const insertLiveDraft = () => {
+    const combined = [liveDraft().trim(), liveInterim().trim()]
+      .filter(Boolean)
+      .join(" ")
+      .trim();
+    if (!combined) return;
+    if (!editor) {
+      toast.error("المحرر غير جاهز بعد");
+      return;
+    }
+    editor.chain().focus().insertContent(`${combined} `).run();
+    stopLiveDictation();
+    setLiveDraft("");
+    setLivePanelOpen(false);
+    toast.success("تم إدراج النص في المحرر");
+  };
+
+  const toggleLiveDictation = async () => {
+    if (liveStatus() === "listening" || liveStatus() === "connecting") {
+      stopLiveDictation();
+      return;
+    }
+    const key = getApiKey("gemini");
+    if (!key) {
+      toast.error("أضف مفتاح Gemini في الإعدادات لاستخدام الإملاء اللحظي");
+      return;
+    }
+    setLivePanelOpen(true);
+    liveSession = await startLiveTranscribe({
+      apiKey: key,
+      mode: "SMART",
+      languageCodes: [],
+      onStatus: (status) => {
+        setLiveStatus(status);
+        if (status === "stopped" || status === "error") {
+          liveSession = null;
+          setLiveInterim("");
+          setLiveLevel(0);
+        }
+      },
+      onLevel: (level) => setLiveLevel(level),
+      onInterim: (interim) => setLiveInterim(interim),
+      onFinal: (finalText) => {
+        const clean = finalText.trim();
+        if (!clean) return;
+        setLiveDraft((prev) => (prev.trim() ? `${prev.trim()} ${clean}` : clean));
+      },
+      onError: (msg) => toast.error(msg),
+    });
+  };
+
+  onCleanup(() => stopLiveDictation());
 
   // "Select cells" mode: two-tap alternative to drag-to-select, which
   // prosemirror-tables only wires up for mouse `mousedown`+drag and
@@ -2099,6 +2180,37 @@ export default function TiptapReviewEditor(props: {
             >
               <Sparkles size={20} />
             </button>
+            <button
+              type="button"
+              class={`${tbBtn} relative transition-transform duration-75 ${
+                liveStatus() === "listening"
+                  ? "bg-main text-white shadow-sm ring-2 ring-main/40"
+                  : liveStatus() === "connecting"
+                    ? "bg-main/15 text-main"
+                    : ""
+              }`}
+              style={
+                liveStatus() === "listening"
+                  ? {
+                      transform: `scale(${1 + liveLevel() * 0.14})`,
+                      "box-shadow": `0 0 0 ${Math.round(liveLevel() * 8)}px color-mix(in srgb, currentColor 18%, transparent)`,
+                    }
+                  : undefined
+              }
+              title={
+                liveStatus() === "listening"
+                  ? "إيقاف الإملاء الصوتي اللحظي"
+                  : "إملاء صوتي لحظي في المحرر (Gemini Transcribe Live 1)"
+              }
+              aria-label={
+                liveStatus() === "listening"
+                  ? "إيقاف الإملاء الصوتي اللحظي"
+                  : "إملاء صوتي لحظي"
+              }
+              onClick={() => void toggleLiveDictation()}
+            >
+              {liveStatus() === "listening" ? <Square size={18} /> : <Mic size={20} />}
+            </button>
 
             {/* Cut / copy / paste inside the editor. Works for any selection
                 (text, table cells, boxes, images) and keeps it exactly as
@@ -2299,6 +2411,113 @@ export default function TiptapReviewEditor(props: {
               tick={tick}
               onClose={() => setFindActive(false)}
             />
+          </div>
+        </Show>
+
+        <Show when={livePanelOpen()}>
+          <div
+            class="fixed bottom-20 left-1/2 z-50 flex w-[min(94vw,38rem)] -translate-x-1/2 flex-col gap-2.5 rounded-2xl border border-main/30 bg-surface-light/95 p-3.5 shadow-xl backdrop-blur dark:bg-surface-dark/95"
+            dir="rtl"
+          >
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  class={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-transform duration-75 ${
+                    liveStatus() === "listening"
+                      ? "bg-main text-white ring-2 ring-main/35"
+                      : "bg-main/15 text-main"
+                  }`}
+                  style={
+                    liveStatus() === "listening"
+                      ? { transform: `scale(${1 + liveLevel() * 0.16})` }
+                      : undefined
+                  }
+                  onClick={() => void toggleLiveDictation()}
+                  aria-label={liveStatus() === "listening" ? "إيقاف التسجيل" : "بدء التسجيل"}
+                >
+                  {liveStatus() === "listening" ? <Square size={14} /> : <Mic size={16} />}
+                </button>
+
+                {/* موجات صوتية تتفاعل لحظياً مع ارتفاع الصوت */}
+                <div class="flex h-6 items-center gap-0.5" aria-hidden="true">
+                  <For each={[0.55, 0.9, 1.0, 0.85, 0.5]}>
+                    {(weight) => (
+                      <span
+                        class="bg-main inline-block w-1 rounded-full transition-[height,opacity] duration-75"
+                        style={{
+                          height:
+                            liveStatus() === "listening"
+                              ? `${Math.max(4, Math.round((0.18 + liveLevel() * 0.82 * weight) * 22))}px`
+                              : "4px",
+                          opacity: liveStatus() === "listening" ? `${0.45 + liveLevel() * 0.55}` : "0.3",
+                        }}
+                      />
+                    )}
+                  </For>
+                </div>
+
+                <span class="text-main text-xs font-semibold">
+                  {liveStatus() === "connecting"
+                    ? "جارٍ الاتصال..."
+                    : liveStatus() === "listening"
+                      ? "جارٍ الإملاء المباشر"
+                      : "تم الإيقاف — عدّل النص قبل الإدراج"}
+                </span>
+              </div>
+
+              <button
+                type="button"
+                class="rounded-full px-2.5 py-1 text-xs opacity-70 hover:opacity-100"
+                onClick={closeLivePanel}
+              >
+                إغلاق
+              </button>
+            </div>
+
+            <textarea
+              class="bg-darker-light-1 dark:bg-lighter-dark-2 focus:ring-main min-h-20 w-full resize-y rounded-xl p-2.5 text-sm leading-6 outline-none focus:ring-2"
+              placeholder="سيظهر النص هنا لحظياً ويمكنك تعديله قبل إدراجه في المحرر..."
+              value={liveDraft()}
+              onInput={(e) => setLiveDraft(e.currentTarget.value)}
+            />
+
+            <Show when={liveInterim()}>
+              <p class="text-main truncate px-1 text-xs opacity-85">
+                {liveInterim()}
+              </p>
+            </Show>
+
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <button
+                  type="button"
+                  class="bg-main rounded-full px-4 py-1.5 text-xs font-semibold text-white disabled:opacity-40"
+                  disabled={!liveDraft().trim() && !liveInterim().trim()}
+                  onClick={insertLiveDraft}
+                >
+                  إدراج في المحرر
+                </button>
+                <Show when={liveStatus() === "listening" || liveStatus() === "connecting"}>
+                  <button
+                    type="button"
+                    class="border-main/40 text-main rounded-full border px-3 py-1.5 text-xs font-semibold"
+                    onClick={stopLiveDictation}
+                  >
+                    إيقاف
+                  </button>
+                </Show>
+              </div>
+              <Show when={liveDraft().trim()}>
+                <button
+                  type="button"
+                  class="rounded-full px-3 py-1.5 text-xs opacity-70 hover:opacity-100"
+                  onClick={() => setLiveDraft("")}
+                >
+                  مسح
+                </button>
+              </Show>
+            </div>
           </div>
         </Show>
 

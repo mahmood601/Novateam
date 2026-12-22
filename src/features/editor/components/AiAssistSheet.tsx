@@ -5,14 +5,16 @@
 
 import { createSignal, For, Match, onCleanup, onSettled, Show, Switch } from "solid-js";
 import type { Editor } from "@tiptap/core";
-import { Sparkles, X } from "@lucide/solid";
+import { Mic, Sparkles, Square, X } from "@lucide/solid";
 import { toast } from "solid-sonner";
 import Markdown from "../../shared/components/Markdown";
 import {
   PROVIDERS,
+  getApiKey,
   getModel,
   resolveUserProvider,
 } from "../../shared/services/ai";
+import { geminiTranscribeAudio } from "../../shared/services/ai/providers/gemini";
 import {
   AI_PRESETS,
   MAX_SELECTION_CHARS,
@@ -37,7 +39,90 @@ export default function AiAssistSheet(props: {
   const [result, setResult] = createSignal("");
   const [error, setError] = createSignal("");
   const [custom, setCustom] = createSignal("");
+  const [recording, setRecording] = createSignal(false);
+  const [transcribing, setTranscribing] = createSignal(false);
   let abort: AbortController | undefined;
+  let mediaRecorder: MediaRecorder | undefined;
+  let audioStream: MediaStream | undefined;
+  let audioChunks: BlobPart[] = [];
+
+  const stopTracks = () => {
+    audioStream?.getTracks().forEach((track) => track.stop());
+    audioStream = undefined;
+  };
+
+  const blobToBase64 = (blob: Blob): Promise<string> =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        const res = String(reader.result ?? "");
+        const comma = res.indexOf(",");
+        resolve(comma >= 0 ? res.slice(comma + 1) : res);
+      };
+      reader.onerror = () => reject(new Error("تعذّرت قراءة التسجيل الصوتي"));
+      reader.readAsDataURL(blob);
+    });
+
+  const toggleVoiceInput = async () => {
+    if (recording()) {
+      mediaRecorder?.stop();
+      setRecording(false);
+      return;
+    }
+    const geminiKey = getApiKey("gemini");
+    if (!geminiKey) {
+      setError("أضف مفتاح Gemini في الإعدادات لاستخدام الإملاء الصوتي.");
+      return;
+    }
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+      setError("المتصفح لا يدعم تسجيل الصوت.");
+      return;
+    }
+    setError("");
+    try {
+      audioStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const preferredMime = MediaRecorder.isTypeSupported("audio/webm")
+        ? "audio/webm"
+        : MediaRecorder.isTypeSupported("audio/mp4")
+          ? "audio/mp4"
+          : "";
+      mediaRecorder = preferredMime
+        ? new MediaRecorder(audioStream, { mimeType: preferredMime })
+        : new MediaRecorder(audioStream);
+      audioChunks = [];
+      mediaRecorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) audioChunks.push(ev.data);
+      };
+      mediaRecorder.onstop = async () => {
+        const mimeType = mediaRecorder?.mimeType || preferredMime || "audio/webm";
+        const blob = new Blob(audioChunks, { type: mimeType });
+        stopTracks();
+        if (blob.size === 0) return;
+        setTranscribing(true);
+        try {
+          const base64 = await blobToBase64(blob);
+          const cleanMime = mimeType.split(";")[0] || "audio/webm";
+          const textOut = await geminiTranscribeAudio({
+            apiKey: geminiKey,
+            audioBase64: base64,
+            mimeType: cleanMime,
+            mode: "smart",
+            languageCodes: ["ar-EG", "en-US"],
+          });
+          setCustom((prev) => (prev.trim() ? `${prev.trim()} ${textOut}` : textOut));
+        } catch (err: any) {
+          setError(err?.message || "تعذّر تحويل الصوت إلى نص");
+        } finally {
+          setTranscribing(false);
+        }
+      };
+      mediaRecorder.start();
+      setRecording(true);
+    } catch {
+      stopTracks();
+      setError("لم يُمنح إذن الميكروفون.");
+    }
+  };
 
   const provider = resolveUserProvider();
   const providerLabel = () =>
@@ -47,7 +132,13 @@ export default function AiAssistSheet(props: {
     const e = props.editor();
     if (e) setTarget(captureTarget(e));
   });
-  onCleanup(() => abort?.abort());
+  onCleanup(() => {
+    abort?.abort();
+    if (mediaRecorder && mediaRecorder.state !== "inactive") {
+      mediaRecorder.stop();
+    }
+    stopTracks();
+  });
 
   const tooLong = () => (target()?.plain.length ?? 0) > MAX_SELECTION_CHARS;
   const hasMedia = () => /!\[|```|\$\$/.test(target()?.markdown ?? "");
@@ -219,10 +310,30 @@ export default function AiAssistSheet(props: {
                   </div>
 
                   <div class="flex items-center gap-2">
+                    <button
+                      type="button"
+                      class={`flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg transition disabled:opacity-40 ${
+                        recording()
+                          ? "bg-main text-white ring-2 ring-main/35 animate-pulse"
+                          : "bg-darker-light-1 dark:bg-lighter-dark-2"
+                      }`}
+                      title={recording() ? "إيقاف التسجيل" : "إملاء صوتي (Gemini Transcribe 1)"}
+                      aria-label={recording() ? "إيقاف التسجيل" : "إملاء صوتي"}
+                      disabled={transcribing() || !getApiKey("gemini")}
+                      onClick={() => void toggleVoiceInput()}
+                    >
+                      {recording() ? <Square size={18} /> : <Mic size={18} />}
+                    </button>
                     <input
                       type="text"
                       class="bg-darker-light-1 dark:bg-lighter-dark-2 focus:ring-main min-h-11 w-full rounded-lg px-3 text-base outline-none focus:ring-2"
-                      placeholder="أو اكتب تعليمتك (وتُضاف لأي أمر جاهز)"
+                      placeholder={
+                        recording()
+                          ? "جارٍ التسجيل... اضغط إيقاف عند الانتهاء"
+                          : transcribing()
+                            ? "جارٍ تحويل الصوت إلى نص..."
+                            : "أو اكتب تعليمتك (أو أمْلِها صوتياً)"
+                      }
                       enterkeyhint="send"
                       value={custom()}
                       onInput={(e) => setCustom(e.currentTarget.value)}
