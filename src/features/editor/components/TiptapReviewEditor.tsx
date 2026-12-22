@@ -2441,7 +2441,7 @@ export default function TiptapReviewEditor(props: {
 
                 {/* موجات صوتية تتفاعل لحظياً مع ارتفاع الصوت */}
                 <div class="flex h-6 items-center gap-0.5" aria-hidden="true">
-                  <For each={[0.55, 0.9, 1.0, 0.85, 0.5]}>
+                  <For each={[0.55, 0.7, 0.9, 1.0, 0.85, 0.5]}>
                     {(weight) => (
                       <span
                         class="bg-main inline-block w-1 rounded-full transition-[height,opacity] duration-75"

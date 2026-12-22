@@ -13,6 +13,8 @@
 const LIVE_WS_BASE =
   "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent";
 
+const WORKLET_URL = "/pcm-processor.js";
+
 export type LiveTranscribeStatus =
   | "connecting"
   | "listening"
@@ -95,7 +97,8 @@ export async function startLiveTranscribe(
   let stream: MediaStream | undefined;
   let audioCtx: AudioContext | undefined;
   let source: MediaStreamAudioSourceNode | undefined;
-  let processor: ScriptProcessorNode | undefined;
+  let workletNode: AudioWorkletNode | undefined;
+  let legacyProcessor: ScriptProcessorNode | undefined;
   let ws: WebSocket | undefined;
   let closed = false;
   let interimBuffer = "";
@@ -114,7 +117,12 @@ export async function startLiveTranscribe(
     closed = true;
     flushInterim();
     try {
-      processor?.disconnect();
+      if (workletNode) {
+        workletNode.port.onmessage = null;
+        workletNode.port.close();
+        workletNode.disconnect();
+      }
+      legacyProcessor?.disconnect();
       source?.disconnect();
       if (audioCtx && audioCtx.state !== "closed") {
         void audioCtx.close();
@@ -135,6 +143,36 @@ export async function startLiveTranscribe(
     if (emitStopped) opts.onStatus?.("stopped");
   };
 
+  const sendChunk = (inputData: Float32Array) => {
+    if (closed || !ws || ws.readyState !== WebSocket.OPEN) return;
+
+    if (opts.onLevel) {
+      let sum = 0;
+      for (let i = 0; i < inputData.length; i++) {
+        const s = inputData[i];
+        sum += s * s;
+      }
+      const rms = Math.sqrt(sum / Math.max(1, inputData.length));
+      opts.onLevel(Math.min(1, rms * 6));
+    }
+
+    const base64Pcm = float32ToPcm16Base64(
+      inputData,
+      audioCtx?.sampleRate ?? 16000,
+      16000,
+    );
+    ws.send(
+      JSON.stringify({
+        realtimeInput: {
+          audio: {
+            data: base64Pcm,
+            mimeType: "audio/pcm;rate=16000",
+          },
+        },
+      }),
+    );
+  };
+
   try {
     stream = await navigator.mediaDevices.getUserMedia({
       audio: {
@@ -153,7 +191,7 @@ export async function startLiveTranscribe(
   const wsUrl = `${LIVE_WS_BASE}?key=${encodeURIComponent(opts.apiKey.trim())}`;
   ws = new WebSocket(wsUrl);
 
-  ws.onopen = () => {
+  ws.onopen = async () => {
     if (closed || !ws) return;
 
     const transcriptionCfg: Record<string, unknown> = {
@@ -182,39 +220,33 @@ export async function startLiveTranscribe(
         window.AudioContext || (window as any).webkitAudioContext;
       audioCtx = new AudioCtxCtor({ sampleRate: 16000 });
       source = audioCtx.createMediaStreamSource(stream!);
-      processor = audioCtx.createScriptProcessor(4096, 1, 1);
 
-      processor.onaudioprocess = (ev) => {
+      if (audioCtx.audioWorklet && typeof AudioWorkletNode !== "undefined") {
+        await audioCtx.audioWorklet.addModule(WORKLET_URL);
         if (closed || !ws || ws.readyState !== WebSocket.OPEN) return;
-        const inputData = ev.inputBuffer.getChannelData(0);
-        if (opts.onLevel) {
-          let sum = 0;
-          for (let i = 0; i < inputData.length; i++) {
-            const s = inputData[i];
-            sum += s * s;
-          }
-          const rms = Math.sqrt(sum / Math.max(1, inputData.length));
-          opts.onLevel(Math.min(1, rms * 6));
-        }
-        const base64Pcm = float32ToPcm16Base64(
-          inputData,
-          audioCtx?.sampleRate ?? 16000,
-          16000,
-        );
-        ws.send(
-          JSON.stringify({
-            realtimeInput: {
-              audio: {
-                data: base64Pcm,
-                mimeType: "audio/pcm;rate=16000",
-              },
-            },
-          }),
-        );
-      };
 
-      source.connect(processor);
-      processor.connect(audioCtx.destination);
+        workletNode = new AudioWorkletNode(audioCtx, "pcm-capture-processor", {
+          numberOfInputs: 1,
+          numberOfOutputs: 1,
+          channelCount: 1,
+          processorOptions: { bufferSize: 4096 },
+        });
+        workletNode.port.onmessage = (ev: MessageEvent<Float32Array>) => {
+          sendChunk(ev.data);
+        };
+
+        source.connect(workletNode);
+        workletNode.connect(audioCtx.destination);
+      } else {
+        // احتياطي للمتصفحات القديمة التي لا تدعم AudioWorklet
+        legacyProcessor = audioCtx.createScriptProcessor(4096, 1, 1);
+        legacyProcessor.onaudioprocess = (ev) => {
+          sendChunk(ev.inputBuffer.getChannelData(0));
+        };
+        source.connect(legacyProcessor);
+        legacyProcessor.connect(audioCtx.destination);
+      }
+
       opts.onStatus?.("listening");
     } catch {
       opts.onError?.("تعذّر تشغيل التقاط الصوت في المتصفح.");
