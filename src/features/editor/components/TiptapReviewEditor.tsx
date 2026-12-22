@@ -315,7 +315,8 @@ export default function TiptapReviewEditor(props: {
   const [tableRowColActive, setTableRowColActive] = createSignal(false);
   const [findActive, setFindActive] = createSignal(false);
   const [aiActive, setAiActive] = createSignal(false);
-  const [liveStatus, setLiveStatus] = createSignal<LiveTranscribeStatus>("stopped");
+  const [liveStatus, setLiveStatus] =
+    createSignal<LiveTranscribeStatus>("stopped");
   const [liveInterim, setLiveInterim] = createSignal("");
   const [liveDraft, setLiveDraft] = createSignal("");
   const [liveLevel, setLiveLevel] = createSignal(0);
@@ -367,7 +368,7 @@ export default function TiptapReviewEditor(props: {
     liveSession = await startLiveTranscribe({
       apiKey: key,
       mode: "SMART",
-      languageCodes: [],
+      languageCodes: ["ar-EG", "en-US"], // أو ["ar-EG", "en-US"] عند خلط المصطلحات الطبية
       onStatus: (status) => {
         setLiveStatus(status);
         if (status === "stopped" || status === "error") {
@@ -381,7 +382,9 @@ export default function TiptapReviewEditor(props: {
       onFinal: (finalText) => {
         const clean = finalText.trim();
         if (!clean) return;
-        setLiveDraft((prev) => (prev.trim() ? `${prev.trim()} ${clean}` : clean));
+        setLiveDraft((prev) =>
+          prev.trim() ? `${prev.trim()} ${clean}` : clean,
+        );
       },
       onError: (msg) => toast.error(msg),
     });
@@ -2184,7 +2187,7 @@ export default function TiptapReviewEditor(props: {
               type="button"
               class={`${tbBtn} relative transition-transform duration-75 ${
                 liveStatus() === "listening"
-                  ? "bg-main text-white shadow-sm ring-2 ring-main/40"
+                  ? "bg-main ring-main/40 text-white shadow-sm ring-2"
                   : liveStatus() === "connecting"
                     ? "bg-main/15 text-main"
                     : ""
@@ -2209,7 +2212,11 @@ export default function TiptapReviewEditor(props: {
               }
               onClick={() => void toggleLiveDictation()}
             >
-              {liveStatus() === "listening" ? <Square size={18} /> : <Mic size={20} />}
+              {liveStatus() === "listening" ? (
+                <Square size={18} />
+              ) : (
+                <Mic size={20} />
+              )}
             </button>
 
             {/* Cut / copy / paste inside the editor. Works for any selection
@@ -2416,7 +2423,7 @@ export default function TiptapReviewEditor(props: {
 
         <Show when={livePanelOpen()}>
           <div
-            class="fixed bottom-20 left-1/2 z-50 flex w-[min(94vw,38rem)] -translate-x-1/2 flex-col gap-2.5 rounded-2xl border border-main/30 bg-surface-light/95 p-3.5 shadow-xl backdrop-blur dark:bg-surface-dark/95"
+            class="border-main/30 bg-surface-light/95 dark:bg-surface-dark/95 mx-auto mb-2 flex max-h-[45dvh] w-[min(94vw,38rem)] flex-col gap-2.5 overflow-y-auto rounded-2xl border p-3.5 shadow-xl backdrop-blur"
             dir="rtl"
           >
             <div class="flex items-center justify-between gap-2">
@@ -2425,7 +2432,7 @@ export default function TiptapReviewEditor(props: {
                   type="button"
                   class={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-transform duration-75 ${
                     liveStatus() === "listening"
-                      ? "bg-main text-white ring-2 ring-main/35"
+                      ? "bg-main ring-main/35 text-white ring-2"
                       : "bg-main/15 text-main"
                   }`}
                   style={
@@ -2434,9 +2441,17 @@ export default function TiptapReviewEditor(props: {
                       : undefined
                   }
                   onClick={() => void toggleLiveDictation()}
-                  aria-label={liveStatus() === "listening" ? "إيقاف التسجيل" : "بدء التسجيل"}
+                  aria-label={
+                    liveStatus() === "listening"
+                      ? "إيقاف التسجيل"
+                      : "بدء التسجيل"
+                  }
                 >
-                  {liveStatus() === "listening" ? <Square size={14} /> : <Mic size={16} />}
+                  {liveStatus() === "listening" ? (
+                    <Square size={14} />
+                  ) : (
+                    <Mic size={16} />
+                  )}
                 </button>
 
                 {/* موجات صوتية تتفاعل لحظياً مع ارتفاع الصوت */}
@@ -2450,7 +2465,10 @@ export default function TiptapReviewEditor(props: {
                             liveStatus() === "listening"
                               ? `${Math.max(4, Math.round((0.18 + liveLevel() * 0.82 * weight) * 22))}px`
                               : "4px",
-                          opacity: liveStatus() === "listening" ? `${0.45 + liveLevel() * 0.55}` : "0.3",
+                          opacity:
+                            liveStatus() === "listening"
+                              ? `${0.45 + liveLevel() * 0.55}`
+                              : "0.3",
                         }}
                       />
                     )}
@@ -2498,7 +2516,12 @@ export default function TiptapReviewEditor(props: {
                 >
                   إدراج في المحرر
                 </button>
-                <Show when={liveStatus() === "listening" || liveStatus() === "connecting"}>
+                <Show
+                  when={
+                    liveStatus() === "listening" ||
+                    liveStatus() === "connecting"
+                  }
+                >
                   <button
                     type="button"
                     class="border-main/40 text-main rounded-full border px-3 py-1.5 text-xs font-semibold"
