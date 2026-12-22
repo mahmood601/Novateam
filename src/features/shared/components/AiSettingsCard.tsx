@@ -7,7 +7,8 @@
  * اختيار التبويب = اختيار المزود المستخدم (مزود واحد نشط في كل مرة).
  */
 
-import { createSignal, For, onSettled, Show } from "solid-js";
+import { Check, ChevronDown, RefreshCw } from "@lucide/solid";
+import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import { toast } from "solid-sonner";
 import {
   PROVIDER_IDS,
@@ -24,6 +25,140 @@ import { getGeminiQuotaHint } from "../services/ai/providers/gemini";
 
 // نتذكر القوائم المجلوبة حتى لا نعيد الطلب كلما بدّل المستخدم التبويب
 const modelsCache = new Map<string, string[]>();
+
+function ModelSelect(props: {
+  value: string;
+  models: string[];
+  onChange: (model: string) => void;
+  getHint?: (model: string) => string | null;
+}) {
+  const [open, setOpen] = createSignal(false);
+
+  // نضمن ظهور النموذج المختار حالياً حتى لو لم يكن ضمن القائمة المجلوبة بعد
+  const options = createMemo(() =>
+    props.models.includes(props.value)
+      ? props.models
+      : [props.value, ...props.models],
+  );
+
+  const selectedHint = createMemo(() => props.getHint?.(props.value) ?? null);
+
+  const pick = (m: string) => {
+    props.onChange(m);
+    setOpen(false);
+  };
+
+  const handleKeyDown = (e: KeyboardEvent) => {
+    if (e.key === "Escape") {
+      setOpen(false);
+      return;
+    }
+    if (!open() && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+      e.preventDefault();
+      setOpen(true);
+      return;
+    }
+    if (open() && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+      e.preventDefault();
+      const list = options();
+      if (!list.length) return;
+      const idx = list.indexOf(props.value);
+      const nextIdx =
+        e.key === "ArrowDown"
+          ? (idx + 1) % list.length
+          : (idx - 1 + list.length) % list.length;
+      props.onChange(list[nextIdx]);
+    }
+  };
+
+  return (
+    <div class="relative min-w-0 flex-1" dir="ltr" onKeyDown={handleKeyDown}>
+      {/* زر الفتح وعرض النموذج المختار */}
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-haspopup="listbox"
+        aria-expanded={open()}
+        class={`flex w-full items-center justify-between gap-2 rounded-xl border bg-chip-light px-3 py-2.5 text-left text-xs transition-all duration-150 outline-none dark:bg-chip-dark ${
+          open()
+            ? "border-main ring-2 ring-main/20"
+            : "border-transparent hover:border-black/10 dark:hover:border-white/10"
+        }`}
+      >
+        <div class="flex min-w-0 items-center gap-2">
+          <span class="truncate font-medium">{props.value}</span>
+          <Show when={selectedHint()}>
+            {(hint) => (
+              <span
+                class="shrink-0 rounded-md bg-main/10 px-1.5 py-0.5 text-[10px] font-medium text-main"
+                dir="rtl"
+              >
+                {hint()}
+              </span>
+            )}
+          </Show>
+        </div>
+
+        <ChevronDown
+          size={15}
+          class={`shrink-0 text-ink-muted-light transition-transform duration-200 ${
+            open() ? "rotate-180 text-main" : ""
+          }`}
+        />
+      </button>
+
+      {/* خلفية شفافة لإغلاق القائمة عند النقر خارجها */}
+      <Show when={open()}>
+        <div class="fixed inset-0 z-40" onClick={() => setOpen(false)} />
+
+        <ul
+          role="listbox"
+          class="absolute top-full right-0 left-0 z-50 mt-2 max-h-64 overflow-y-auto rounded-xl border border-black/10 bg-surface-light p-1.5 shadow-xl dark:border-white/10 dark:bg-surface-dark"
+        >
+          <For each={options()}>
+            {(m) => {
+              const isSelected = () => m === props.value;
+              const hint = props.getHint?.(m) ?? null;
+
+              return (
+                <li
+                  role="option"
+                  aria-selected={isSelected()}
+                  onClick={() => pick(m)}
+                  class={`flex cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs transition-colors ${
+                    isSelected()
+                      ? "bg-main/10 font-semibold text-main"
+                      : "hover:bg-chip-light dark:hover:bg-chip-dark"
+                  }`}
+                >
+                  <div class="flex min-w-0 items-center gap-2">
+                    <span class="truncate">{m}</span>
+                    <Show when={hint}>
+                      <span
+                        class={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-medium ${
+                          isSelected()
+                            ? "bg-main/15 text-main"
+                            : "bg-black/5 text-ink-muted-light dark:bg-white/10"
+                        }`}
+                        dir="rtl"
+                      >
+                        {hint}
+                      </span>
+                    </Show>
+                  </div>
+
+                  <Show when={isSelected()}>
+                    <Check size={14} class="shrink-0 text-main" />
+                  </Show>
+                </li>
+              );
+            }}
+          </For>
+        </ul>
+      </Show>
+    </div>
+  );
+}
 
 function ProviderPanel(props: { id: AIProviderId }) {
   // props.id ثابت طوال عمر هذه النسخة (الأب يعيد إنشاءها عند تغيّر المزود)
@@ -143,37 +278,24 @@ function ProviderPanel(props: { id: AIProviderId }) {
       <Show when={saved()}>
         <div class="mt-4 border-t border-black/5 pt-4 dark:border-white/10">
           <label class="mb-2 block text-sm font-bold">النموذج</label>
-          <div class="flex gap-2">
-            <select
+          <div class="flex items-stretch gap-2">
+            <ModelSelect
               value={model()}
-              onChange={(e) => changeModel(e.currentTarget.value)}
-              class="flex-1 rounded-xl bg-chip-light px-3 py-2 text-xs w-3/4 outline-none dark:bg-chip-dark"
-              dir="ltr"
-            >
-              <Show when={!models().includes(model())}>
-                <option value={model()}>
-                  {props.id === "gemini" && getGeminiQuotaHint(model())
-                    ? `${model()} · ${getGeminiQuotaHint(model())}`
-                    : model()}
-                </option>
-              </Show>
-              <For each={models()}>
-                {(m) => {
-                  const hint = props.id === "gemini" ? getGeminiQuotaHint(m) : null;
-                  return (
-                    <option value={m} selected={m === model()}>
-                      {hint ? `${m} · ${hint}` : m}
-                    </option>
-                  );
-                }}
-              </For>
-            </select>
+              models={models()}
+              onChange={changeModel}
+              getHint={props.id === "gemini" ? getGeminiQuotaHint : undefined}
+            />
             <button
+              type="button"
               onClick={() => fetchModels(true)}
               disabled={loading()}
-              class="rounded-xl bg-chip-light px-3 py-2 text-sm disabled:opacity-50 dark:bg-chip-dark"
+              class="flex shrink-0 items-center gap-1.5 rounded-xl bg-chip-light px-3 py-2 text-sm transition-colors hover:bg-black/5 disabled:opacity-50 dark:bg-chip-dark dark:hover:bg-white/5"
             >
-              {loading() ? "..." : "تحديث"}
+              <RefreshCw
+                size={14}
+                class={loading() ? "animate-spin text-main" : ""}
+              />
+              <span>{loading() ? "..." : "تحديث"}</span>
             </button>
           </div>
           <p class="mt-2 text-xs text-ink-muted-light">
