@@ -273,7 +273,6 @@ export default function Settings() {
           </div>
         </Show>
 
-        {/* ─── تشخيص الجهاز ─── */}
         <CopyDiagnosticsButton />
       </div>
     </div>
