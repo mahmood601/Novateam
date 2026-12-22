@@ -141,9 +141,7 @@ async function classifyQuestionWithDecision2(
 ${context.trim()}` : "",
   ]
     .filter(Boolean)
-    .join("
-
-");
+    .join("");
 
   const instructions = isPartialScope
     ? "اختر المحاضرة التي ينتمي إليها هذا السؤال الطبي بدقة بناءً على العنوان والسياق المرفق، أو اختر outside_scope إذا كان لا ينتمي لها."
