@@ -322,6 +322,9 @@ export default function TiptapReviewEditor(props: {
   const [liveLevel, setLiveLevel] = createSignal(0);
   const [livePanelOpen, setLivePanelOpen] = createSignal(false);
   let liveSession: LiveTranscribeSession | null = null;
+  const liveTextareaValue = createMemo(() =>
+    [liveDraft().trim(), liveInterim().trim()].filter(Boolean).join(" "),
+  );
 
   const stopLiveDictation = () => {
     liveSession?.stop();
@@ -2423,36 +2426,12 @@ export default function TiptapReviewEditor(props: {
 
         <Show when={livePanelOpen()}>
           <div
-            class="border-main/30 bg-surface-light/95 dark:bg-surface-dark/95 mx-auto mb-2 flex max-h-[45dvh] w-[min(94vw,38rem)] flex-col gap-2.5 overflow-y-auto rounded-2xl border p-3.5 shadow-xl backdrop-blur"
+            class="border-main/30 bg-surface-light/95 dark:bg-surface-dark/95 order-first mx-auto mb-2 flex max-h-[45dvh] w-[min(94vw,38rem)] flex-col gap-2.5 overflow-y-auto rounded-2xl border p-3.5 shadow-xl backdrop-blur"
             dir="rtl"
           >
             <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-2.5">
-                <button
-                  type="button"
-                  class={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-transform duration-75 ${
-                    liveStatus() === "listening"
-                      ? "bg-main ring-main/35 text-white ring-2"
-                      : "bg-main/15 text-main"
-                  }`}
-                  style={
-                    liveStatus() === "listening"
-                      ? { transform: `scale(${1 + liveLevel() * 0.16})` }
-                      : undefined
-                  }
-                  onClick={() => void toggleLiveDictation()}
-                  aria-label={
-                    liveStatus() === "listening"
-                      ? "إيقاف التسجيل"
-                      : "بدء التسجيل"
-                  }
-                >
-                  {liveStatus() === "listening" ? (
-                    <Square size={14} />
-                  ) : (
-                    <Mic size={16} />
-                  )}
-                </button>
+
 
                 {/* موجات صوتية تتفاعل لحظياً مع ارتفاع الصوت */}
                 <div class="flex h-6 items-center gap-0.5" aria-hidden="true">
@@ -2496,17 +2475,39 @@ export default function TiptapReviewEditor(props: {
             <textarea
               class="bg-darker-light-1 dark:bg-lighter-dark-2 focus:ring-main min-h-20 w-full resize-y rounded-xl p-2.5 text-sm leading-6 outline-none focus:ring-2"
               placeholder="سيظهر النص هنا لحظياً ويمكنك تعديله قبل إدراجه في المحرر..."
-              value={liveDraft()}
-              onInput={(e) => setLiveDraft(e.currentTarget.value)}
+              value={liveTextareaValue()}
+              onInput={(e) => {
+                setLiveDraft(e.currentTarget.value);
+                setLiveInterim("");
+              }}
             />
 
-            <Show when={liveInterim()}>
-              <p class="text-main truncate px-1 text-xs opacity-85">
-                {liveInterim()}
-              </p>
-            </Show>
-
             <div class="flex flex-wrap items-center justify-between gap-2">
+                              <button
+                  type="button"
+                  class={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-transform duration-75 ${
+                    liveStatus() === "listening"
+                      ? "bg-main ring-main/35 text-white ring-2"
+                      : "bg-main/15 text-main"
+                  }`}
+                  style={
+                    liveStatus() === "listening"
+                      ? { transform: `scale(${1 + liveLevel() * 0.16})` }
+                      : undefined
+                  }
+                  onClick={() => void toggleLiveDictation()}
+                  aria-label={
+                    liveStatus() === "listening"
+                      ? "إيقاف التسجيل"
+                      : "بدء التسجيل"
+                  }
+                >
+                  {liveStatus() === "listening" ? (
+                    <Square size={14} />
+                  ) : (
+                    <Mic size={16} />
+                  )}
+                </button>
               <div class="flex items-center gap-2">
                 <button
                   type="button"
@@ -2531,15 +2532,7 @@ export default function TiptapReviewEditor(props: {
                   </button>
                 </Show>
               </div>
-              <Show when={liveDraft().trim()}>
-                <button
-                  type="button"
-                  class="rounded-full px-3 py-1.5 text-xs opacity-70 hover:opacity-100"
-                  onClick={() => setLiveDraft("")}
-                >
-                  مسح
-                </button>
-              </Show>
+
             </div>
           </div>
         </Show>

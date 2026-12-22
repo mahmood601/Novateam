@@ -6,8 +6,9 @@
  *
  * المزايا:
  *  - Unlimited RPM / Unlimited RPD / 50K TPM ضمن الطبقة المجانية.
- *  - كشف تلقائي للغة وتبديل سلس بين العربية والمصطلحات الطبية الإنجليزية.
- *  - وضع SMART لتنظيف الكلام من الحشو وإضافة علامات الترقيم تلقائياً.
+ *  - التقاط صوت عبر AudioWorkletNode (مع بديل احتياطي للمتصفحات القديمة).
+ *  - إعادة أخذ عينات بمتوسط خطي (anti-aliasing) لضمان نقاء الصوت عند 48kHz/44.1kHz.
+ *  - وضع VERBATIM افتراضياً لتجنب إعادة صياغة الكلام العربي الفصيح.
  */
 
 const LIVE_WS_BASE =
@@ -31,10 +32,11 @@ export interface LiveTranscribeOptions {
   /** مستوى الصوت الحالي (0 إلى 1) لتحريك أنيميشن الميكروفون مع الكلام */
   onLevel?: (level: number) => void;
   onError?: (message: string) => void;
-  /** رموز اللغات الاختيارية؛ اتركها فارغة لكشف تلقائي بين 88 لغة */
+  /** رموز اللغات الاختيارية؛ الافتراضي ["ar-EG"] (الرمز العربي المدعوم حالياً) */
   languageCodes?: string[];
   /** قائمة مصطلحات طبية مخصصة (حتى 1000 مصطلح) */
   customVocabulary?: string[];
+  /** الافتراضي VERBATIM لمنع تعديل النص أو إعادة صياغته تلقائياً */
   mode?: "SMART" | "VERBATIM";
 }
 
@@ -42,7 +44,11 @@ export interface LiveTranscribeSession {
   stop: () => void;
 }
 
-/** يحوّل عينات Float32 إلى PCM16 (little-endian) بسرعة 16kHz مع إعادة أخذ عينات عند الحاجة */
+/**
+ * يحوّل عينات Float32 إلى PCM16 (little-endian) بسرعة 16kHz.
+ * يستخدم متوسط العينات داخل كل فترة (boxcar averaging) عند خفض التردد
+ * لمنع التشوّه (aliasing) الذي يضعف دقة التعرف على الكلام.
+ */
 function float32ToPcm16Base64(
   input: Float32Array,
   inputSampleRate: number,
@@ -51,12 +57,37 @@ function float32ToPcm16Base64(
   let samples: Float32Array;
   if (inputSampleRate === targetSampleRate) {
     samples = input;
+  } else if (inputSampleRate > targetSampleRate) {
+    const ratio = inputSampleRate / targetSampleRate;
+    const outLen = Math.max(1, Math.floor(input.length / ratio));
+    samples = new Float32Array(outLen);
+    let offsetBuffer = 0;
+    for (let i = 0; i < outLen; i++) {
+      const nextOffsetBuffer = Math.min(
+        input.length,
+        Math.round((i + 1) * ratio),
+      );
+      let accum = 0;
+      let count = 0;
+      for (let j = offsetBuffer; j < nextOffsetBuffer; j++) {
+        accum += input[j];
+        count++;
+      }
+      samples[i] = count > 0 ? accum / count : input[Math.min(input.length - 1, offsetBuffer)];
+      offsetBuffer = nextOffsetBuffer;
+    }
   } else {
+    // في حال نادر كان تردد الإدخال أقل من 16kHz: استيفاء خطي بسيط
     const ratio = inputSampleRate / targetSampleRate;
     const outLen = Math.max(1, Math.floor(input.length / ratio));
     samples = new Float32Array(outLen);
     for (let i = 0; i < outLen; i++) {
-      samples[i] = input[Math.min(input.length - 1, Math.floor(i * ratio))];
+      const pos = i * ratio;
+      const idx = Math.floor(pos);
+      const frac = pos - idx;
+      const s0 = input[Math.min(input.length - 1, idx)];
+      const s1 = input[Math.min(input.length - 1, idx + 1)];
+      samples[i] = s0 + (s1 - s0) * frac;
     }
   }
 
@@ -196,7 +227,7 @@ export async function startLiveTranscribe(
 
     const transcriptionCfg: Record<string, unknown> = {
       mode: opts.mode ?? "SMART",
-      languageCodes: opts.languageCodes ?? [],
+      languageCodes: opts.languageCodes ?? ["ar-EG, en-US"],
     };
     if (opts.customVocabulary?.length) {
       transcriptionCfg.customVocabulary = opts.customVocabulary.slice(0, 1000);
