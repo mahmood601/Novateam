@@ -1,4 +1,18 @@
 import { createSignal, For, onSettled, Show } from "solid-js";
+import {
+  Eye,
+  EyeOff,
+  LayoutGrid,
+  LifeBuoy,
+  Palette,
+  PartyPopper,
+  RotateCcw,
+  Settings as SettingsIcon,
+  ShieldCheck,
+  Sparkles,
+  Type,
+  Upload,
+} from "@lucide/solid";
 import { toast } from "solid-sonner";
 import { useUser } from "../context/user";
 import { supabase } from "../services/supabase";
@@ -15,8 +29,48 @@ import {
   setSeasonalEventEnabled,
 } from "../lib/seasonalEvents";
 
+type SettingsTab = "all" | "ai" | "appearance" | "other";
+
+function SectionLabel(props: { icon: any; title: string }) {
+  const Icon = props.icon;
+  return (
+    <div class="text-ink-muted-light dark:text-ink-muted-dark mb-2 flex items-center gap-1.5 px-1 text-xs font-bold">
+      <Icon class="text-main size-3.5" />
+      <h2>{props.title}</h2>
+    </div>
+  );
+}
+
+function ToggleSwitch(props: {
+  checked: boolean;
+  disabled?: boolean;
+  label: string;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-label={props.label}
+      aria-checked={props.checked}
+      disabled={props.disabled}
+      onClick={props.onToggle}
+      class={`relative h-7 w-12 shrink-0 rounded-full transition-colors disabled:opacity-50 ${
+        props.checked ? "bg-main" : "bg-slate-300 dark:bg-slate-600"
+      }`}
+    >
+      <span
+        class={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-all ${
+          props.checked ? "right-0.5" : "right-5.5"
+        }`}
+      />
+    </button>
+  );
+}
+
 export default function Settings() {
   const { shapeTheme, setShapeTheme, shapeThemes } = useShapeTheme();
+  const [tab, setTab] = createSignal<SettingsTab>("all");
 
   // ─── إظهار اسمي كمضيف للأسئلة/المحاضرات (للأدمن والمساهمين فقط) ───
   const { user, canAny } = useUser();
@@ -87,193 +141,257 @@ export default function Settings() {
     input.value = ""; // يسمح برفع نفس الملف مرة أخرى إن احتاج المستخدم
   };
 
+  const showSection = (name: Exclude<SettingsTab, "all">) =>
+    tab() === "all" || tab() === name;
+
   return (
-    <div
-      class="h-dvh dark:bg-main-dark bg-darker-light-1 flex flex-col overflow-hidden px-5 pt-14"
-      dir="rtl"
-    >
-      {/* Header */}
-      <h1 class="py-5 text-2xl font-bold dark:text-ink-dark">الاعدادات</h1>
-      <div class="flex w-full flex-1 flex-col items-center gap-2 overflow-y-auto mb-18">
-        <ColorSettings />
+    <div class="bg-base-light dark:bg-base-dark h-dvh px-4" dir="rtl">
+      <div class="mx-auto flex h-full max-w-lg flex-col gap-3 overflow-hidden pt-20 pb-[calc(5.25rem+env(safe-area-inset-bottom))]">
+        {/* رأس الصفحة + شريط الأقسام */}
+        <header class="bg-surface-light dark:bg-surface-dark border-line-light dark:border-line-dark flex shrink-0 flex-col gap-2.5 rounded-3xl border p-3.5 shadow-sm">
+          <div class="flex items-center gap-2">
+            <SettingsIcon class="text-main size-4 shrink-0" />
+            <h1 class="text-ink-light dark:text-ink-dark text-sm font-black">
+              الإعدادات
+            </h1>
+          </div>
 
-        <Show when={SEASONAL_EVENTS.length > 0}>
           <div
-            class="mb-6 w-full rounded-2xl bg-surface-light p-5 shadow-sm dark:bg-surface-dark"
-            dir="rtl"
+            role="tablist"
+            aria-label="أقسام الإعدادات"
+            class="bg-chip-light dark:bg-chip-dark grid grid-cols-4 gap-1 rounded-2xl p-1"
           >
-            <div class="mb-4 flex items-center gap-2">
-              <span class="text-xl">✨</span>
-              <h3 class="font-bold">المؤثرات الموسمية</h3>
-            </div>
-            <div class="space-y-4">
-              <For each={SEASONAL_EVENTS}>
-                {(event) => {
-                  const enabled = () => isSeasonalEventEnabled(event.id);
-                  return (
-                    <div class="flex items-center justify-between gap-3">
-                      <div>
-                        <h4 class="mb-1 font-semibold">{event.label}</h4>
-                        <p class="text-xs text-ink-muted-light">
-                          إظهار أو إخفاء المؤثرات الخاصة بهذه المناسبة
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-label={`مؤثرات ${event.label}`}
-                        aria-checked={enabled() ? "true" : "false"}
-                        onClick={() =>
-                          setSeasonalEventEnabled(event.id, !enabled())
-                        }
-                        class={`relative h-7 w-12 shrink-0 rounded-full transition-colors ${
-                          enabled()
-                            ? "bg-main"
-                            : "bg-slate-300 dark:bg-slate-600"
-                        }`}
-                      >
-                        <span
-                          class={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-all ${
-                            enabled() ? "right-0.5" : "right-5.5"
-                          }`}
-                        />
-                      </button>
-                    </div>
-                  );
-                }}
-              </For>
-            </div>
-          </div>
-        </Show>
-
-        {/* ─── شكل أشكال المحاضرات (بطاقات، خطوات، ...) ─── */}
-        <div
-          class="mb-6 w-full rounded-2xl bg-surface-light p-5 shadow-sm dark:bg-surface-dark"
-          dir="rtl"
-        >
-          <div class="mb-3 flex items-center gap-2">
-            <span class="text-xl">🧩</span>
-            <h3 class="font-bold">شكل أشكال المحاضرات</h3>
-          </div>
-          <p class="mb-3 text-xs text-ink-muted-light">
-            يغيّر مظهر البطاقات والخطوات وغيرها في كل المحاضرات دون تعديلها
-          </p>
-          <div class="dark:bg-lighter-dark-2 flex flex-wrap gap-2 rounded-lg p-2">
-            <For each={shapeThemes}>
-              {(t) => (
-                <button
-                  onClick={() => setShapeTheme(t.id)}
-                  class={`rounded-lg border-2 px-4 py-2 text-sm font-bold transition-all duration-200 ${
-                    shapeTheme() === t.id
-                      ? "border-main text-main"
-                      : "border-transparent"
-                  }`}
-                >
-                  {t.label}
-                </button>
-              )}
+            <For
+              each={[
+                { id: "all", label: "الكل" },
+                { id: "ai", label: "الذكاء" },
+                { id: "appearance", label: "المظهر" },
+                { id: "other", label: "أخرى" },
+              ] as const}
+            >
+              {(item) => {
+                const active = () => tab() === item.id;
+                return (
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={active()}
+                    onClick={() => setTab(item.id)}
+                    class={`rounded-xl px-2 py-2 text-xs font-bold transition-all active:scale-[0.98] ${
+                      active()
+                        ? "bg-main text-white shadow-sm"
+                        : "text-ink-soft-light dark:text-ink-soft-dark hover:bg-darker-light-2 dark:hover:bg-white/5"
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                );
+              }}
             </For>
           </div>
-        </div>
+        </header>
 
-        {/* ─── خط التطبيق ─── */}
-        <div
-          class="mb-6 w-full rounded-2xl bg-surface-light p-5 shadow-sm dark:bg-surface-dark"
-          dir="rtl"
-        >
-          <div class="mb-3 flex items-center gap-2">
-            <span class="text-xl">🔤</span>
-            <h3 class="font-bold">خط التطبيق</h3>
-          </div>
-          <p class="mb-3 text-xs text-ink-muted-light">
-            ارفع ملف خط من جهازك (ttf, otf, woff, woff2) ليُطبَّق على واجهة
-            التطبيق بالكامل، ويُحفظ محلياً على جهازك فقط.
-          </p>
-
-          <Show when={fontName()}>
-            <div class="mb-3 flex items-center justify-between rounded-xl bg-chip-light px-3 py-2 text-sm dark:bg-chip-dark">
-              <span class="truncate">الخط الحالي: {fontName()}</span>
-              <span class="text-main">مفعّل ✓</span>
-            </div>
+        {/* محتوى الأقسام */}
+        <div class="min-h-0 flex-1 overflow-y-auto pb-2">
+          {/* 1. الذكاء الاصطناعي */}
+          <Show when={showSection("ai")}>
+            <section class="mb-2">
+              <SectionLabel icon={Sparkles} title="الذكاء الاصطناعي" />
+              <AiSettingsCard />
+            </section>
           </Show>
 
-          <Show when={fontError()}>
-            <p class="mb-3 text-xs text-red-500">{fontError()}</p>
-          </Show>
+          {/* 2. المظهر والتخصيص */}
+          <Show when={showSection("appearance")}>
+            <section class="mb-2">
+              <SectionLabel icon={Palette} title="المظهر والتخصيص" />
+              <ColorSettings />
 
-          <input
-            ref={fontInputRef}
-            type="file"
-            accept=".ttf,.otf,.woff,.woff2"
-            class="hidden"
-            onChange={onFontFileChange}
-          />
-
-          <div class="flex gap-2">
-            <button
-              disabled={isSaving()}
-              onClick={() => fontInputRef?.click()}
-              class="bg-main rounded-full px-4 py-2 text-sm text-white disabled:opacity-50"
-            >
-              {isSaving()
-                ? "جاري الحفظ..."
-                : fontName()
-                  ? "تغيير الخط"
-                  : "رفع خط مخصص"}
-            </button>
-            <Show when={fontName()}>
-              <button
-                disabled={isSaving()}
-                onClick={resetFont}
-                class="rounded-full bg-red-50 px-4 py-2 text-sm text-red-500 disabled:opacity-50 dark:bg-red-900/20"
-              >
-                الرجوع للخط الافتراضي
-              </button>
-            </Show>
-          </div>
-        </div>
-
-        {/* ─── الذكاء الاصطناعي (Gemini / Groq) ─── */}
-        <AiSettingsCard />
-
-        {/* ─── إظهار اسمي على ما أضفته ─── */}
-        <Show when={isContributor() && showNameReady()}>
-          <div
-            class="mb-6 w-full rounded-2xl bg-surface-light p-5 shadow-sm dark:bg-surface-dark"
-            dir="rtl"
-          >
-            <div class="flex items-center justify-between gap-3">
-              <div>
-                <div class="mb-1 flex items-center gap-2">
-                  <span class="text-xl">🪪</span>
-                  <h3 class="font-bold">إظهار اسمي للطلاب</h3>
+              {/* نمط عناصر المحاضرات */}
+              <div class="bg-surface-light dark:bg-surface-dark border-line-light dark:border-line-dark mb-6 w-full rounded-2xl border p-5 shadow-sm">
+                <div class="mb-2 flex items-center gap-2">
+                  <LayoutGrid class="text-main size-4" />
+                  <h3 class="text-ink-light dark:text-ink-dark text-sm font-bold">
+                    نمط عناصر المحاضرات
+                  </h3>
                 </div>
-                <p class="text-xs text-ink-muted-light">
-                  عند التفعيل يظهر اسمك كمن أضاف الأسئلة والمحاضرات. عند الإيقاف
-                  يظهر تاريخ آخر تعديل فقط بدون اسمك.
+                <p class="text-ink-muted-light dark:text-ink-muted-dark mb-3 text-xs leading-relaxed">
+                  يغيّر مظهر البطاقات والخطوات داخل المحاضرات دون المساس
+                  بالمحتوى.
                 </p>
+                <div class="bg-chip-light dark:bg-chip-dark flex flex-wrap gap-1.5 rounded-2xl p-1.5">
+                  <For each={shapeThemes}>
+                    {(t) => {
+                      const active = () => shapeTheme() === t.id;
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => setShapeTheme(t.id)}
+                          class={`flex-1 rounded-xl px-3 py-2 text-xs font-bold whitespace-nowrap transition-all ${
+                            active()
+                              ? "bg-main text-white shadow-sm"
+                              : "text-ink-soft-light dark:text-ink-soft-dark hover:bg-darker-light-2 dark:hover:bg-white/5"
+                          }`}
+                        >
+                          {t.label}
+                        </button>
+                      );
+                    }}
+                  </For>
+                </div>
               </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={showName()}
-                disabled={showNameSaving()}
-                onClick={toggleShowName}
-                class={`relative h-7 w-12 shrink-0 rounded-full transition-colors ${
-                  showName() ? "bg-main" : "bg-slate-300 dark:bg-slate-600"
-                }`}
-              >
-                <span
-                  class={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-all ${
-                    showName() ? "right-0.5" : "right-5.5"
-                  }`}
-                />
-              </button>
-            </div>
-          </div>
-        </Show>
 
-        <CopyDiagnosticsButton />
+              {/* خط التطبيق */}
+              <div class="bg-surface-light dark:bg-surface-dark border-line-light dark:border-line-dark mb-6 w-full rounded-2xl border p-5 shadow-sm">
+                <div class="mb-2 flex items-center gap-2">
+                  <Type class="text-main size-4" />
+                  <h3 class="text-ink-light dark:text-ink-dark text-sm font-bold">
+                    خط التطبيق
+                  </h3>
+                </div>
+                <p class="text-ink-muted-light dark:text-ink-muted-dark mb-3 text-xs leading-relaxed">
+                  ارفع ملف خط من جهازك (ttf, otf, woff, woff2) ليُطبَّق على
+                  واجهة التطبيق بالكامل، ويُحفظ محلياً على جهازك فقط.
+                </p>
+
+                <Show when={fontName()}>
+                  <div class="bg-chip-light dark:bg-chip-dark mb-3 flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-bold">
+                    <span class="text-ink-light dark:text-ink-dark truncate">
+                      {fontName()}
+                    </span>
+                    <span class="bg-main/10 text-main shrink-0 rounded-full px-2 py-0.5 text-[10px]">
+                      مفعّل
+                    </span>
+                  </div>
+                </Show>
+
+                <Show when={fontError()}>
+                  <p class="mb-3 text-xs font-medium text-red-500">
+                    {fontError()}
+                  </p>
+                </Show>
+
+                <input
+                  ref={fontInputRef}
+                  type="file"
+                  accept=".ttf,.otf,.woff,.woff2"
+                  class="hidden"
+                  onChange={onFontFileChange}
+                />
+
+                <div class="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={isSaving()}
+                    onClick={() => fontInputRef?.click()}
+                    class="bg-main flex flex-1 items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-bold text-white shadow-sm transition-all disabled:opacity-50"
+                  >
+                    <Upload class="size-3.5" />
+                    <span>
+                      {isSaving()
+                        ? "جاري الحفظ..."
+                        : fontName()
+                          ? "تغيير الخط"
+                          : "رفع خط مخصص"}
+                    </span>
+                  </button>
+                  <Show when={fontName()}>
+                    <button
+                      type="button"
+                      disabled={isSaving()}
+                      onClick={resetFont}
+                      class="flex items-center justify-center gap-1.5 rounded-xl bg-red-500/10 px-4 py-2.5 text-xs font-bold text-red-600 transition-colors hover:bg-red-500/20 disabled:opacity-50 dark:bg-red-500/15 dark:text-red-400"
+                    >
+                      <RotateCcw class="size-3.5" />
+                      <span>الخط الافتراضي</span>
+                    </button>
+                  </Show>
+                </div>
+              </div>
+
+              {/* المؤثرات الموسمية */}
+              <Show when={SEASONAL_EVENTS.length > 0}>
+                <div class="bg-surface-light dark:bg-surface-dark border-line-light dark:border-line-dark mb-6 w-full rounded-2xl border p-5 shadow-sm">
+                  <div class="mb-3 flex items-center gap-2">
+                    <PartyPopper class="text-main size-4" />
+                    <h3 class="text-ink-light dark:text-ink-dark text-sm font-bold">
+                      المؤثرات الموسمية
+                    </h3>
+                  </div>
+                  <div class="divide-line-light dark:divide-line-dark divide-y">
+                    <For each={SEASONAL_EVENTS}>
+                      {(event) => {
+                        const enabled = () => isSeasonalEventEnabled(event.id);
+                        return (
+                          <div class="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
+                            <div class="min-w-0">
+                              <h4 class="text-ink-light dark:text-ink-dark text-xs font-bold">
+                                {event.label}
+                              </h4>
+                              <p class="text-ink-muted-light dark:text-ink-muted-dark mt-0.5 text-[11px]">
+                                إظهار أو إخفاء المؤثرات الخاصة بهذه المناسبة
+                              </p>
+                            </div>
+                            <ToggleSwitch
+                              checked={enabled()}
+                              label={`مؤثرات ${event.label}`}
+                              onToggle={() =>
+                                setSeasonalEventEnabled(event.id, !enabled())
+                              }
+                            />
+                          </div>
+                        );
+                      }}
+                    </For>
+                  </div>
+                </div>
+              </Show>
+            </section>
+          </Show>
+
+          {/* 3. المساهمة والخصوصية + الدعم والتشخيص */}
+          <Show when={showSection("other")}>
+            <Show when={isContributor() && showNameReady()}>
+              <section class="mb-2">
+                <SectionLabel icon={ShieldCheck} title="المساهمة والخصوصية" />
+                <div class="bg-surface-light dark:bg-surface-dark border-line-light dark:border-line-dark mb-6 w-full rounded-2xl border p-5 shadow-sm">
+                  <div class="flex items-center justify-between gap-3">
+                    <div class="min-w-0">
+                      <div class="mb-1 flex items-center gap-2">
+                        <Show
+                          when={showName()}
+                          fallback={
+                            <EyeOff class="text-ink-muted-light dark:text-ink-muted-dark size-4 shrink-0" />
+                          }
+                        >
+                          <Eye class="text-main size-4 shrink-0" />
+                        </Show>
+                        <h3 class="text-ink-light dark:text-ink-dark text-sm font-bold">
+                          إظهار اسمي للطلاب
+                        </h3>
+                      </div>
+                      <p class="text-ink-muted-light dark:text-ink-muted-dark text-xs leading-relaxed">
+                        عند التفعيل يظهر اسمك على الأسئلة والمحاضرات التي
+                        تضيفها. عند الإيقاف يظهر تاريخ آخر تعديل فقط.
+                      </p>
+                    </div>
+                    <ToggleSwitch
+                      checked={showName()}
+                      disabled={showNameSaving()}
+                      label="إظهار اسمي للطلاب"
+                      onToggle={toggleShowName}
+                    />
+                  </div>
+                </div>
+              </section>
+            </Show>
+
+            <section>
+              <SectionLabel icon={LifeBuoy} title="الدعم والتشخيص" />
+              <CopyDiagnosticsButton />
+            </section>
+          </Show>
+        </div>
       </div>
     </div>
   );

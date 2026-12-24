@@ -1,4 +1,19 @@
-import { createMemo, createSignal, For, Show, Loading } from "solid-js";
+import { createMemo, createSignal, For, Loading, Show } from "solid-js";
+import {
+  BarChart3,
+  BookOpen,
+  CalendarDays,
+  ChevronDown,
+  ChevronLeft,
+  ClipboardCheck,
+  Flame,
+  Heart,
+  Layers,
+  LoaderCircle,
+  RotateCcw,
+  Target,
+  Trophy,
+} from "@lucide/solid";
 import {
   getAnswers,
   getFavorites,
@@ -20,14 +35,32 @@ type SubjectStat = {
   accuracy: number;
 };
 
+type SortMode = "total" | "best" | "weak";
+
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 async function buildStats() {
-  const subjects = await getSubjectsOfflineFirst(localStorage.getItem("year")!);
+  const year = localStorage.getItem("year");
+  if (!year) {
+    return {
+      subjectStats: [] as SubjectStat[],
+      totalAnswered: 0,
+      totalCorrect: 0,
+      totalWrong: 0,
+      overallAccuracy: 0,
+      favoritesCount: 0,
+      streak: calcStreak(),
+      activeDays: countActiveDays(),
+    };
+  }
+
+  const subjects = await getSubjectsOfflineFirst(year);
   const subjectIds = subjects.map((subject) => subject.id);
 
-  const allAnswers = await Promise.all(subjectIds.map((id) => getAnswers(id)));
-  const allFavorites = await getFavorites();
+  const [allAnswers, allFavorites] = await Promise.all([
+    Promise.all(subjectIds.map((id) => getAnswers(id))),
+    getFavorites(),
+  ]);
 
   const subjectStats: SubjectStat[] = subjectIds
     .map((id, i) => {
@@ -48,28 +81,26 @@ async function buildStats() {
 
   const totalAnswered = subjectStats.reduce((s, x) => s + x.total, 0);
   const totalCorrect = subjectStats.reduce((s, x) => s + x.correct, 0);
+  const totalWrong = totalAnswered - totalCorrect;
   const overallAccuracy =
     totalAnswered > 0 ? Math.round((totalCorrect / totalAnswered) * 100) : 0;
-
-  // streak: أيام متتالية حقيقية من activity_days
-  const streak = calcStreak();
-  const activeDays = countActiveDays();
 
   return {
     subjectStats,
     totalAnswered,
     totalCorrect,
+    totalWrong,
     overallAccuracy,
     favoritesCount: allFavorites.length,
-    streak,
-    activeDays,
+    streak: calcStreak(),
+    activeDays: countActiveDays(),
   };
 }
 
 // ─── Ring Chart ───────────────────────────────────────────────────────────────
 
 function RingChart(props: { value: number; size?: number }) {
-  const size = props.size ?? 120;
+  const size = props.size ?? 108;
   const r = (size - 16) / 2;
   const circ = 2 * Math.PI * r;
   const filled = (props.value / 100) * circ;
@@ -89,7 +120,7 @@ function RingChart(props: { value: number; size?: number }) {
         stroke="currentColor"
         stroke-width="10"
         class="text-darker-light-2 dark:text-lighter-dark-2"
-        opacity="0.4"
+        opacity="0.45"
       />
       <circle
         cx={size / 2}
@@ -101,7 +132,7 @@ function RingChart(props: { value: number; size?: number }) {
         stroke-linecap="round"
         stroke-dasharray={`${filled} ${circ}`}
         style={{
-          transition: "stroke-dasharray 0.8s cubic-bezier(0.4,0,0.2,1)",
+          transition: "stroke-dasharray 0.7s cubic-bezier(0.4,0,0.2,1)",
         }}
       />
     </svg>
@@ -115,7 +146,7 @@ function MiniBar(props: { correct: number; wrong: number }) {
   const correctPct = () => (total() > 0 ? (props.correct / total()) * 100 : 0);
 
   return (
-    <div class="bg-darker-light-2 dark:bg-lighter-dark-2 h-2 w-full overflow-hidden rounded-full">
+    <div class="bg-chip-light dark:bg-chip-dark h-2 w-full overflow-hidden rounded-full">
       <div
         class="bg-true h-full rounded-full transition-all duration-700"
         style={{ width: `${correctPct()}%` }}
@@ -124,25 +155,30 @@ function MiniBar(props: { correct: number; wrong: number }) {
   );
 }
 
-// ─── Stat Card ────────────────────────────────────────────────────────────────
+// ─── Stat Tile ────────────────────────────────────────────────────────────────
 
-function StatCard(props: {
+function StatTile(props: {
   label: string;
-  value: string | number;
-  icon: string;
-  accent?: boolean;
+  value: number;
+  icon: any;
+  tone: string;
 }) {
+  const Icon = props.icon;
   return (
-    <div
-      class={["dark:bg-lighter-dark-1 flex flex-col items-center justify-center gap-1 rounded-2xl bg-surface-light p-4 shadow-sm", { "ring-2 ring-main/30": props.accent }]}
-    >
-      <span class="text-2xl">{props.icon}</span>
+    <div class="bg-surface-light dark:bg-surface-dark border-line-light dark:border-line-dark flex items-center gap-3 rounded-2xl border p-3.5 shadow-sm">
       <span
-        class={["text-2xl font-bold", { "text-main": !!props.accent }]}
+        class={`flex size-10 shrink-0 items-center justify-center rounded-xl ${props.tone}`}
       >
-        {props.value}
+        <Icon class="size-4.5" />
       </span>
-      <span class="text-center text-xs text-ink-muted-light">{props.label}</span>
+      <div class="min-w-0">
+        <p class="text-ink-light dark:text-ink-dark text-lg font-black leading-tight tabular-nums">
+          {props.value}
+        </p>
+        <p class="text-ink-muted-light dark:text-ink-muted-dark truncate text-[11px] font-bold">
+          {props.label}
+        </p>
+      </div>
     </div>
   );
 }
@@ -154,72 +190,99 @@ function SubjectRow(props: { stat: SubjectStat; rank: number }) {
 
   const accentColor = () => {
     if (props.stat.accuracy >= 80) return "text-true";
-    if (props.stat.accuracy >= 50) return "text-secondary";
+    if (props.stat.accuracy >= 50) return "text-amber-600 dark:text-amber-400";
     return "text-warn";
   };
 
   return (
     <div
-      class={["dark:bg-lighter-dark-1 cursor-pointer rounded-2xl bg-surface-light shadow-sm transition-all duration-200 select-none", { "ring-2 ring-main/20": open() }]}
-      onClick={() => setOpen(!open())}
+      class={`bg-surface-light dark:bg-surface-dark border-line-light dark:border-line-dark overflow-hidden rounded-2xl border shadow-sm transition-all duration-200 ${
+        open() ? "border-main/50" : ""
+      }`}
     >
-      <div class="flex items-center gap-3 p-4">
-        {/* rank */}
-        <span class="text-main w-6 shrink-0 text-center text-sm font-bold opacity-50">
+      <button
+        type="button"
+        onClick={() => setOpen(!open())}
+        class="flex w-full items-center gap-3 p-3.5 text-right"
+      >
+        <span class="bg-chip-light dark:bg-chip-dark text-ink-muted-light dark:text-ink-muted-dark flex size-7 shrink-0 items-center justify-center rounded-lg text-xs font-black tabular-nums">
           {props.rank}
         </span>
 
-        {/* name + bar */}
         <div class="min-w-0 flex-1">
-          <p class="truncate text-sm font-bold dark:text-ink-dark" dir="rtl">
-            {props.stat.name}
-          </p>
-          <div class="mt-1.5">
-            <MiniBar correct={props.stat.correct} wrong={props.stat.wrong} />
+          <div class="flex items-center justify-between gap-2">
+            <p class="text-ink-light dark:text-ink-dark truncate text-sm font-bold">
+              {props.stat.name}
+            </p>
+            <span
+              class={`shrink-0 text-xs font-black tabular-nums ${accentColor()}`}
+            >
+              {props.stat.accuracy}%
+            </span>
+          </div>
+          <div class="mt-1.5 flex items-center gap-2">
+            <div class="flex-1">
+              <MiniBar correct={props.stat.correct} wrong={props.stat.wrong} />
+            </div>
+            <span class="text-ink-muted-light dark:text-ink-muted-dark shrink-0 text-[10px] font-bold tabular-nums">
+              {props.stat.total} سؤال
+            </span>
           </div>
         </div>
 
-        {/* accuracy */}
-        <span class={`shrink-0 text-sm font-bold ${accentColor()}`}>
-          {props.stat.accuracy}%
-        </span>
+        <ChevronDown
+          class={`text-ink-muted-light dark:text-ink-muted-dark size-4 shrink-0 transition-transform duration-200 ${
+            open() ? "rotate-180" : ""
+          }`}
+        />
+      </button>
 
-        {/* chevron */}
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          width="16"
-          height="16"
-          viewBox="0 0 24 24"
-          class="shrink-0 text-gray-300 transition-transform duration-200"
-          style={{
-            transform: open() ? "rotate(180deg)" : "rotate(0deg)",
-          }}
-        >
-          <path
-            fill="currentColor"
-            d="M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6z"
-          />
-        </svg>
-      </div>
-
-      {/* expanded detail */}
       <Show when={open()}>
-        <div class="dark:border-lighter-dark-2 border-t border-line-light px-5 pt-3 pb-4">
+        <div class="border-line-light dark:border-line-dark flex flex-col gap-3 border-t px-3.5 pt-3 pb-3.5">
           <div class="grid grid-cols-3 gap-2 text-center">
-            <div>
-              <p class="text-lg font-bold dark:text-ink-dark">
+            <div class="bg-base-light dark:bg-base-dark rounded-xl py-2">
+              <p class="text-ink-light dark:text-ink-dark text-base font-black tabular-nums">
                 {props.stat.total}
               </p>
-              <p class="text-xs text-ink-muted-light">إجمالي</p>
+              <p class="text-ink-muted-light dark:text-ink-muted-dark text-[10px] font-bold">
+                المحلول
+              </p>
             </div>
-            <div>
-              <p class="text-true text-lg font-bold">{props.stat.correct}</p>
-              <p class="text-xs text-ink-muted-light">صحيح</p>
+            <div class="bg-base-light dark:bg-base-dark rounded-xl py-2">
+              <p class="text-true text-base font-black tabular-nums">
+                {props.stat.correct}
+              </p>
+              <p class="text-ink-muted-light dark:text-ink-muted-dark text-[10px] font-bold">
+                صحيحة
+              </p>
             </div>
-            <div>
-              <p class="text-warn text-lg font-bold">{props.stat.wrong}</p>
-              <p class="text-xs text-ink-muted-light">خطأ</p>
+            <div class="bg-base-light dark:bg-base-dark rounded-xl py-2">
+              <p class="text-warn text-base font-black tabular-nums">
+                {props.stat.wrong}
+              </p>
+              <p class="text-ink-muted-light dark:text-ink-muted-dark text-[10px] font-bold">
+                خاطئة
+              </p>
             </div>
+          </div>
+
+          <div class="flex gap-2">
+            <a
+              href={`/${props.stat.id}`}
+              class="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-main/10 px-3 py-2 text-xs font-bold text-main transition-colors hover:bg-main/20"
+            >
+              <BookOpen class="size-3.5" />
+              <span>عرض المادة</span>
+            </a>
+            <Show when={props.stat.wrong > 0}>
+              <a
+                href={`/${props.stat.id}/weak`}
+                class="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-red-500/10 px-3 py-2 text-xs font-bold text-red-600 transition-colors hover:bg-red-500/20 dark:bg-red-500/15 dark:text-red-400"
+              >
+                <RotateCcw class="size-3.5" />
+                <span>راجع أخطاءك</span>
+              </a>
+            </Show>
           </div>
         </div>
       </Show>
@@ -231,10 +294,23 @@ function SubjectRow(props: { stat: SubjectStat; rank: number }) {
 
 function EmptyState() {
   return (
-    <div class="flex flex-col items-center justify-center gap-4 py-20 text-center">
-      <div class="text-6xl opacity-30">📊</div>
-      <p class="text-lg font-bold text-ink-muted-light">لا توجد إحصائيات بعد</p>
-      <p class="text-sm text-gray-300">ابدأ اختباراً لترى تقدمك هنا</p>
+    <div class="bg-surface-light dark:bg-surface-dark border-line-light dark:border-line-dark flex flex-col items-center justify-center gap-3 rounded-3xl border px-6 py-14 text-center shadow-sm">
+      <span class="bg-chip-light dark:bg-chip-dark text-ink-muted-light dark:text-ink-muted-dark flex size-14 items-center justify-center rounded-2xl">
+        <BarChart3 class="size-6 opacity-70" />
+      </span>
+      <p class="text-ink-light dark:text-ink-dark text-base font-black">
+        لا توجد إحصائيات بعد
+      </p>
+      <p class="text-ink-muted-light dark:text-ink-muted-dark max-w-xs text-xs leading-relaxed">
+        ابدأ بحل الأسئلة لتظهر نتائجك وتقدمك اليومي هنا.
+      </p>
+      <a
+        href="/"
+        class="mt-1 inline-flex items-center gap-1.5 rounded-xl bg-main px-4 py-2 text-xs font-bold text-white shadow-sm transition-all active:scale-[0.97]"
+      >
+        <span>ابدأ التصفح</span>
+        <ChevronLeft class="size-3.5" />
+      </a>
     </div>
   );
 }
@@ -243,120 +319,205 @@ function EmptyState() {
 
 export default function StatsPage() {
   const data = createMemo(buildStats);
+  const [sort, setSort] = createSignal<SortMode>("total");
+
+  const sortedSubjects = (list: SubjectStat[]) => {
+    const copy = [...list];
+    if (sort() === "best") {
+      return copy.sort((a, b) => b.accuracy - a.accuracy || b.total - a.total);
+    }
+    if (sort() === "weak") {
+      return copy.sort((a, b) => a.accuracy - b.accuracy || b.wrong - a.wrong);
+    }
+    return copy.sort((a, b) => b.total - a.total);
+  };
 
   return (
-    <div
-      class="dark:bg-main-dark bg-darker-light-1 flex h-dvh flex-col overflow-hidden px-5 pt-14"
-      dir="rtl"
-    >
-      {/* Header */}
-      <div class="flex-1 py-5 tracking-wide">
-        <h1 class="text-2xl font-bold dark:text-ink-dark">إحصائياتك</h1>
-        <p class="mt-1 text-sm text-ink-muted-light">تتبع مستوى تقدمك في كل مادة</p>
-      </div>
-
-      <Loading
-        fallback={
-          <div class="flex items-center justify-center py-20 overflow-auto">
-            <div class="text-main h-10 w-10 animate-spin rounded-full border-4 border-current border-t-transparent" />
+    <div class="bg-base-light dark:bg-base-dark h-dvh px-4" dir="rtl">
+      <div class="mx-auto flex h-full max-w-lg flex-col gap-3 overflow-hidden pt-20 pb-[calc(5.25rem+env(safe-area-inset-bottom))]">
+        {/* رأس الصفحة */}
+        <header class="flex shrink-0 items-center justify-between px-1">
+          <div class="flex items-center gap-2">
+            <BarChart3 class="text-main size-5 shrink-0" />
+            <h1 class="text-ink-light dark:text-ink-dark text-lg font-black">
+              إحصائياتك
+            </h1>
           </div>
-        }
-      >
-        <div class="mb-24 flex w-full flex-col gap-2 overflow-y-auto">
-          {" "}
-          <Show when={data()} keyed>
-            {(stats) => (
-              <Show when={stats.totalAnswered > 0} fallback={<EmptyState />}>
-                {/* Overall ring */}
-                <div class="dark:bg-lighter-dark-1 mb-4 shrink-0 flex items-center justify-between rounded-3xl bg-surface-light p-5 shadow-sm">
-                  <div class="flex-1" dir="rtl">
-                    <p class="text-sm text-ink-muted-light">الدقة الإجمالية</p>
-                    <p class="text-main text-4xl font-bold">
-                      {stats.overallAccuracy}%
-                    </p>
-                    <p class="mt-1 text-xs text-ink-muted-light">
-                      {stats.totalCorrect} صح من {stats.totalAnswered} سؤال
-                    </p>
+          <p class="text-ink-muted-light dark:text-ink-muted-dark text-[11px] font-bold">
+            ملخص أدائك للسنة الحالية
+          </p>
+        </header>
+
+        {/* المحتوى القابل للتمرير */}
+        <div class="min-h-0 flex-1 overflow-y-auto pb-2">
+          <Loading
+            fallback={
+              <div class="text-ink-muted-light dark:text-ink-muted-dark flex flex-col items-center justify-center gap-2.5 py-20 text-sm">
+                <LoaderCircle class="size-6 animate-spin text-main" />
+                <span>جاري حساب الإحصائيات...</span>
+              </div>
+            }
+          >
+            <Show when={data()} keyed>
+              {(stats) => (
+                <Show when={stats.totalAnswered > 0} fallback={<EmptyState />}>
+                  <div class="flex flex-col gap-3">
+                    {/* بطاقة الدقة الإجمالية (Hero) */}
+                    <section class="bg-surface-light dark:bg-surface-dark border-line-light dark:border-line-dark flex items-center justify-between gap-4 rounded-3xl border p-4 shadow-sm">
+                      <div class="min-w-0 flex-1">
+                        <p class="text-ink-muted-light dark:text-ink-muted-dark text-xs font-bold">
+                          الدقة الإجمالية
+                        </p>
+                        <p class="text-ink-light dark:text-ink-dark mt-1 text-xl font-black tabular-nums">
+                          {stats.totalCorrect}{" "}
+                          <span class="text-ink-muted-light dark:text-ink-muted-dark text-sm font-bold">
+                            من {stats.totalAnswered} إجابة
+                          </span>
+                        </p>
+                        <div class="mt-2.5 flex flex-wrap items-center gap-2 text-[11px] font-bold">
+                          <span class="bg-true/10 text-true rounded-lg px-2 py-0.5 tabular-nums">
+                            {stats.totalCorrect} صحيحة
+                          </span>
+                          <span class="bg-warn/10 text-warn rounded-lg px-2 py-0.5 tabular-nums">
+                            {stats.totalWrong} خاطئة
+                          </span>
+                        </div>
+                      </div>
+
+                      <div class="relative flex shrink-0 items-center justify-center">
+                        <RingChart value={stats.overallAccuracy} size={104} />
+                        <span class="text-ink-light dark:text-ink-dark absolute text-lg font-black tabular-nums">
+                          {stats.overallAccuracy}%
+                        </span>
+                      </div>
+                    </section>
+
+                    {/* شبكة الملخص السريع */}
+                    <section class="grid grid-cols-2 gap-2.5">
+                      <StatTile
+                        label="أسئلة محلولة"
+                        value={stats.totalAnswered}
+                        icon={ClipboardCheck}
+                        tone="bg-main/10 text-main"
+                      />
+                      <StatTile
+                        label="أيام متتالية"
+                        value={stats.streak}
+                        icon={Flame}
+                        tone="bg-amber-500/10 text-amber-600 dark:bg-amber-400/15 dark:text-amber-300"
+                      />
+                      <StatTile
+                        label="أيام الدراسة"
+                        value={stats.activeDays}
+                        icon={CalendarDays}
+                        tone="bg-teal-500/10 text-teal-600 dark:bg-teal-400/15 dark:text-teal-300"
+                      />
+                      <StatTile
+                        label="في المفضلة"
+                        value={stats.favoritesCount}
+                        icon={Heart}
+                        tone="bg-fuchsia-500/10 text-fuchsia-600 dark:bg-fuchsia-400/15 dark:text-fuchsia-300"
+                      />
+                    </section>
+
+                    {/* أقوى مادة + تحتاج مراجعة */}
+                    <Show when={stats.subjectStats.length > 0}>
+                      {(() => {
+                        const byAcc = [...stats.subjectStats].sort(
+                          (a, b) => b.accuracy - a.accuracy,
+                        );
+                        const best = byAcc[0];
+                        const weak = byAcc[byAcc.length - 1];
+                        const showWeak =
+                          stats.subjectStats.length > 1 &&
+                          weak.accuracy < best.accuracy;
+                        return (
+                          <section
+                            class={`grid gap-2.5 ${showWeak ? "grid-cols-2" : "grid-cols-1"}`}
+                          >
+                            <a
+                              href={`/${best.id}`}
+                              class="bg-true/10 border-true/20 flex flex-col gap-1 rounded-2xl border p-3.5 transition-opacity hover:opacity-90"
+                            >
+                              <div class="text-true flex items-center gap-1.5 text-[11px] font-bold">
+                                <Trophy class="size-3.5" />
+                                <span>أقوى مادة</span>
+                              </div>
+                              <p class="text-ink-light dark:text-ink-dark truncate text-xs font-black">
+                                {best.name}
+                              </p>
+                              <p class="text-true text-base font-black tabular-nums">
+                                {best.accuracy}%
+                              </p>
+                            </a>
+
+                            <Show when={showWeak}>
+                              <a
+                                href={`/${weak.id}/weak`}
+                                class="bg-warn/10 border-warn/20 flex flex-col gap-1 rounded-2xl border p-3.5 transition-opacity hover:opacity-90"
+                              >
+                                <div class="text-warn flex items-center gap-1.5 text-[11px] font-bold">
+                                  <Target class="size-3.5" />
+                                  <span>تحتاج مراجعة</span>
+                                </div>
+                                <p class="text-ink-light dark:text-ink-dark truncate text-xs font-black">
+                                  {weak.name}
+                                </p>
+                                <p class="text-warn text-base font-black tabular-nums">
+                                  {weak.accuracy}%
+                                </p>
+                              </a>
+                            </Show>
+                          </section>
+                        );
+                      })()}
+                    </Show>
+
+                    {/* تفصيل المواد + ترتيب سريع */}
+                    <section class="flex flex-col gap-2.5 pt-1">
+                      <div class="flex items-center justify-between gap-2 px-1">
+                        <h2 class="text-ink-muted-light dark:text-ink-muted-dark flex items-center gap-1.5 text-xs font-bold">
+                          <Layers class="text-main size-3.5" />
+                          <span>أداء المواد ({stats.subjectStats.length})</span>
+                        </h2>
+                        <Show when={stats.subjectStats.length > 1}>
+                          <div class="bg-chip-light dark:bg-chip-dark flex gap-0.5 rounded-xl p-0.5">
+                            <For
+                              each={[
+                                { id: "total", label: "الأكثر حلاً" },
+                                { id: "best", label: "الأعلى دقة" },
+                                { id: "weak", label: "الأقل دقة" },
+                              ] as const}
+                            >
+                              {(opt) => (
+                                <button
+                                  type="button"
+                                  onClick={() => setSort(opt.id)}
+                                  class={`rounded-lg px-2 py-1 text-[10px] font-bold whitespace-nowrap transition-all ${
+                                    sort() === opt.id
+                                      ? "bg-surface-light dark:bg-surface-dark text-ink-light dark:text-ink-dark shadow-sm"
+                                      : "text-ink-muted-light dark:text-ink-muted-dark"
+                                  }`}
+                                >
+                                  {opt.label}
+                                </button>
+                              )}
+                            </For>
+                          </div>
+                        </Show>
+                      </div>
+
+                      <For each={sortedSubjects(stats.subjectStats)}>
+                        {(s, i) => <SubjectRow stat={s} rank={i() + 1} />}
+                      </For>
+                    </section>
                   </div>
-                  <div class="relative flex items-center justify-center">
-                    <RingChart value={stats.overallAccuracy} size={110} />
-                    <span class="absolute text-sm font-bold dark:text-ink-dark">
-                      {stats.overallAccuracy}%
-                    </span>
-                  </div>
-                </div>
-
-                {/* Summary grid */}
-                <div class="mb-6 grid grid-cols-2 gap-3 shrink-0">
-                  <StatCard
-                    label="أسئلة مجابة"
-                    value={stats.totalAnswered}
-                    icon="✏️"
-                    accent
-                  />
-                  <StatCard
-                    label="محفوظة"
-                    value={stats.favoritesCount}
-                    icon="❤️"
-                  />
-                  <StatCard
-                    label="أيام نشاط"
-                    value={stats.activeDays}
-                    icon="📅"
-                  />
-                  <StatCard
-                    label={
-                      stats.streak > 1
-                        ? `${stats.streak} أيام متتالية 🔥`
-                        : "سلسلة الأيام"
-                    }
-                    value={stats.streak}
-                    icon="🔥"
-                    accent={stats.streak >= 3}
-                  />
-                </div>
-
-                {/* Subject list */}
-                <div class="mb-3 flex items-center justify-between">
-                  <p class="text-sm font-bold text-ink-muted-light">تفصيل المواد</p>
-                  <p class="text-xs text-gray-300">
-                    {stats.subjectStats.length} مادة
-                  </p>
-                </div>
-
-                <div class="flex flex-col gap-3">
-                  <For each={stats.subjectStats}>
-                    {(s, i) => <SubjectRow stat={s} rank={i() + 1} />}
-                  </For>
-                </div>
-
-                {/* Best subject callout */}
-                <Show
-                  when={
-                    stats.subjectStats.length > 0 &&
-                    stats.subjectStats.reduce((best, s) =>
-                      s.accuracy > best.accuracy ? s : best,
-                    )
-                  }
-                  keyed
-                >
-                  {(best) => (
-                    <div class="bg-true/10 mt-6 rounded-3xl p-5 text-center">
-                      <p class="text-xs text-ink-muted-light">أفضل مادة</p>
-                      <p class="text-true mt-1 font-bold" dir="rtl">
-                        {best.name}
-                      </p>
-                      <p class="text-true text-2xl font-bold">
-                        {best.accuracy}%
-                      </p>
-                    </div>
-                  )}
                 </Show>
-              </Show>
-            )}
-          </Show>
+              )}
+            </Show>
+          </Loading>
         </div>
-      </Loading>
+      </div>
     </div>
   );
 }

@@ -1936,7 +1936,7 @@ export default function TiptapReviewEditor(props: {
 
   // Shared look of a toolbar button: 44px touch target.
   const tbBtn =
-    "hover:bg-darker-light-1 dark:hover:bg-lighter-dark-2 flex size-11 shrink-0 items-center justify-center rounded-lg";
+    "text-ink-soft-light dark:text-ink-soft-dark hover:bg-chip-light dark:hover:bg-chip-dark active:scale-95 flex size-10 shrink-0 items-center justify-center rounded-xl transition-all";
   const divider = (
     <div class="bg-darker-light-2 dark:bg-lighter-dark-2 mx-1 h-6 w-px shrink-0 self-center" />
   );
@@ -1999,33 +1999,44 @@ export default function TiptapReviewEditor(props: {
           />
         </Loading>
 
-        {/* A4 mode: hint + zoom controls */}
+        {/* A4 mode: hint + exit pill + zoom controls */}
         <Show when={a4Active()}>
-          <div class="pointer-events-none absolute inset-x-0 top-2 z-40 flex justify-center">
-            <span class="bg-main rounded-full px-3 py-1 text-xs text-white shadow">
-              {a4Error()
-                ? "A4 · تعذّر توليد المعاينة"
-                : a4Busy()
-                  ? "A4 · جارٍ توليد الصفحات…"
-                  : "A4 · معاينة الطباعة · اضغط على فقرة للتعديل"}
-            </span>
+          <div class="pointer-events-none absolute inset-x-0 top-2.5 z-40 flex justify-center px-3">
+            <div class="bg-surface-light/95 dark:bg-surface-dark/95 border-line-light dark:border-line-dark pointer-events-auto flex items-center gap-2 rounded-full border py-1 pr-3 pl-1 shadow-md backdrop-blur-sm">
+              <span class="text-ink-light dark:text-ink-dark text-[11px] font-bold">
+                {a4Error()
+                  ? "A4 · تعذّر توليد المعاينة"
+                  : a4Busy()
+                    ? "A4 · جارٍ توليد الصفحات…"
+                    : "معاينة A4 · اضغط على أي فقرة للتعديل"}
+              </span>
+              <button
+                type="button"
+                onClick={() => setA4Active(false)}
+                class="bg-main rounded-full px-2.5 py-1 text-[11px] font-bold text-white shadow-sm active:scale-95"
+              >
+                رجوع للتحرير
+              </button>
+            </div>
           </div>
-          <div class="bg-main-light dark:bg-lighter-dark-1 absolute inset-e-2 top-12 z-40 flex flex-col gap-1 rounded-xl p-1 shadow-md">
+          <div class="bg-surface-light/95 dark:bg-surface-dark/95 border-line-light dark:border-line-dark absolute inset-e-2.5 top-14 z-40 flex flex-col gap-1 rounded-2xl border p-1 shadow-md backdrop-blur-sm">
             <button
-              class="flex size-11 items-center justify-center rounded-lg"
+              type="button"
+              class="text-ink-soft-light dark:text-ink-soft-dark hover:bg-chip-light dark:hover:bg-chip-dark flex size-10 items-center justify-center rounded-xl transition-colors"
               title="تكبير"
               aria-label="تكبير"
               onClick={a4ZoomIn}
             >
-              <ZoomIn size={20} />
+              <ZoomIn size={18} />
             </button>
             <button
-              class="flex size-11 items-center justify-center rounded-lg"
+              type="button"
+              class="text-ink-soft-light dark:text-ink-soft-dark hover:bg-chip-light dark:hover:bg-chip-dark flex size-10 items-center justify-center rounded-xl transition-colors"
               title="تصغير"
               aria-label="تصغير"
               onClick={a4ZoomOut}
             >
-              <ZoomOut size={20} />
+              <ZoomOut size={18} />
             </button>
           </div>
         </Show>
@@ -2050,7 +2061,7 @@ export default function TiptapReviewEditor(props: {
           mousedown on a button must not steal focus from the editor,
           otherwise the phone keyboard closes on every tap. */}
       <div
-        class="bg-main-light dark:bg-lighter-dark-1 z-50 flex w-full shrink-0 flex-col shadow-[0_-1px_6px_rgb(0_0_0/0.12)]"
+        class="bg-surface-light dark:bg-surface-dark border-line-light dark:border-line-dark z-50 flex w-full shrink-0 flex-col border-t shadow-[0_-4px_16px_rgb(0_0_0/0.06)]"
         style={{ "padding-bottom": "env(safe-area-inset-bottom)" }}
         onMouseDown={(e) => {
           const t = e.target as HTMLElement;
@@ -2059,12 +2070,27 @@ export default function TiptapReviewEditor(props: {
           }
         }}
       >
+        {/* Live dictation status banner */}
+        <Show when={liveStatus() === "connecting" || liveStatus() === "listening"}>
+          <div class="border-line-light dark:border-line-dark flex items-center justify-center gap-2 border-b px-3 py-1.5">
+            <span
+              class={`size-2 rounded-full ${
+                liveStatus() === "listening"
+                  ? "bg-main animate-ping"
+                  : "bg-amber-500 animate-pulse"
+              }`}
+            />
+            <span class="text-ink-light dark:text-ink-dark text-[11px] font-bold">
+              {liveStatus() === "listening"
+                ? "جارٍ الاستماع… اضغط زر الإيقاف لإنهاء الإملاء"
+                : "جارٍ الاتصال بالإملاء الصوتي…"}
+            </span>
+          </div>
+        </Show>
+
         {/* Hint shown while waiting for the second tap in "select cells" mode */}
         <Show when={cellSelectActive() && cellSelectAnchor() !== null}>
-          <div
-            style={{ "background-color": "var(--color-main)" }}
-            class="my-1 self-center rounded-full px-3 py-1 text-xs text-white"
-          >
+          <div class="bg-main my-1.5 self-center rounded-full px-3 py-1 text-[11px] font-bold text-white shadow-sm">
             اضغط الخلية الثانية لإتمام التحديد
           </div>
         </Show>
@@ -2145,22 +2171,25 @@ export default function TiptapReviewEditor(props: {
           >
             <button
               type="button"
-              class={tbBtn}
+              class="bg-main/10 text-main hover:bg-main/20 flex h-10 shrink-0 items-center gap-1 rounded-xl px-2.5 text-xs font-bold transition-all active:scale-95"
               title="إدراج"
               aria-label="إدراج"
               onClick={() => setInsertActive(true)}
             >
-              <Plus size={22} />
+              <Plus size={18} />
+              <span>إدراج</span>
             </button>
             <button
               type="button"
-              class={tbBtn}
+              class="bg-chip-light dark:bg-chip-dark text-ink-soft-light dark:text-ink-soft-dark hover:bg-darker-light-2 dark:hover:bg-white/10 flex h-10 shrink-0 items-center gap-1 rounded-xl px-2.5 text-xs font-bold transition-all active:scale-95"
               title="تنسيق النص"
               aria-label="تنسيق النص"
               onClick={() => setFormatActive(true)}
             >
-              <CaseSensitive size={24} />
+              <CaseSensitive size={20} />
+              <span>تنسيق</span>
             </button>
+            {divider}
             <button
               type="button"
               class={tbBtn}
@@ -2168,11 +2197,11 @@ export default function TiptapReviewEditor(props: {
               aria-label="بحث واستبدال"
               onClick={() => setFindActive(true)}
             >
-              <Search size={20} />
+              <Search size={18} />
             </button>
             <button
               type="button"
-              class={tbBtn}
+              class="text-main hover:bg-main/15 flex size-10 shrink-0 items-center justify-center rounded-xl transition-all active:scale-95"
               title="مساعد الكتابة (AI)"
               aria-label="مساعد الكتابة"
               onClick={() => {
@@ -2184,7 +2213,7 @@ export default function TiptapReviewEditor(props: {
                 setAiActive(true);
               }}
             >
-              <Sparkles size={20} />
+              <Sparkles size={18} />
             </button>
             <button
               type="button"
@@ -2580,7 +2609,7 @@ function EditorHeader(props: {
   handleEditDoctorName: () => void;
 }) {
   const iconBtn =
-    "hover:bg-darker-light-1 dark:hover:bg-lighter-dark-2 flex size-11 shrink-0 items-center justify-center rounded-full disabled:opacity-35";
+    "text-ink-soft-light dark:text-ink-soft-dark hover:bg-chip-light dark:hover:bg-chip-dark flex size-9 shrink-0 items-center justify-center rounded-xl transition-all active:scale-95 disabled:opacity-30 sm:size-10";
   const statusLabel = () =>
     ({
       typing: "حفظ في قاعدة البيانات",
@@ -2592,83 +2621,122 @@ function EditorHeader(props: {
   return (
     <div
       dir="rtl"
-      class="border-darker-light-2 dark:border-lighter-dark-2 bg-main-light dark:bg-main-dark relative z-50 w-full shrink-0 border-b shadow-sm"
+      class="border-line-light dark:border-line-dark bg-surface-light/95 dark:bg-surface-dark/95 relative z-50 w-full shrink-0 border-b shadow-sm backdrop-blur-sm"
     >
-      <div class="mx-auto flex max-w-6xl items-center gap-1 px-2 py-1">
+      <div class="mx-auto flex max-w-6xl items-center gap-1 px-2 py-1.5">
         <button
+          type="button"
           class={iconBtn}
           title="رجوع"
           aria-label="رجوع"
           onClick={props.onBack}
         >
-          <ArrowRight size={22} />
+          <ArrowRight size={20} />
         </button>
 
         <div class="min-w-0 flex-1 px-1">
-          <div class="text-header dark:text-main-light truncate text-base font-medium">
+          <div class="text-ink-light dark:text-ink-dark truncate text-sm font-black">
             {props.seasonName}
           </div>
-          <Show when={props.dirty()}>
-            <div class="truncate text-xs text-amber-600 dark:text-amber-400">
-              {props.localSavedAt()
-                ? "محفوظ محلياً • لم يُحفظ في قاعدة البيانات"
-                : "تغييرات غير محفوظة"}
-            </div>
-          </Show>
+          <div class="truncate text-[10px] font-bold">
+            <Switch
+              fallback={
+                <span class="text-ink-muted-light dark:text-ink-muted-dark">
+                  جاهز للتحرير
+                </span>
+              }
+            >
+              <Match when={props.status() === "error"}>
+                <span class="text-red-600 dark:text-red-400">
+                  فشل الحفظ — اضغط زر الحفظ لإعادة المحاولة
+                </span>
+              </Match>
+              <Match when={props.status() === "saving"}>
+                <span class="text-main">جارٍ الحفظ السحابي…</span>
+              </Match>
+              <Match when={props.dirty()}>
+                <span class="text-amber-600 dark:text-amber-400">
+                  {props.localSavedAt()
+                    ? "محفوظ محلياً · غير مرفوع"
+                    : "تغييرات غير محفوظة"}
+                </span>
+              </Match>
+              <Match when={props.status() === "saved"}>
+                <span class="text-green-600 dark:text-green-400">
+                  تم الحفظ السحابي
+                </span>
+              </Match>
+            </Switch>
+          </div>
         </div>
 
         <button
           type="button"
-          class={iconBtn}
           title={statusLabel()}
           aria-label={statusLabel()}
           onClick={props.onSave}
+          class={`flex h-9 shrink-0 items-center gap-1 rounded-xl px-2.5 text-xs font-bold transition-all active:scale-95 ${
+            props.status() === "error"
+              ? "bg-red-500/15 text-red-600 dark:text-red-400"
+              : props.dirty() || props.status() === "typing"
+                ? "bg-main text-white shadow-sm"
+                : props.status() === "saved"
+                  ? "bg-green-500/10 text-green-700 dark:text-green-400"
+                  : "bg-chip-light dark:bg-chip-dark text-ink-soft-light dark:text-ink-soft-dark"
+          }`}
         >
           <Switch>
             <Match when={props.status() == "typing"}>
-              <Save
-                size={20}
-                class={props.dirty() ? "text-amber-600" : undefined}
-              />
+              <Save size={16} />
+              <span class="hidden sm:inline">حفظ</span>
             </Match>
             <Match when={props.status() == "saving"}>
-              <CloudSync class="animate-pulse" size={20} />
+              <CloudSync class="animate-pulse" size={16} />
             </Match>
             <Match when={props.status() == "saved"}>
-              <CloudCheck class="text-green-700" size={20} />
+              <CloudCheck size={16} />
             </Match>
             <Match when={props.status() == "error"}>
-              <CloudOff class="text-red-700" size={20} />
+              <CloudOff size={16} />
+              <span class="hidden sm:inline">إعادة</span>
             </Match>
           </Switch>
         </button>
 
         <button
+          type="button"
           class={iconBtn}
           title="تراجع"
           aria-label="تراجع"
           disabled={!props.canUndo()}
           onClick={props.onUndo}
         >
-          <Undo2 size={20} />
+          <Undo2 size={18} />
         </button>
         <button
+          type="button"
           class={iconBtn}
           title="إعادة"
           aria-label="إعادة"
           disabled={!props.canRedo()}
           onClick={props.onRedo}
         >
-          <Redo2 size={20} />
+          <Redo2 size={18} />
         </button>
 
         <button
-          class={[iconBtn, { "bg-main/15 text-main": props.a4Active }]}
+          type="button"
+          class={`flex h-9 shrink-0 items-center justify-center gap-1 rounded-xl px-2 text-xs font-bold transition-all active:scale-95 ${
+            props.a4Active
+              ? "bg-main text-white shadow-sm"
+              : "bg-chip-light dark:bg-chip-dark text-ink-soft-light dark:text-ink-soft-dark hover:opacity-80"
+          }`}
           title="عرض A4"
           aria-label="عرض A4"
           onClick={props.onToggleA4}
         >
-          <FileText size={20} />
+          <FileText size={16} />
+          <span class="hidden sm:inline">A4</span>
         </button>
 
         <Menu

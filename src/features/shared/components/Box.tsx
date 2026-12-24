@@ -5,12 +5,13 @@ import {
   refresh,
   Show,
 } from "solid-js";
+import { Download, LoaderCircle } from "@lucide/solid";
+import { toast } from "solid-sonner";
 import {
   addQuestionsToFirstDB,
   getAnswers,
   getQuestions,
 } from "../../quizzes/services/local/indexeddb";
-import { toast } from "solid-sonner";
 import { updateStore } from "../../quizzes/stores/stores/updateStore";
 import { BoxSnowCap } from "./Snow/Snowfall";
 import type { SeasonEventId } from "../lib/seasonalEvents";
@@ -45,6 +46,12 @@ export default function Box(props: {
     return s && s.qLen ? Math.round((s.aLen / s.qLen) * 100) : 0;
   };
 
+  const counts = () => {
+    const s = stats();
+    if (!s || !s.qLen) return null;
+    return `${s.aLen} / ${s.qLen} سؤال`;
+  };
+
   createEffect(
     () => updateStore.pending.length,
     (_len, prev) => {
@@ -75,7 +82,7 @@ export default function Box(props: {
   return (
     <a
       href={props.link}
-      class="hover:border-main dark:border-lighter-dark-2 w-80 transition-transform duration-300 h-45 bg-main-light relative flex justify-between rounded-2xl border p-5 gap-2 shadow-sm hover:-translate-y-1 hover:shadow-xl dark:bg-surface-dark"
+      class="group bg-surface-light dark:bg-surface-dark border-line-light dark:border-line-dark relative flex w-full flex-col gap-3 rounded-3xl border p-4 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-cyan-300 hover:shadow-md active:scale-[0.99] dark:hover:border-cyan-700"
     >
       {/* ثلج متراكم فوق الصندوق في فترة الكريسماس */}
       <Show when={props.showSnow !== false}>
@@ -85,41 +92,58 @@ export default function Box(props: {
         />
       </Show>
 
-      {/* المعلومات */}
-      <div class="flex flex-1 flex-col items-center justify-center gap-2">
+      {/* الصف العلوي: أيقونة المادة + الاسم + دائرة التقدم */}
+      <div class="flex items-center gap-3">
         <img
           src={"/subjectsIcons/" + props.subject + ".webp"}
           alt={props.info}
-          class="from-main/30 to-main/10 size-16 rounded-lg bg-linear-to-br"
+          class="from-main/20 to-main/5 size-14 shrink-0 rounded-2xl bg-linear-to-br object-cover"
         />
 
-        <p class="text-center text-wrap w-full text-lg font-bold">{props.info}</p>
-
-        {props.children}
-      </div>
-
-      <div class="flex flex-col items-center justify-between">
-        {/* progress circle */}
-        <div class="relative flex items-center justify-center">
-          <div
-            style={{
-              background: `conic-gradient(var(--color-main) ${percentage()}%, var(--color-main-light) 0)`,
-            }}
-            class="flex size-20 items-center justify-center rounded-full shadow-md transition-all duration-500"
-          >
-            <div class="bg-background flex size-14 items-center justify-center rounded-full shadow-inner">
-              <span class="text-sm font-bold">{percentage()}%</span>
-            </div>
-          </div>
+        <div class="min-w-0 flex-1">
+          <p class="text-ink-light dark:text-ink-dark line-clamp-2 text-sm font-black leading-snug">
+            {props.info}
+          </p>
+          <p class="text-ink-muted-light dark:text-ink-muted-dark mt-1 text-[11px] font-medium tabular-nums">
+            {counts() ?? "لم تُحمّل الأسئلة بعد"}
+          </p>
+          {props.children}
         </div>
 
-        {/* download button */}
+        {/* مؤشر التقدم */}
+        <div
+          style={{
+            background: `conic-gradient(var(--color-main) ${percentage()}%, var(--color-chip-light, rgba(148,163,184,0.22)) 0)`,
+          }}
+          class="flex size-14 shrink-0 items-center justify-center rounded-full p-1 transition-all duration-500"
+        >
+          <div class="bg-surface-light dark:bg-surface-dark flex size-full items-center justify-center rounded-full">
+            <span class="text-ink-light dark:text-ink-dark text-[11px] font-black tabular-nums">
+              {percentage()}%
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* شريط الإجراء السفلي */}
+      <div class="border-line-light dark:border-line-dark flex items-center justify-between border-t pt-2.5">
+        <span class="text-ink-muted-light dark:text-ink-muted-dark text-[11px] font-bold transition-colors group-hover:text-cyan-600 dark:group-hover:text-cyan-400">
+          فتح المادة
+        </span>
+
         <button
+          type="button"
           disabled={downloadStatus() === "pending"}
           onClick={handleDownload}
-          class={`border-darkder-light-1 dark:border-lighter-dark-2 hover:bg-main flex items-center justify-center rounded-[6px] border p-1 transition-all duration-300 hover:text-white disabled:opacity-50 ${downloadStatus() === "pending" ? "cursor-not-allowed" : ""}`}
+          class="bg-chip-light dark:bg-chip-dark text-ink-soft-light dark:text-ink-soft-dark flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[11px] font-bold transition-all hover:bg-cyan-500/15 hover:text-cyan-700 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:text-cyan-300"
         >
-          تحميل الاسئلة
+          <Show
+            when={downloadStatus() === "pending"}
+            fallback={<Download class="size-3.5" />}
+          >
+            <LoaderCircle class="size-3.5 animate-spin" />
+          </Show>
+          <span>{counts() ? "تحديث الأسئلة" : "تحميل الأسئلة"}</span>
         </button>
       </div>
     </a>

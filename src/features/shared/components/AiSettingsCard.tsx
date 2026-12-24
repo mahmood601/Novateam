@@ -322,10 +322,7 @@ export default function AiSettingsCard() {
       class="mb-6 w-full rounded-2xl bg-surface-light p-5 shadow-sm dark:bg-surface-dark"
       dir="rtl"
     >
-      <div class="mb-3 flex items-center gap-2">
-        <span class="text-xl">✨</span>
-        <h3 class="font-bold">الذكاء الاصطناعي</h3>
-      </div>
+
 
       <div class="dark:bg-lighter-dark-2 mb-4 flex flex-wrap gap-2 rounded-lg p-2">
         <For each={PROVIDER_IDS}>

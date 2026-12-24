@@ -1,21 +1,44 @@
-import ProfileInfo, {
-  CalendarSvg,
-  Li,
-} from "../components/Profile/ProfileInfo";
-import { useUser } from "../context/user";
-import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
-import Login from "./Login";
+import { createEffect, createSignal, For, onSettled, Show } from "solid-js";
+import {
+  Calendar,
+  LoaderCircle,
+  LogOut,
+  Mail,
+  Pencil,
+  Shield,
+  User,
+  X,
+} from "@lucide/solid";
 import { toast } from "solid-sonner";
+import { useUser } from "../context/user";
+import Login from "./Login";
 import years from "../services/local/years";
 import {
   clearDBAfterChangeYear,
   getSubjectsOfflineFirst,
 } from "../../quizzes/services/local/indexeddb";
 
+const ROLE_META = {
+  "super-admin": {
+    label: "سوبر أدمن",
+    badge:
+      "bg-fuchsia-500/10 text-fuchsia-700 dark:bg-fuchsia-400/15 dark:text-fuchsia-300",
+    avatar: "from-fuchsia-400 to-purple-500",
+  },
+  admin: {
+    label: "أدمن",
+    badge: "bg-main/10 text-main",
+    avatar: "bg-main",
+  },
+  student: {
+    label: "طالب",
+    badge: "bg-chip-light text-ink-soft-light dark:bg-chip-dark dark:text-ink-soft-dark",
+    avatar: "from-teal-400 to-cyan-500",
+  },
+} as const;
+
 export default function Profile() {
-  const { user } = useUser();
-  const profileName = createMemo(() => user()?.name ?? "");
-  const profileEmail = createMemo(() => user()?.email ?? "");
+  const { user, updateProfile, logout } = useUser();
 
   onSettled(() => {
     document.documentElement.classList.add(
@@ -23,100 +46,499 @@ export default function Profile() {
     );
   });
 
+  // Name editing
+  const [editingName, setEditingName] = createSignal(false);
+  const [nameValue, setNameValue] = createSignal("");
+  const [savingName, setSavingName] = createSignal(false);
+
+  // Year editing (shared for signed-in users and guests)
   const [editingYear, setEditingYear] = createSignal(false);
   const [yearValue, setYearValue] = createSignal(
     localStorage.getItem("year") ?? "",
   );
-  const [saving, setSaving] = createSignal(false);
+  const [savingYear, setSavingYear] = createSignal(false);
+
+  // Logout confirmation dialog
+  const [confirmLogout, setConfirmLogout] = createSignal(false);
+  const [loggingOut, setLoggingOut] = createSignal(false);
+
+  createEffect(
+    () => user()?.name ?? "",
+    (name) => {
+      if (!editingName()) setNameValue(name);
+    },
+  );
+
+  createEffect(
+    () =>
+      !editingYear()
+        ? (user()?.year ?? localStorage.getItem("year") ?? "")
+        : undefined,
+    (year) => {
+      if (year !== undefined) setYearValue(year);
+    },
+  );
+
+  const currentRole = () => {
+    const r = user()?.role ?? "student";
+    return ROLE_META[r] ?? ROLE_META.student;
+  };
+
+  const currentYearName = () => {
+    const key = user()?.year ?? localStorage.getItem("year") ?? "";
+    return years[key]?.name ?? "غير محددة";
+  };
+
+  const willResetYearData = () => {
+    const prev = localStorage.getItem("year");
+    return Boolean(prev && yearValue() && prev !== yearValue());
+  };
+
+  const saveName = async () => {
+    const trimmed = nameValue().trim();
+    if (!trimmed) return toast.error("الاسم لا يمكن أن يكون فارغاً");
+    if (trimmed === (user()?.name ?? "").trim()) {
+      setEditingName(false);
+      return;
+    }
+    setSavingName(true);
+    const ok = await updateProfile({ name: trimmed });
+    setSavingName(false);
+    if (ok) {
+      toast.success("تم تحديث الاسم ✓");
+      setNameValue(trimmed);
+      setEditingName(false);
+    } else {
+      toast.error("فشل التحديث، حاول مجدداً");
+    }
+  };
 
   const saveYear = async () => {
-    const previousYear = localStorage.getItem("year");
     const newYear = yearValue();
+    if (!newYear) return toast.error("اختر السنة الدراسية أولاً");
+    const previousYear = localStorage.getItem("year");
 
-    setSaving(true);
-    localStorage.setItem("year", newYear);
-    setSaving(false);
+    setSavingYear(true);
+    if (user()?.id && navigator.onLine) {
+      const ok = await updateProfile({ year: newYear });
+      setSavingYear(false);
+      if (!ok) {
+        toast.error("فشل تحديث السنة في السحابة، حاول مجدداً");
+        return;
+      }
+    } else {
+      localStorage.setItem("year", newYear);
+      setSavingYear(false);
+    }
 
     if (previousYear && previousYear !== newYear) {
       clearDBAfterChangeYear();
       getSubjectsOfflineFirst(newYear); // prefetch subjects for the selected year
-      toast.success("تم حذف بيانات السنة القديمة و تحديث السنة");
+      toast.success("تم تحديث السنة وتحديث البيانات المحلية ✓");
     } else {
       toast.success("تم تحديث السنة ✓");
     }
     setEditingYear(false);
   };
 
+  const handleLogout = async () => {
+    if (loggingOut()) return;
+    setLoggingOut(true);
+    try {
+      await logout();
+    } finally {
+      setLoggingOut(false);
+      setConfirmLogout(false);
+    }
+  };
+
   return (
-    <div class="dark:bg-main-dark bg-darker-light-1 flex h-dvh  flex-col overflow-hidden px-5 pt-14">
-      <div class="flex w-full items-center justify-center dark:text-ink-dark">
-        <h1 class="flex-1 py-5 text-right text-2xl font-bold tracking-wide dark:text-ink-dark">
-          الملف الشخصي
-        </h1>
-      </div>
-      <div class="mb-16 flex w-full flex-1 flex-col items-center gap-2 overflow-y-auto">
+    <div class="bg-base-light dark:bg-base-dark h-dvh px-4" dir="rtl">
+      <div class="mx-auto flex h-full max-w-lg flex-col gap-3 overflow-y-auto pt-20 pb-[calc(5.25rem+env(safe-area-inset-bottom))]">
         <Show
           when={user()}
           fallback={
-            <div class="flex w-full flex-col items-center justify-center gap-5 pt-5 dark:text-ink-dark">
-              <Li
-                Icon={CalendarSvg()}
-                type="السنة"
-                value={
-                  <Show
-                    when={editingYear()}
-                    fallback={
-                      <div class="flex items-center gap-2">
-                        <button
-                          onClick={() => setEditingYear(true)}
-                          class="text-main text-xs underline"
-                        >
-                          تعديل
-                        </button>
-                        <p>{years[yearValue()]?.name ?? "غير محددة"}</p>
-                      </div>
-                    }
-                  >
-                    <div class="flex flex-row-reverse items-center gap-2">
-                      <select
-                        value={yearValue()}
-                        onChange={(e) => setYearValue(e.currentTarget.value)}
-                        aria-placeholder="اختر السنة"
-                        class="text-ink-light focus:ring-main w-auto rounded-xl bg-chip-light px-3 py-1 text-sm outline-none focus:ring-2 dark:bg-chip-dark"
-                        dir="rtl"
-                      >
-                        <For each={Object.entries(years)}>
-                          {([key, data]) => (
-                            <option value={key} selected={yearValue() === key}>
+            <div class="flex flex-col gap-3">
+              {/* بطاقة السنة قبل تسجيل الدخول */}
+              <section class="bg-surface-light dark:bg-surface-dark border-line-light dark:border-line-dark rounded-3xl border p-4 shadow-sm">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-3">
+                    <span class="bg-chip-light dark:bg-chip-dark text-main flex size-10 shrink-0 items-center justify-center rounded-2xl">
+                      <Calendar class="size-4.5" />
+                    </span>
+                    <div>
+                      <p class="text-ink-muted-light dark:text-ink-muted-dark text-[11px] font-bold">
+                        السنة الدراسية
+                      </p>
+                      <p class="text-ink-light dark:text-ink-dark text-sm font-black">
+                        {currentYearName()}
+                      </p>
+                    </div>
+                  </div>
+                  <Show when={!editingYear()}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setYearValue(localStorage.getItem("year") ?? "");
+                        setEditingYear(true);
+                      }}
+                      class="bg-chip-light dark:bg-chip-dark text-ink-soft-light dark:text-ink-soft-dark flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-bold transition-colors hover:bg-main/10 hover:text-main"
+                    >
+                      <Pencil class="size-3" />
+                      <span>تعديل</span>
+                    </button>
+                  </Show>
+                </div>
+
+                <Show when={editingYear()}>
+                  <div class="border-line-light dark:border-line-dark mt-3 flex flex-col gap-2.5 border-t pt-3">
+                    <div class="bg-chip-light dark:bg-chip-dark grid grid-cols-4 gap-1 rounded-2xl p-1">
+                      <For each={Object.entries(years)}>
+                        {([key, data]) => {
+                          const active = () => yearValue() === key;
+                          return (
+                            <button
+                              type="button"
+                              onClick={() => setYearValue(key)}
+                              class={`rounded-xl px-2 py-2 text-xs font-bold transition-all ${
+                                active()
+                                  ? "bg-main text-white shadow-sm"
+                                  : "text-ink-soft-light dark:text-ink-soft-dark hover:bg-darker-light-2 dark:hover:bg-white/5"
+                              }`}
+                            >
                               {data.name}
-                            </option>
-                          )}
-                        </For>
-                      </select>
+                            </button>
+                          );
+                        }}
+                      </For>
+                    </div>
+
+                    <Show when={willResetYearData()}>
+                      <p class="rounded-xl bg-amber-500/10 px-3 py-2 text-[11px] font-medium text-amber-700 dark:bg-amber-400/15 dark:text-amber-300">
+                        تغيير السنة سيحذف بيانات السنة القديمة المخزّنة محلياً
+                        ويحمّل مواد السنة الجديدة.
+                      </p>
+                    </Show>
+
+                    <div class="flex gap-2">
                       <button
+                        type="button"
                         onClick={saveYear}
-                        disabled={saving()}
-                        class="bg-main rounded-full px-3 py-1 text-xs text-white disabled:opacity-50"
+                        disabled={savingYear() || !yearValue()}
+                        class="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-main py-2 text-xs font-bold text-white shadow-sm disabled:opacity-50"
                       >
-                        {saving() ? "..." : "حفظ"}
+                        <Show when={savingYear()}>
+                          <LoaderCircle class="size-3.5 animate-spin" />
+                        </Show>
+                        <span>حفظ السنة</span>
                       </button>
                       <button
+                        type="button"
+                        disabled={savingYear()}
                         onClick={() => setEditingYear(false)}
-                        class="text-xs text-ink-muted-light"
+                        class="bg-chip-light dark:bg-chip-dark text-ink-soft-light dark:text-ink-soft-dark rounded-xl px-4 py-2 text-xs font-bold disabled:opacity-50"
                       >
                         إلغاء
                       </button>
                     </div>
-                  </Show>
-                }
-              />
+                  </div>
+                </Show>
+              </section>
+
               <Login />
             </div>
           }
         >
-          <ProfileInfo name={profileName()} email={profileEmail()} />
+          {(u) => (
+            <>
+              {/* بطاقة الهوية */}
+              <section class="bg-surface-light dark:bg-surface-dark border-line-light dark:border-line-dark flex items-center gap-3.5 rounded-3xl border p-4 shadow-sm">
+                <span
+                  class={`flex size-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br text-xl font-black text-white shadow-md ${currentRole().avatar}`}
+                >
+                  {(u().name || u().email || "؟").trim().charAt(0).toUpperCase()}
+                </span>
+
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-center gap-2">
+                    <h1 class="text-ink-light dark:text-ink-dark truncate text-base font-black">
+                      {u().name || "بدون اسم"}
+                    </h1>
+                    <span
+                      class={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${currentRole().badge}`}
+                    >
+                      <Show when={u().role !== "student"}>
+                        <Shield class="size-2.5" />
+                      </Show>
+                      <span>{currentRole().label}</span>
+                    </span>
+                  </div>
+                  <p
+                    class="text-ink-muted-light dark:text-ink-muted-dark mt-0.5 truncate text-xs"
+                    dir="ltr"
+                  >
+                    {u().email}
+                  </p>
+                </div>
+              </section>
+
+              {/* بطاقة معلومات الحساب والدراسة */}
+              <section class="bg-surface-light dark:bg-surface-dark border-line-light dark:border-line-dark divide-line-light dark:divide-line-dark divide-y overflow-hidden rounded-3xl border shadow-sm">
+                {/* صف الاسم */}
+                <div class="p-4">
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="flex min-w-0 items-center gap-3">
+                      <span class="bg-chip-light dark:bg-chip-dark text-main flex size-9 shrink-0 items-center justify-center rounded-xl">
+                        <User class="size-4" />
+                      </span>
+                      <div class="min-w-0">
+                        <p class="text-ink-muted-light dark:text-ink-muted-dark text-[11px] font-bold">
+                          الاسم
+                        </p>
+                        <p class="text-ink-light dark:text-ink-dark truncate text-sm font-bold">
+                          {u().name || "غير محدد"}
+                        </p>
+                      </div>
+                    </div>
+                    <Show when={!editingName()}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNameValue(u().name ?? "");
+                          setEditingName(true);
+                        }}
+                        class="bg-chip-light dark:bg-chip-dark text-ink-soft-light dark:text-ink-soft-dark flex shrink-0 items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-bold transition-colors hover:bg-main/10 hover:text-main"
+                      >
+                        <Pencil class="size-3" />
+                        <span>تعديل</span>
+                      </button>
+                    </Show>
+                  </div>
+
+                  <Show when={editingName()}>
+                    <div class="mt-3 flex flex-col gap-2">
+                      <input
+                        type="text"
+                        autofocus
+                        value={nameValue()}
+                        onInput={(e) => setNameValue(e.currentTarget.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") saveName();
+                          if (e.key === "Escape") setEditingName(false);
+                        }}
+                        placeholder="اكتب اسمك الكامل"
+                        class="bg-base-light dark:bg-base-dark border-line-light dark:border-line-dark text-ink-light dark:text-ink-dark w-full rounded-xl border px-3 py-2.5 text-sm font-medium focus:border-main focus:outline-none"
+                      />
+                      <div class="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={saveName}
+                          disabled={savingName()}
+                          class="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-main py-2 text-xs font-bold text-white shadow-sm disabled:opacity-50"
+                        >
+                          <Show when={savingName()}>
+                            <LoaderCircle class="size-3.5 animate-spin" />
+                          </Show>
+                          <span>حفظ الاسم</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={savingName()}
+                          onClick={() => setEditingName(false)}
+                          class="bg-chip-light dark:bg-chip-dark text-ink-soft-light dark:text-ink-soft-dark rounded-xl px-4 py-2 text-xs font-bold disabled:opacity-50"
+                        >
+                          إلغاء
+                        </button>
+                      </div>
+                    </div>
+                  </Show>
+                </div>
+
+                {/* صف البريد الإلكتروني */}
+                <div class="flex items-center gap-3 p-4">
+                  <span class="bg-chip-light dark:bg-chip-dark text-main flex size-9 shrink-0 items-center justify-center rounded-xl">
+                    <Mail class="size-4" />
+                  </span>
+                  <div class="min-w-0 flex-1">
+                    <p class="text-ink-muted-light dark:text-ink-muted-dark text-[11px] font-bold">
+                      الحساب
+                    </p>
+                    <p
+                      class="text-ink-light dark:text-ink-dark truncate text-right text-sm font-bold"
+                      dir="ltr"
+                    >
+                      {u().email}
+                    </p>
+                  </div>
+                </div>
+
+                {/* صف السنة الدراسية */}
+                <div class="p-4">
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="flex min-w-0 items-center gap-3">
+                      <span class="bg-chip-light dark:bg-chip-dark text-main flex size-9 shrink-0 items-center justify-center rounded-xl">
+                        <Calendar class="size-4" />
+                      </span>
+                      <div class="min-w-0">
+                        <p class="text-ink-muted-light dark:text-ink-muted-dark text-[11px] font-bold">
+                          السنة الدراسية
+                        </p>
+                        <p class="text-ink-light dark:text-ink-dark truncate text-sm font-bold">
+                          {currentYearName()}
+                        </p>
+                      </div>
+                    </div>
+                    <Show when={!editingYear()}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setYearValue(
+                            u().year ?? localStorage.getItem("year") ?? "",
+                          );
+                          setEditingYear(true);
+                        }}
+                        class="bg-chip-light dark:bg-chip-dark text-ink-soft-light dark:text-ink-soft-dark flex shrink-0 items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-bold transition-colors hover:bg-main/10 hover:text-main"
+                      >
+                        <Pencil class="size-3" />
+                        <span>تعديل</span>
+                      </button>
+                    </Show>
+                  </div>
+
+                  <Show when={editingYear()}>
+                    <div class="mt-3 flex flex-col gap-2.5">
+                      <div class="bg-chip-light dark:bg-chip-dark grid grid-cols-4 gap-1 rounded-2xl p-1">
+                        <For each={Object.entries(years)}>
+                          {([key, data]) => {
+                            const active = () => yearValue() === key;
+                            return (
+                              <button
+                                type="button"
+                                onClick={() => setYearValue(key)}
+                                class={`rounded-xl px-2 py-2 text-xs font-bold transition-all ${
+                                  active()
+                                    ? "bg-main text-white shadow-sm"
+                                    : "text-ink-soft-light dark:text-ink-soft-dark hover:bg-darker-light-2 dark:hover:bg-white/5"
+                                }`}
+                              >
+                                {data.name}
+                              </button>
+                            );
+                          }}
+                        </For>
+                      </div>
+
+                      <Show when={willResetYearData()}>
+                        <p class="rounded-xl bg-amber-500/10 px-3 py-2 text-[11px] font-medium text-amber-700 dark:bg-amber-400/15 dark:text-amber-300">
+                          تغيير السنة سيحذف بيانات السنة القديمة المخزّنة محلياً
+                          ويحمّل مواد السنة الجديدة.
+                        </p>
+                      </Show>
+
+                      <div class="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={saveYear}
+                          disabled={savingYear() || !yearValue()}
+                          class="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-main py-2 text-xs font-bold text-white shadow-sm disabled:opacity-50"
+                        >
+                          <Show when={savingYear()}>
+                            <LoaderCircle class="size-3.5 animate-spin" />
+                          </Show>
+                          <span>حفظ السنة</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={savingYear()}
+                          onClick={() => setEditingYear(false)}
+                          class="bg-chip-light dark:bg-chip-dark text-ink-soft-light dark:text-ink-soft-dark rounded-xl px-4 py-2 text-xs font-bold disabled:opacity-50"
+                        >
+                          إلغاء
+                        </button>
+                      </div>
+                    </div>
+                  </Show>
+                </div>
+              </section>
+
+              {/* زر تسجيل الخروج */}
+              <button
+                type="button"
+                onClick={() => setConfirmLogout(true)}
+                class="bg-surface-light dark:bg-surface-dark border-line-light dark:border-line-dark flex items-center justify-center gap-2 rounded-2xl border px-4 py-3.5 text-sm font-bold text-red-600 shadow-sm transition-colors hover:border-red-200 hover:bg-red-50 active:scale-[0.99] dark:text-red-400 dark:hover:border-red-900/60 dark:hover:bg-red-950/30"
+              >
+                <LogOut class="size-4" />
+                <span>تسجيل الخروج</span>
+              </button>
+            </>
+          )}
         </Show>
       </div>
+
+      {/* نافذة تأكيد تسجيل الخروج */}
+      <Show when={confirmLogout()}>
+        <div
+          class="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-[2px]"
+          dir="rtl"
+          role="alertdialog"
+          aria-modal="true"
+          aria-label="تأكيد تسجيل الخروج"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !loggingOut()) {
+              setConfirmLogout(false);
+            }
+          }}
+        >
+          <div class="bg-surface-light dark:bg-surface-dark border-line-light dark:border-line-dark flex w-full max-w-sm flex-col gap-4 rounded-3xl border p-5 shadow-xl">
+            <div class="flex items-start justify-between gap-3">
+              <div class="flex items-start gap-3">
+                <span class="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-red-500/10 text-red-600 dark:bg-red-500/15 dark:text-red-400">
+                  <LogOut class="size-5" />
+                </span>
+                <div>
+                  <h2 class="text-ink-light dark:text-ink-dark text-sm font-black">
+                    تسجيل الخروج من الحساب؟
+                  </h2>
+                  <p class="text-ink-muted-light dark:text-ink-muted-dark mt-1 text-xs leading-relaxed">
+                    يمكنك تسجيل الدخول مجدداً في أي وقت لاسترجاع حسابك وإعداداتك.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={loggingOut()}
+                onClick={() => setConfirmLogout(false)}
+                aria-label="إغلاق"
+                class="bg-chip-light dark:bg-chip-dark text-ink-soft-light dark:text-ink-soft-dark flex size-7 shrink-0 items-center justify-center rounded-full"
+              >
+                <X class="size-3.5" />
+              </button>
+            </div>
+
+            <div class="flex gap-2">
+              <button
+                type="button"
+                disabled={loggingOut()}
+                onClick={handleLogout}
+                class="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-red-500 py-2.5 text-sm font-bold text-white transition-colors hover:bg-red-600 disabled:opacity-50"
+              >
+                <Show when={loggingOut()}>
+                  <LoaderCircle class="size-4 animate-spin" />
+                </Show>
+                <span>تأكيد الخروج</span>
+              </button>
+              <button
+                type="button"
+                disabled={loggingOut()}
+                onClick={() => setConfirmLogout(false)}
+                class="bg-chip-light dark:bg-chip-dark text-ink-soft-light dark:text-ink-soft-dark rounded-xl px-5 py-2.5 text-sm font-bold disabled:opacity-50"
+              >
+                إلغاء
+              </button>
+            </div>
+          </div>
+        </div>
+      </Show>
     </div>
   );
 }

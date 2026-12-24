@@ -1,10 +1,29 @@
-import { createMemo, createSignal, For, refresh, Show, isPending } from "solid-js";
-import { useUser } from "../../shared/context/user";
+import {
+  createMemo,
+  createSignal,
+  For,
+  isPending,
+  refresh,
+  Show,
+} from "solid-js";
+import {
+  Inbox,
+  Layers,
+  LoaderCircle,
+  Pencil,
+  Plus,
+  Search,
+  Trash2,
+  Wrench,
+  X,
+} from "@lucide/solid";
 import { toast } from "solid-sonner";
+import { useUser } from "../../shared/context/user";
 import {
   createSubject,
   deleteSubject,
   listSubjects,
+  SUBJECT_ID_RE,
   updateSubject,
   type SubjectRow,
 } from "../services/manage";
@@ -14,206 +33,605 @@ const YEARS = [
   { id: "third", name: "الثالثة" },
   { id: "fourth", name: "الرابعة" },
   { id: "fifth", name: "الخامسة" },
-];
+] as const;
 
-const EMPTY: SubjectRow = { id: "", name: "", year_key: "second", semester: null };
+type SemesterFilter = "all" | "first" | "second";
+
+const DASHBOARD_YEAR_KEY = "dashboard_year";
+
+function readInitialYear(userYear?: string | null): string {
+  try {
+    const saved = localStorage.getItem(DASHBOARD_YEAR_KEY);
+    if (saved && YEARS.some((y) => y.id === saved)) return saved;
+  } catch {
+    /* storage blocked */
+  }
+  if (userYear && YEARS.some((y) => y.id === userYear)) return userYear;
+  try {
+    const fallback = localStorage.getItem("year");
+    if (fallback && YEARS.some((y) => y.id === fallback)) return fallback;
+  } catch {
+    /* storage blocked */
+  }
+  return "second";
+}
+
+function semesterLabel(semester: SubjectRow["semester"]): string {
+  if (semester === "first") return "فصل أول";
+  if (semester === "second") return "فصل ثاني";
+  return "بدون فصل";
+}
+
+const EMPTY: SubjectRow = {
+  id: "",
+  name: "",
+  year_key: "second",
+  semester: null,
+};
 
 const inputCls =
-  "w-full rounded-xl border border-line-light bg-surface-light p-2 text-sm text-ink-light dark:border-line-dark dark:bg-base-dark dark:text-ink-dark";
+  "mt-1.5 w-full rounded-xl border border-line-light bg-base-light px-3 py-2.5 text-sm text-ink-light placeholder:text-ink-muted-light focus:border-main focus:outline-none disabled:opacity-60 dark:border-line-dark dark:bg-base-dark dark:text-ink-dark dark:placeholder:text-ink-muted-dark dark:focus:border-main";
 
 export default function ManageSubjects() {
-  const [yearKey, setYearKey] = createSignal("second");
+  const { user, can } = useUser();
+  const [yearKey, setYearKey] = createSignal(readInitialYear(user()?.year));
+  const [semesterFilter, setSemesterFilter] =
+    createSignal<SemesterFilter>("all");
+  const [query, setQuery] = createSignal("");
+
   const subjects = createMemo(() => listSubjects(yearKey()));
 
   // Creating / deleting a subject needs an ALL-subjects grant; editing a
   // subject or its sections works with a grant on just that subject.
-  const { can } = useUser();
   const canCreate = () => can("subjects", null, "manage");
-  const visible = () =>
+  const accessible = () =>
     (subjects() ?? []).filter((s) => can("subjects", s.id, "manage"));
 
-  // null = form closed, editing() = id of the subject being edited (or null for new)
+  const hasSemesters = () => accessible().some((s) => s.semester !== null);
+
+  const visible = () => {
+    const sem = semesterFilter();
+    const q = query().trim().toLowerCase();
+    return accessible().filter((s) => {
+      if (sem !== "all" && s.semester !== sem) return false;
+      if (q) {
+        return (
+          s.name.toLowerCase().includes(q) || s.id.toLowerCase().includes(q)
+        );
+      }
+      return true;
+    });
+  };
+
+  // Add / edit sheet state
   const [form, setForm] = createSignal<SubjectRow | null>(null);
   const [editingId, setEditingId] = createSignal<string | null>(null);
   const [busy, setBusy] = createSignal(false);
 
+  // Delete confirmation dialog state
+  const [deleteTarget, setDeleteTarget] = createSignal<SubjectRow | null>(null);
+  const [deleting, setDeleting] = createSignal(false);
+
+  const selectYear = (id: string) => {
+    setYearKey(id);
+    setSemesterFilter("all");
+    setQuery("");
+    try {
+      localStorage.setItem(DASHBOARD_YEAR_KEY, id);
+    } catch {
+      /* storage blocked */
+    }
+  };
+
   const openNew = () => {
     setEditingId(null);
-    setForm({ ...EMPTY, year_key: yearKey() });
+    setForm({
+      ...EMPTY,
+      year_key: yearKey(),
+      semester: semesterFilter() === "all" ? null : semesterFilter(),
+    });
   };
+
   const openEdit = (s: SubjectRow) => {
     setEditingId(s.id);
     setForm({ ...s });
   };
 
+  const idError = () => {
+    const f = form();
+    if (!f || editingId()) return null;
+    const raw = f.id.trim();
+    if (!raw) return null;
+    return SUBJECT_ID_RE.test(raw)
+      ? null
+      : "استخدم أحرفاً إنجليزية صغيرة وأرقاماً وشرطات فقط (مثل anatomy-2)";
+  };
+
+  const canSave = () => {
+    const f = form();
+    if (!f || busy()) return false;
+    if (!f.name.trim()) return false;
+    if (!editingId()) {
+      const id = f.id.trim();
+      if (!id || !SUBJECT_ID_RE.test(id)) return false;
+    }
+    return true;
+  };
+
   const save = async () => {
     const f = form();
-    if (!f) return;
+    if (!f || !canSave()) return;
     setBusy(true);
+    const cleaned: SubjectRow = {
+      ...f,
+      id: f.id.trim(),
+      name: f.name.trim(),
+    };
     const res = editingId()
-      ? await updateSubject(f.id, f)
-      : await createSubject({ ...f, id: f.id.trim() });
+      ? await updateSubject(cleaned.id, cleaned)
+      : await createSubject(cleaned);
     setBusy(false);
     if (!res.ok) return void toast.error(res.error);
-    toast.success("تم الحفظ ✓");
+    toast.success(editingId() ? "تم تحديث المادة ✓" : "تمت إضافة المادة ✓");
     setForm(null);
     refresh(subjects);
   };
 
-  const remove = async (s: SubjectRow) => {
-    if (!confirm(`حذف المادة "${s.name}" نهائياً؟`)) return;
-    const res = await deleteSubject(s.id);
+  const confirmRemove = async () => {
+    const target = deleteTarget();
+    if (!target || deleting()) return;
+    setDeleting(true);
+    const res = await deleteSubject(target.id);
+    setDeleting(false);
     if (!res.ok) return void toast.error(res.error);
-    toast.success("تم الحذف ✓");
+    toast.success("تم حذف المادة ✓");
+    setDeleteTarget(null);
     refresh(subjects);
   };
 
   return (
-    <div class="min-h-dvh bg-base-light px-5 dark:bg-base-dark" dir="rtl">
-      <div class="mx-auto flex max-w-lg flex-col gap-4 pt-22 pb-28">
-        <div class="flex items-center justify-between">
-          <h1 class="text-xl font-black text-ink-light dark:text-ink-dark">
-            إدارة المواد
-          </h1>
-          <Show when={canCreate()}>
-            <button
-              onClick={openNew}
-              class="rounded-2xl bg-gradient-to-r from-cyan-400 to-blue-500 px-4 py-2 text-sm font-bold text-white shadow-md"
-            >
-              + مادة
-            </button>
-          </Show>
-        </div>
-
-        {/* Year tabs */}
-        <div class="flex justify-around gap-1 rounded-4xl bg-surface-light p-3 shadow-sm dark:bg-surface-dark">
-          <For each={YEARS}>
-            {(y) => (
-              <button
-                onClick={() => setYearKey(y.id)}
-                class={`w-15 rounded-2xl p-2 text-xs font-bold transition-all ${
-                  yearKey() === y.id
-                    ? "bg-gradient-to-r from-cyan-400 to-blue-500 text-white shadow-md"
-                    : "bg-chip-light text-ink-soft-light dark:bg-chip-dark dark:text-ink-soft-dark"
-                }`}
+    <div class="bg-base-light dark:bg-base-dark h-dvh px-4" dir="rtl">
+      <div class="mx-auto flex h-full max-w-lg flex-col gap-3 overflow-hidden pt-20 pb-[calc(5.25rem+env(safe-area-inset-bottom))]">
+        {/* البطاقة الرئيسية الموحدة */}
+        <section class="bg-surface-light dark:bg-surface-dark border-line-light dark:border-line-dark flex min-h-0 flex-1 flex-col overflow-hidden rounded-3xl border p-4 shadow-sm">
+          {/* رأس البطاقة + زر الإضافة */}
+          <div class="mb-3 flex shrink-0 items-center justify-between gap-2">
+            <div class="flex min-w-0 items-center gap-2">
+              <Wrench class="text-main size-4 shrink-0" />
+              <h1 class="text-ink-light dark:text-ink-dark truncate text-sm font-black">
+                إدارة المواد
+              </h1>
+              <Show
+                when={!isPending(() => subjects()) && accessible().length > 0}
               >
-                {y.name}
-              </button>
-            )}
-          </For>
-        </div>
+                <span class="bg-chip-light dark:bg-chip-dark text-ink-muted-light dark:text-ink-muted-dark rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums">
+                  {visible().length}
+                  <Show when={query().trim() || semesterFilter() !== "all"}>
+                    <span> / {accessible().length}</span>
+                  </Show>
+                </span>
+              </Show>
+            </div>
 
-        {/* Add / edit form */}
-        <Show when={form()}>
-          {(f) => (
-            <div class="flex flex-col gap-3 rounded-3xl bg-surface-light p-4 shadow-sm dark:bg-surface-dark">
-              <p class="text-sm font-bold text-ink-soft-light dark:text-ink-dark">
-                {editingId() ? "تعديل المادة" : "مادة جديدة"}
-              </p>
-              <label class="text-xs text-ink-muted-light">
-                المعرّف (إنجليزي، لا يمكن تغييره لاحقاً)
-                <input
-                  class={inputCls}
-                  dir="ltr"
-                  disabled={!!editingId()}
-                  value={f().id}
-                  onInput={(e) => setForm({ ...f(), id: e.currentTarget.value })}
-                  placeholder="e.g. anatomy-2"
-                />
-              </label>
-              <label class="text-xs text-ink-muted-light">
-                الاسم
-                <input
-                  class={inputCls}
-                  value={f().name}
-                  onInput={(e) => setForm({ ...f(), name: e.currentTarget.value })}
-                />
-              </label>
-              <div class="flex gap-2">
-                <label class="flex-1 text-xs text-ink-muted-light">
-                  السنة
-                  <select
-                    class={inputCls}
-                    value={f().year_key}
-                    onChange={(e) => setForm({ ...f(), year_key: e.currentTarget.value })}
+            <Show when={canCreate()}>
+              <button
+                type="button"
+                onClick={openNew}
+                class="flex shrink-0 items-center gap-1 rounded-xl bg-main px-3 py-1.5 text-xs font-bold text-white shadow-sm transition-all hover:shadow-md active:scale-[0.97]"
+              >
+                <Plus class="size-3.5" />
+                <span>إضافة مادة</span>
+              </button>
+            </Show>
+          </div>
+
+          {/* مبدّل السنة المدمج */}
+          <div
+            role="tablist"
+            aria-label="السنة الدراسية"
+            class="bg-chip-light dark:bg-chip-dark mb-3 grid shrink-0 grid-cols-4 gap-1 rounded-2xl p-1"
+          >
+            <For each={YEARS}>
+              {(y) => {
+                const active = () => yearKey() === y.id;
+                return (
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={active()}
+                    onClick={() => selectYear(y.id)}
+                    class={`rounded-xl px-2 py-2 text-xs font-bold transition-all active:scale-[0.98] ${
+                      active()
+                        ? "bg-main text-white shadow-sm"
+                        : "text-ink-soft-light dark:text-ink-soft-dark hover:bg-darker-light-2 dark:hover:bg-white/5"
+                    }`}
                   >
-                    <For each={YEARS}>
-                      {(y) => <option value={y.id}>{y.name}</option>}
-                    </For>
-                  </select>
-                </label>
-                <label class="flex-1 text-xs text-ink-muted-light">
-                  الفصل
-                  <select
+                    {y.name}
+                  </button>
+                );
+              }}
+            </For>
+          </div>
+
+          {/* شريط البحث + فلتر الفصل */}
+          <Show
+            when={
+              !isPending(() => subjects()) &&
+              (accessible().length > 4 ||
+                hasSemesters() ||
+                query().trim().length > 0)
+            }
+          >
+            <div class="mb-3 flex shrink-0 flex-col gap-2">
+              <Show
+                when={accessible().length > 4 || query().trim().length > 0}
+              >
+                <div class="relative">
+                  <Search class="text-ink-muted-light dark:text-ink-muted-dark pointer-events-none absolute top-1/2 right-3 size-3.5 -translate-y-1/2" />
+                  <input
+                    type="search"
+                    value={query()}
+                    onInput={(e) => setQuery(e.currentTarget.value)}
+                    placeholder="ابحث بالاسم أو المعرّف..."
+                    aria-label="ابحث عن مادة"
+                    class="bg-base-light dark:bg-base-dark border-line-light dark:border-line-dark text-ink-light dark:text-ink-dark placeholder:text-ink-muted-light dark:placeholder:text-ink-muted-dark w-full rounded-xl border py-2 pr-9 pl-8 text-xs font-medium transition-colors focus:border-main focus:outline-none"
+                  />
+                  <Show when={query().length > 0}>
+                    <button
+                      type="button"
+                      onClick={() => setQuery("")}
+                      aria-label="مسح البحث"
+                      class="text-ink-muted-light dark:text-ink-muted-dark hover:text-ink-light dark:hover:text-ink-dark absolute top-1/2 left-2.5 -translate-y-1/2 rounded-full p-0.5"
+                    >
+                      <X class="size-3.5" />
+                    </button>
+                  </Show>
+                </div>
+              </Show>
+
+              <Show when={hasSemesters()}>
+                <div class="flex items-center gap-1.5">
+                  <For
+                    each={[
+                      { id: "all", label: "الكل" },
+                      { id: "first", label: "الفصل الأول" },
+                      { id: "second", label: "الفصل الثاني" },
+                    ] as const}
+                  >
+                    {(item) => {
+                      const active = () => semesterFilter() === item.id;
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => setSemesterFilter(item.id)}
+                          class={`rounded-full px-3 py-1 text-[11px] font-bold transition-all ${
+                            active()
+                              ? "bg-main/15 text-main ring-1 ring-main/30"
+                              : "bg-chip-light dark:bg-chip-dark text-ink-muted-light dark:text-ink-muted-dark hover:opacity-80"
+                          }`}
+                        >
+                          {item.label}
+                        </button>
+                      );
+                    }}
+                  </For>
+                </div>
+              </Show>
+            </div>
+          </Show>
+
+          {/* قائمة المواد */}
+          <Show
+            when={!isPending(() => subjects())}
+            fallback={
+              <div class="text-ink-muted-light dark:text-ink-muted-dark flex flex-1 flex-col items-center justify-center gap-2.5 py-10 text-sm">
+                <LoaderCircle class="size-6 animate-spin text-main" />
+                <span>جاري التحميل...</span>
+              </div>
+            }
+          >
+            <Show
+              when={accessible().length > 0}
+              fallback={
+                <div class="text-ink-muted-light dark:text-ink-muted-dark flex flex-1 flex-col items-center justify-center gap-3 py-10 text-center">
+                  <div class="bg-chip-light dark:bg-chip-dark flex size-12 items-center justify-center rounded-2xl">
+                    <Inbox class="size-5 opacity-70" />
+                  </div>
+                  <p class="text-sm font-medium">لا توجد مواد لهذه السنة</p>
+                  <Show when={canCreate()}>
+                    <button
+                      type="button"
+                      onClick={openNew}
+                      class="flex items-center gap-1 rounded-full bg-main/10 px-3.5 py-1.5 text-xs font-bold text-main hover:bg-main/20"
+                    >
+                      <Plus class="size-3.5" />
+                      <span>أضف أول مادة</span>
+                    </button>
+                  </Show>
+                </div>
+              }
+            >
+              <Show
+                when={visible().length > 0}
+                fallback={
+                  <div class="text-ink-muted-light dark:text-ink-muted-dark flex flex-1 flex-col items-center justify-center gap-2.5 py-8 text-center">
+                    <Search class="size-5 opacity-60" />
+                    <p class="text-xs font-medium">
+                      لا توجد مواد مطابقة للتصفية الحالية
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setQuery("");
+                        setSemesterFilter("all");
+                      }}
+                      class="bg-chip-light dark:bg-chip-dark text-ink-soft-light dark:text-ink-soft-dark rounded-full px-3 py-1 text-[11px] font-bold hover:opacity-80"
+                    >
+                      إعادة ضبط الفلاتر
+                    </button>
+                  </div>
+                }
+              >
+                <div class="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto pb-1 pl-0.5">
+                  <For each={visible()}>
+                    {(s) => (
+                      <article class="border-line-light bg-base-light dark:border-line-dark dark:bg-base-dark flex flex-col gap-2.5 rounded-2xl border p-3 transition-colors hover:border-main/40">
+                        {/* معلومات المادة */}
+                        <div class="flex items-center gap-3">
+                          <span class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-main text-sm font-black text-white shadow-sm">
+                            {s.name.charAt(0)}
+                          </span>
+                          <div class="min-w-0 flex-1">
+                            <div class="flex items-center gap-2">
+                              <p class="text-ink-light dark:text-ink-dark truncate text-sm font-bold">
+                                {s.name}
+                              </p>
+                              <span
+                                class={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
+                                  s.semester === "first"
+                                    ? "bg-main/10 text-main"
+                                    : s.semester === "second"
+                                      ? "bg-fuchsia-500/10 text-fuchsia-700 dark:bg-fuchsia-400/15 dark:text-fuchsia-300"
+                                      : "bg-chip-light dark:bg-chip-dark text-ink-muted-light dark:text-ink-muted-dark"
+                                }`}
+                              >
+                                {semesterLabel(s.semester)}
+                              </span>
+                            </div>
+                            <p
+                              class="text-ink-muted-light dark:text-ink-muted-dark mt-0.5 truncate font-mono text-[11px]"
+                              dir="ltr"
+                            >
+                              {s.id}
+                            </p>
+                          </div>
+                        </div>
+
+                        {/* شريط الإجراءات: فصل واضح بين الإجراء الأساسي والحذف */}
+                        <div class="border-line-light dark:border-line-dark flex items-center gap-2 border-t pt-2.5">
+                          <a
+                            href={`/dashboard/manage/${s.id}`}
+                            class="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-main/10 px-3 py-1.5 text-xs font-bold text-main transition-colors hover:bg-main/20"
+                          >
+                            <Layers class="size-3.5" />
+                            <span>الأقسام</span>
+                          </a>
+
+                          <button
+                            type="button"
+                            onClick={() => openEdit(s)}
+                            class="bg-chip-light dark:bg-chip-dark text-ink-soft-light dark:text-ink-soft-dark flex flex-1 items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition-colors hover:bg-amber-500/15 hover:text-amber-700 dark:hover:text-amber-300"
+                          >
+                            <Pencil class="size-3.5" />
+                            <span>تعديل</span>
+                          </button>
+
+                          <Show when={canCreate()}>
+                            <button
+                              type="button"
+                              onClick={() => setDeleteTarget(s)}
+                              aria-label={`حذف ${s.name}`}
+                              title="حذف المادة"
+                              class="flex size-8 shrink-0 items-center justify-center rounded-xl bg-red-500/10 text-red-600 transition-colors hover:bg-red-500/20 dark:bg-red-500/15 dark:text-red-400"
+                            >
+                              <Trash2 class="size-3.5" />
+                            </button>
+                          </Show>
+                        </div>
+                      </article>
+                    )}
+                  </For>
+                </div>
+              </Show>
+            </Show>
+          </Show>
+        </section>
+      </div>
+
+      {/* نافذة إضافة / تعديل مادة (Bottom sheet على الجوال، Modal على الحاسوب) */}
+      <Show when={form()}>
+        {(f) => (
+          <div
+            class="fixed inset-0 z-50 flex items-end justify-center bg-black/45 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
+            dir="rtl"
+            role="dialog"
+            aria-modal="true"
+            aria-label={editingId() ? "تعديل المادة" : "مادة جديدة"}
+            onClick={(e) => {
+              if (e.target === e.currentTarget && !busy()) setForm(null);
+            }}
+          >
+            <div class="bg-surface-light dark:bg-surface-dark border-line-light dark:border-line-dark flex w-full max-w-md flex-col gap-4 rounded-t-3xl border p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-xl sm:rounded-3xl sm:pb-5">
+              <div class="flex items-center justify-between">
+                <h2 class="text-ink-light dark:text-ink-dark text-base font-black">
+                  {editingId() ? "تعديل المادة" : "مادة جديدة"}
+                </h2>
+                <button
+                  type="button"
+                  disabled={busy()}
+                  onClick={() => setForm(null)}
+                  aria-label="إغلاق"
+                  class="bg-chip-light dark:bg-chip-dark text-ink-soft-light dark:text-ink-soft-dark flex size-8 items-center justify-center rounded-full disabled:opacity-50"
+                >
+                  <X class="size-4" />
+                </button>
+              </div>
+
+              <div class="flex flex-col gap-3">
+                <label class="text-ink-soft-light dark:text-ink-soft-dark text-xs font-bold">
+                  اسم المادة
+                  <input
                     class={inputCls}
-                    value={f().semester ?? ""}
-                    onChange={(e) =>
+                    autofocus
+                    value={f().name}
+                    onInput={(e) =>
+                      setForm({ ...f(), name: e.currentTarget.value })
+                    }
+                    placeholder="مثال: علم التشريح 2"
+                  />
+                </label>
+
+                <label class="text-ink-soft-light dark:text-ink-soft-dark text-xs font-bold">
+                  المعرّف (إنجليزي، لا يمكن تغييره لاحقاً)
+                  <input
+                    class={`${inputCls} font-mono ${idError() ? "border-red-400 focus:border-red-500" : ""}`}
+                    dir="ltr"
+                    disabled={!!editingId()}
+                    value={f().id}
+                    onInput={(e) =>
                       setForm({
                         ...f(),
-                        semester: (e.currentTarget.value || null) as SubjectRow["semester"],
+                        id: e.currentTarget.value.toLowerCase(),
                       })
                     }
-                  >
-                    <option value="">—</option>
-                    <option value="first">الأول</option>
-                    <option value="second">الثاني</option>
-                  </select>
+                    placeholder="e.g. anatomy-2"
+                  />
+                  <Show when={idError()}>
+                    <p class="mt-1 text-[11px] font-medium text-red-500">
+                      {idError()}
+                    </p>
+                  </Show>
                 </label>
+
+                <div class="grid grid-cols-2 gap-2.5">
+                  <label class="text-ink-soft-light dark:text-ink-soft-dark text-xs font-bold">
+                    السنة
+                    <select
+                      class={inputCls}
+                      value={f().year_key}
+                      onChange={(e) =>
+                        setForm({ ...f(), year_key: e.currentTarget.value })
+                      }
+                    >
+                      <For each={YEARS}>
+                        {(y) => <option value={y.id}>{y.name}</option>}
+                      </For>
+                    </select>
+                  </label>
+
+                  <label class="text-ink-soft-light dark:text-ink-soft-dark text-xs font-bold">
+                    الفصل
+                    <select
+                      class={inputCls}
+                      value={f().semester ?? ""}
+                      onChange={(e) =>
+                        setForm({
+                          ...f(),
+                          semester: (e.currentTarget.value ||
+                            null) as SubjectRow["semester"],
+                        })
+                      }
+                    >
+                      <option value="">غير محدد</option>
+                      <option value="first">الأول</option>
+                      <option value="second">الثاني</option>
+                    </select>
+                  </label>
+                </div>
               </div>
-              <div class="flex gap-2">
+
+              <div class="flex gap-2 pt-1">
                 <button
-                  disabled={busy()}
+                  type="button"
+                  disabled={!canSave()}
                   onClick={save}
-                  class="flex-1 rounded-xl bg-blue-500 p-2 text-sm font-bold text-white disabled:opacity-50"
+                  class="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-main py-2.5 text-sm font-bold text-white shadow-sm transition-all disabled:opacity-50"
                 >
-                  {busy() ? "..." : "حفظ"}
+                  <Show when={busy()}>
+                    <LoaderCircle class="size-4 animate-spin" />
+                  </Show>
+                  <span>{editingId() ? "حفظ التعديلات" : "إضافة المادة"}</span>
                 </button>
                 <button
+                  type="button"
+                  disabled={busy()}
                   onClick={() => setForm(null)}
-                  class="flex-1 rounded-xl bg-chip-light p-2 text-sm font-bold text-ink-soft-light dark:bg-chip-dark dark:text-ink-soft-dark"
+                  class="bg-chip-light dark:bg-chip-dark text-ink-soft-light dark:text-ink-soft-dark rounded-xl px-5 py-2.5 text-sm font-bold disabled:opacity-50"
                 >
                   إلغاء
                 </button>
               </div>
             </div>
-          )}
-        </Show>
+          </div>
+        )}
+      </Show>
 
-        {/* Subjects list */}
-        <div class="flex flex-col gap-2 rounded-4xl bg-surface-light p-4 shadow-sm dark:bg-surface-dark">
-          <Show when={!isPending(() => subjects())} fallback={<p class="py-6 text-center text-ink-muted-light">جاري التحميل... ⏳</p>}>
-            <Show
-              when={visible().length > 0}
-              fallback={<p class="py-6 text-center text-ink-muted-light">لا توجد مواد 📭</p>}
-            >
-              <For each={visible()}>
-                {(s) => (
-                  <div class="flex items-center gap-2 rounded-2xl border border-line-light bg-base-light p-3 dark:border-line-dark dark:bg-base-dark">
-                    <div class="flex-1">
-                      <p class="font-bold text-ink-light dark:text-ink-dark">{s.name}</p>
-                      <p class="text-[11px] text-ink-muted-light" dir="ltr">{s.id}</p>
-                    </div>
-                    <a
-                      href={`/dashboard/manage/${s.id}`}
-                      class="rounded-xl bg-cyan-50 px-3 py-1 text-xs font-bold text-cyan-600 dark:bg-cyan-900/30"
-                    >
-                      الأقسام
-                    </a>
-                    <button onClick={() => openEdit(s)} class="rounded-xl bg-amber-50 px-3 py-1 text-xs font-bold text-amber-600 dark:bg-amber-900/30">
-                      تعديل
-                    </button>
-                    <Show when={canCreate()}>
-                      <button onClick={() => remove(s)} class="rounded-xl bg-red-50 px-3 py-1 text-xs font-bold text-red-600 dark:bg-red-900/30">
-                        حذف
-                      </button>
-                    </Show>
-                  </div>
-                )}
-              </For>
-            </Show>
-          </Show>
-        </div>
-      </div>
+      {/* نافذة تأكيد الحذف */}
+      <Show when={deleteTarget()}>
+        {(target) => (
+          <div
+            class="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-[2px]"
+            dir="rtl"
+            role="alertdialog"
+            aria-modal="true"
+            aria-label="تأكيد حذف المادة"
+            onClick={(e) => {
+              if (e.target === e.currentTarget && !deleting()) {
+                setDeleteTarget(null);
+              }
+            }}
+          >
+            <div class="bg-surface-light dark:bg-surface-dark border-line-light dark:border-line-dark flex w-full max-w-sm flex-col gap-4 rounded-3xl border p-5 shadow-xl">
+              <div class="flex items-start gap-3">
+                <span class="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-red-500/10 text-red-600 dark:bg-red-500/15 dark:text-red-400">
+                  <Trash2 class="size-5" />
+                </span>
+                <div class="min-w-0 flex-1">
+                  <h2 class="text-ink-light dark:text-ink-dark text-sm font-black">
+                    حذف مادة «{target().name}»؟
+                  </h2>
+                  <p class="text-ink-muted-light dark:text-ink-muted-dark mt-1 text-xs leading-relaxed">
+                    سيُمنع الحذف تلقائياً إذا كانت المادة تحتوي على أسئلة أو نصوص
+                    أو محاضرات.
+                  </p>
+                </div>
+              </div>
+
+              <div class="flex gap-2">
+                <button
+                  type="button"
+                  disabled={deleting()}
+                  onClick={confirmRemove}
+                  class="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-red-500 py-2.5 text-sm font-bold text-white transition-colors hover:bg-red-600 disabled:opacity-50"
+                >
+                  <Show when={deleting()}>
+                    <LoaderCircle class="size-4 animate-spin" />
+                  </Show>
+                  <span>تأكيد الحذف</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={deleting()}
+                  onClick={() => setDeleteTarget(null)}
+                  class="bg-chip-light dark:bg-chip-dark text-ink-soft-light dark:text-ink-soft-dark rounded-xl px-5 py-2.5 text-sm font-bold disabled:opacity-50"
+                >
+                  إلغاء
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </Show>
     </div>
   );
 }
