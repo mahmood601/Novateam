@@ -66,30 +66,30 @@ export default function FindReplaceSheet(props: {
   const prev = () => run((e) => e.commands.goToPreviousResult());
 
   const toggleBtn = (active: boolean) =>
-    `min-h-9 rounded-lg px-3 text-sm ${
+    `min-h-9 rounded-xl px-3 text-xs font-bold transition-all active:scale-95 ${
       active
-        ? "bg-main text-white"
-        : "bg-darker-light-1 dark:bg-lighter-dark-2"
+        ? "bg-main/15 text-main ring-1 ring-main/30"
+        : "bg-chip-light dark:bg-chip-dark text-ink-soft-light dark:text-ink-soft-dark"
     }`;
 
   const field =
-    "bg-darker-light-1 dark:bg-lighter-dark-2 focus:ring-main min-h-11 w-full rounded-lg px-3 text-base outline-none focus:ring-2";
+    "bg-base-light dark:bg-base-dark border-line-light dark:border-line-dark text-ink-light dark:text-ink-dark focus:border-main min-h-10 w-full rounded-xl border px-3 text-sm font-medium outline-none transition-colors";
 
   return (
-    <div class="flex flex-col gap-2 p-2" dir="rtl">
-      <div class="border-b-darker-light-1 dark:border-b-lighter-dark-2 flex items-center justify-between border-b-2 px-3 py-1">
-        <span class="font-medium">بحث واستبدال</span>
+    <div class="flex flex-col gap-2.5 p-3" dir="rtl">
+      <div class="border-line-light dark:border-line-dark flex items-center justify-between border-b px-1 pb-2">
+        <span class="text-ink-light dark:text-ink-dark text-sm font-black">بحث واستبدال</span>
         <button
           type="button"
-          class="rounded-full p-2"
+          class="bg-chip-light dark:bg-chip-dark text-ink-soft-light dark:text-ink-soft-dark flex size-8 items-center justify-center rounded-full transition-opacity hover:opacity-80 active:scale-95"
           aria-label="إغلاق"
           onClick={props.onClose}
         >
-          <X size={20} />
+          <X size={16} />
         </button>
       </div>
 
-      <div class="flex items-center gap-2 px-2">
+      <div class="flex items-center gap-1.5">
         <input
           ref={searchInput}
           type="text"
@@ -111,7 +111,7 @@ export default function FindReplaceSheet(props: {
           }}
         />
         <span
-          class="min-w-12 text-center text-sm tabular-nums opacity-70"
+          class="bg-chip-light dark:bg-chip-dark text-ink-soft-light dark:text-ink-soft-dark min-w-12 rounded-lg px-2 py-1 text-center text-[11px] font-bold tabular-nums"
           dir="ltr"
           aria-live="polite"
         >
@@ -119,25 +119,25 @@ export default function FindReplaceSheet(props: {
         </span>
         <button
           type="button"
-          class="rounded-lg p-2 disabled:opacity-40"
+          class="bg-chip-light dark:bg-chip-dark text-ink-soft-light dark:text-ink-soft-dark flex size-9 shrink-0 items-center justify-center rounded-xl transition-opacity disabled:opacity-35"
           aria-label="السابق"
           disabled={stats().total === 0}
           onClick={prev}
         >
-          <ChevronUp size={20} />
+          <ChevronUp size={18} />
         </button>
         <button
           type="button"
-          class="rounded-lg p-2 disabled:opacity-40"
+          class="bg-chip-light dark:bg-chip-dark text-ink-soft-light dark:text-ink-soft-dark flex size-9 shrink-0 items-center justify-center rounded-xl transition-opacity disabled:opacity-35"
           aria-label="التالي"
           disabled={stats().total === 0}
           onClick={next}
         >
-          <ChevronDown size={20} />
+          <ChevronDown size={18} />
         </button>
       </div>
 
-      <div class="px-2">
+      <div>
         <input
           type="text"
           class={field}
@@ -161,10 +161,10 @@ export default function FindReplaceSheet(props: {
         />
       </div>
 
-      <div class="flex flex-wrap items-center gap-2 px-2 pb-1">
+      <div class="flex flex-wrap items-center gap-2">
         <button
           type="button"
-          class="bg-main min-h-11 flex-1 rounded-lg px-4 text-white disabled:opacity-40"
+          class="bg-main min-h-10 flex-1 rounded-xl px-4 text-xs font-bold text-white shadow-sm transition-all active:scale-[0.98] disabled:opacity-40"
           disabled={stats().total === 0}
           onClick={() => run((e) => e.commands.replace())}
         >
@@ -172,7 +172,7 @@ export default function FindReplaceSheet(props: {
         </button>
         <button
           type="button"
-          class="bg-main min-h-11 flex-1 rounded-lg px-4 text-white disabled:opacity-40"
+          class="bg-main/15 text-main hover:bg-main/20 min-h-10 flex-1 rounded-xl px-4 text-xs font-bold transition-all active:scale-[0.98] disabled:opacity-40"
           disabled={stats().total === 0}
           onClick={() => run((e) => e.commands.replaceAll())}
         >

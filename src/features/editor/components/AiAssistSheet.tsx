@@ -189,31 +189,34 @@ export default function AiAssistSheet(props: {
   };
 
   const chip =
-    "min-h-9 rounded-full bg-darker-light-1 dark:bg-lighter-dark-2 px-3 text-sm disabled:opacity-40";
-  const primary = "bg-main min-h-10 rounded-full px-4 text-sm text-white disabled:opacity-40";
+    "min-h-9 rounded-xl bg-chip-light dark:bg-chip-dark text-ink-light dark:text-ink-dark hover:bg-main/10 hover:text-main px-3 text-xs font-bold transition-all active:scale-95 disabled:opacity-40";
+  const primary =
+    "bg-main min-h-10 rounded-xl px-4 text-xs font-bold text-white shadow-sm transition-all active:scale-95 disabled:opacity-40";
   const secondary =
-    "min-h-10 rounded-full bg-darker-light-1 dark:bg-lighter-dark-2 px-4 text-sm";
+    "min-h-10 rounded-xl bg-chip-light dark:bg-chip-dark text-ink-soft-light dark:text-ink-soft-dark px-4 text-xs font-bold transition-all active:scale-95";
 
   return (
-    <div class="flex min-h-0 flex-col gap-2 overflow-y-auto p-2" dir="rtl">
-      <div class="border-b-darker-light-1 dark:border-b-lighter-dark-2 flex items-center justify-between border-b-2 px-3 py-1">
-        <span class="flex items-center gap-2 font-medium">
-          <Sparkles size={18} />
+    <div class="flex min-h-0 flex-col gap-2.5 overflow-y-auto p-3" dir="rtl">
+      <div class="border-line-light dark:border-line-dark flex items-center justify-between border-b px-1 pb-2">
+        <span class="text-ink-light dark:text-ink-dark flex items-center gap-2 text-sm font-black">
+          <span class="bg-main/10 text-main flex size-7 items-center justify-center rounded-lg">
+            <Sparkles size={15} />
+          </span>
           مساعد الكتابة
         </span>
         <div class="flex items-center gap-2">
           <Show when={providerLabel()}>
-            <span class="text-xs opacity-60" dir="ltr">
+            <span class="bg-chip-light dark:bg-chip-dark text-ink-muted-light dark:text-ink-muted-dark rounded-full px-2 py-0.5 text-[10px] font-bold" dir="ltr">
               {providerLabel()}
             </span>
           </Show>
           <button
             type="button"
-            class="rounded-full p-2"
+            class="bg-chip-light dark:bg-chip-dark text-ink-soft-light dark:text-ink-soft-dark flex size-8 items-center justify-center rounded-full transition-opacity hover:opacity-80 active:scale-95"
             aria-label="إغلاق"
             onClick={props.onClose}
           >
-            <X size={20} />
+            <X size={16} />
           </button>
         </div>
       </div>
@@ -312,10 +315,10 @@ export default function AiAssistSheet(props: {
                   <div class="flex items-center gap-2">
                     <button
                       type="button"
-                      class={`flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg transition disabled:opacity-40 ${
+                      class={`flex size-10 shrink-0 items-center justify-center rounded-xl transition disabled:opacity-40 ${
                         recording()
                           ? "bg-main text-white ring-2 ring-main/35 animate-pulse"
-                          : "bg-darker-light-1 dark:bg-lighter-dark-2"
+                          : "bg-chip-light dark:bg-chip-dark text-ink-soft-light dark:text-ink-soft-dark"
                       }`}
                       title={recording() ? "إيقاف التسجيل" : "إملاء صوتي (Gemini Transcribe 1)"}
                       aria-label={recording() ? "إيقاف التسجيل" : "إملاء صوتي"}
@@ -326,7 +329,7 @@ export default function AiAssistSheet(props: {
                     </button>
                     <input
                       type="text"
-                      class="bg-darker-light-1 dark:bg-lighter-dark-2 focus:ring-main min-h-11 w-full rounded-lg px-3 text-base outline-none focus:ring-2"
+                      class="bg-base-light dark:bg-base-dark border-line-light dark:border-line-dark text-ink-light dark:text-ink-dark focus:border-main min-h-10 w-full rounded-xl border px-3 text-sm font-medium outline-none transition-colors"
                       placeholder={
                         recording()
                           ? "جارٍ التسجيل... اضغط إيقاف عند الانتهاء"

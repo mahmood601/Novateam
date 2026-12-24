@@ -29,6 +29,7 @@ import {
   AlignVerticalJustifyStart,
   ArrowRight,
   Bold,
+  Box,
   CaseSensitive,
   Check,
   ClipboardPaste,
@@ -37,11 +38,15 @@ import {
   CloudSync,
   Columns3,
   Copy,
+  ChartNoAxesCombined,
   Eraser,
   Search,
+  Shapes,
+  StickyNote,
   FileText,
   Grid2x2Check,
-  ImagePlus,
+  Image,
+  ImageUp,
   Images,
   IndentDecrease,
   IndentIncrease,
@@ -66,7 +71,6 @@ import {
   Mic,
   Sparkles,
   Square,
-  Workflow,
   ZoomIn,
   ZoomOut,
 } from "@lucide/solid";
@@ -1299,13 +1303,13 @@ export default function TiptapReviewEditor(props: {
     {
       id: "image-upload",
       label: "رفع صورة",
-      icon: ImagePlus,
+      icon: ImageUp,
       onClick: pickAndUploadImages,
     },
     {
       id: "image",
       label: "صورة (رابط)",
-      icon: ImagePlus,
+      icon: Image,
       onClick: () => {
         void addFigure();
       },
@@ -1321,7 +1325,7 @@ export default function TiptapReviewEditor(props: {
     {
       id: "diagram",
       label: "مخطط",
-      icon: Workflow,
+      icon: ChartNoAxesCombined,
       onClick: () => {
         editor?.commands.setDiagram();
       },
@@ -1343,42 +1347,9 @@ export default function TiptapReviewEditor(props: {
       },
     },
     {
-      id: "shapes",
-      label: "شكل",
-      icon: Workflow,
-      panel: (panelProps) => (
-        <div class="grid grid-cols-2 gap-2 p-2" dir="rtl">
-          <For each={SHAPE_MENU}>
-            {(shape) => (
-              <button
-                type="button"
-                class="bg-darker-light-1 dark:bg-lighter-dark-2 min-h-11 rounded-lg px-3"
-                onClick={() => {
-                  if (!editor) return;
-                  // The shape is created now and STAYS OPEN (type inside it, close it with a lone ::: + Enter); the title
-                  // sheet then opens so the title is optional, not required.
-                  insertShape(editor, shape.key);
-                  panelProps.onDone();
-                  const info = currentShapeInfo(editor);
-                  if (info) {
-                    editor.view.dom.dispatchEvent(
-                      new CustomEvent(EDIT_SHAPE_TITLE_EVENT, { detail: info }),
-                    );
-                  }
-                }}
-              >
-                {shape.label}
-              </button>
-            )}
-          </For>
-          {manageCurrentShape(panelProps)}
-        </div>
-      ),
-    },
-    {
       id: "note",
       label: "ملاحظة",
-      icon: Workflow,
+      icon: StickyNote,
       panel: (panelProps) => (
         <div class="grid grid-cols-2 gap-2 p-2" dir="rtl">
           <For each={[...SUPPORTED_ADMONITION_TYPES]}>
@@ -1425,7 +1396,7 @@ export default function TiptapReviewEditor(props: {
     {
       id: "shapes",
       label: "شكل",
-      icon: Workflow,
+      icon: Shapes,
       panel: (panelProps) => (
         <div class="grid grid-cols-2 gap-2 p-2" dir="rtl">
           <For each={SHAPE_MENU}>
@@ -1458,7 +1429,7 @@ export default function TiptapReviewEditor(props: {
     {
       id: "note",
       label: "ملاحظة",
-      icon: Workflow,
+      icon: StickyNote,
       panel: (panelProps) => (
         <div class="grid grid-cols-2 gap-2 p-2" dir="rtl">
           <For each={[...SUPPORTED_ADMONITION_TYPES]}>
@@ -1524,7 +1495,7 @@ export default function TiptapReviewEditor(props: {
     {
       id: "box",
       label: "صندوق",
-      icon: TableProperties,
+      icon: Box,
       onClick: () => {
         editor?.chain().focus().setBox().run();
       },

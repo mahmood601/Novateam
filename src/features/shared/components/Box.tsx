@@ -82,7 +82,7 @@ export default function Box(props: {
   return (
     <a
       href={props.link}
-      class="group bg-surface-light dark:bg-surface-dark border-line-light dark:border-line-dark relative flex w-full flex-col gap-3 rounded-3xl border p-4 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-cyan-300 hover:shadow-md active:scale-[0.99] dark:hover:border-cyan-700"
+      class="group bg-surface-light dark:bg-surface-dark border-line-light dark:border-line-dark hover:border-main/50 relative flex w-full flex-col gap-3 rounded-3xl border p-4 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.99]"
     >
       {/* ثلج متراكم فوق الصندوق في فترة الكريسماس */}
       <Show when={props.showSnow !== false}>
@@ -97,7 +97,7 @@ export default function Box(props: {
         <img
           src={"/subjectsIcons/" + props.subject + ".webp"}
           alt={props.info}
-          class="from-main/20 to-main/5 size-14 shrink-0 rounded-2xl bg-linear-to-br object-cover"
+          class="size-14 shrink-0 rounded-2xl border border-main/15 bg-main/10 object-cover"
         />
 
         <div class="min-w-0 flex-1">
@@ -127,7 +127,7 @@ export default function Box(props: {
 
       {/* شريط الإجراء السفلي */}
       <div class="border-line-light dark:border-line-dark flex items-center justify-between border-t pt-2.5">
-        <span class="text-ink-muted-light dark:text-ink-muted-dark text-[11px] font-bold transition-colors group-hover:text-cyan-600 dark:group-hover:text-cyan-400">
+        <span class="text-ink-muted-light dark:text-ink-muted-dark group-hover:text-main text-[11px] font-bold transition-colors">
           فتح المادة
         </span>
 
@@ -135,7 +135,7 @@ export default function Box(props: {
           type="button"
           disabled={downloadStatus() === "pending"}
           onClick={handleDownload}
-          class="bg-chip-light dark:bg-chip-dark text-ink-soft-light dark:text-ink-soft-dark flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[11px] font-bold transition-all hover:bg-cyan-500/15 hover:text-cyan-700 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:text-cyan-300"
+          class="bg-chip-light dark:bg-chip-dark text-ink-soft-light dark:text-ink-soft-dark hover:bg-main/15 hover:text-main flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[11px] font-bold transition-all disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Show
             when={downloadStatus() === "pending"}

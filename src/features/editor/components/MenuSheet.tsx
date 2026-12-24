@@ -1,4 +1,4 @@
-import { ArrowRight, X } from "@lucide/solid";
+import { ArrowRight, ChevronLeft, X } from "@lucide/solid";
 import { createEffect, createSignal, dynamicComponent, For, Show } from "solid-js";
 
 export type MenuSheetItem = {
@@ -47,7 +47,7 @@ export default function MenuSheet(props: {
       }}
     >
       <div
-        class="sheet-track "
+        class="sheet-track"
         style={{
           display: "flex",
           width: "200%",
@@ -56,24 +56,24 @@ export default function MenuSheet(props: {
         }}
       >
         {/* Root list */}
-        <div ref={rootRef} class="sheet-panel flex max-h-[45dvh] w-full flex-col gap-1 p-2">
-          <div class="border-b-darker-light-1 dark:border-b-lighter-dark-2 flex items-center justify-between border-b-2 px-3 py-2">
-            <span>{props.title}</span>
+        <div ref={rootRef} class="sheet-panel flex max-h-[48dvh] w-full flex-col gap-1.5 p-2.5">
+          <div class="border-line-light dark:border-line-dark flex items-center justify-between border-b px-2 pb-2">
+            <span class="text-ink-light dark:text-ink-dark text-sm font-black">{props.title}</span>
             <button
               type="button"
-              class="rounded-full p-2"
+              class="bg-chip-light dark:bg-chip-dark text-ink-soft-light dark:text-ink-soft-dark flex size-8 items-center justify-center rounded-full transition-opacity hover:opacity-80 active:scale-95"
               aria-label="إغلاق"
               onClick={() => props.onClose()}
             >
-              <X size={20} />
+              <X size={16} />
             </button>
           </div>
-          <div class="overflow-y-auto">
+          <div class="flex flex-col gap-1 overflow-y-auto pb-5">
             <For each={props.items}>
               {(item) => (
                 <button
                   type="button"
-                  class="hover:bg-darker-light-1 dark:hover:bg-lighter-dark-2 flex min-h-11 w-full items-center gap-3 rounded px-3 py-2 text-sm"
+                  class="group hover:bg-chip-light dark:hover:bg-chip-dark text-ink-light dark:text-ink-dark flex min-h-11 w-full items-center gap-3 rounded-xl px-2.5 py-2 text-right text-sm font-bold transition-colors active:scale-[0.99]"
                   onClick={() => {
                     if (item.panel) {
                       setActiveId(item.id);
@@ -83,8 +83,13 @@ export default function MenuSheet(props: {
                     }
                   }}
                 >
-                  <item.icon size={18} />
-                  <span>{item.label}</span>
+                  <span class="bg-main/10 text-main flex size-8 shrink-0 items-center justify-center rounded-lg">
+                    <item.icon size={16} />
+                  </span>
+                  <span class="flex-1 truncate">{item.label}</span>
+                  <Show when={item.panel}>
+                    <ChevronLeft size={16} class="text-ink-muted-light dark:text-ink-muted-dark shrink-0 transition-transform group-hover:-translate-x-0.5" />
+                  </Show>
                 </button>
               )}
             </For>
@@ -92,14 +97,16 @@ export default function MenuSheet(props: {
         </div>
 
         {/* Sub-panel */}
-        <div ref={leafRef} class="sheet-panel w-full p-2">
+        <div ref={leafRef} class="sheet-panel w-full p-2.5">
           <Show when={activeItem()}>
             <button
               type="button"
-              class="border-b-darker-light-1 dark:border-b-lighter-dark-2 flex w-full items-center justify-between gap-2 border-b-2 px-3 py-2"
+              class="border-line-light dark:border-line-dark text-ink-light dark:text-ink-dark flex w-full items-center gap-2 border-b px-1 pb-2 text-sm font-black"
               onClick={() => setActiveId(null)}
             >
-              <ArrowRight size={18} />
+              <span class="bg-chip-light dark:bg-chip-dark flex size-8 items-center justify-center rounded-full">
+                <ArrowRight size={16} />
+              </span>
               <span class="flex-1 text-right">{activeItem()!.label}</span>
             </button>
             <div class="overflow-y-auto py-2">

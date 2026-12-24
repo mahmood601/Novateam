@@ -148,26 +148,29 @@ export default function Settings() {
     <div class="bg-base-light dark:bg-base-dark h-dvh px-4" dir="rtl">
       <div class="mx-auto flex h-full max-w-lg flex-col gap-3 overflow-hidden pt-20 pb-[calc(5.25rem+env(safe-area-inset-bottom))]">
         {/* رأس الصفحة + شريط الأقسام */}
-        <header class="bg-surface-light dark:bg-surface-dark border-line-light dark:border-line-dark flex shrink-0 flex-col gap-2.5 rounded-3xl border p-3.5 shadow-sm">
+        <header class="flex shrink-0 items-center justify-between px-1">
           <div class="flex items-center gap-2">
-            <SettingsIcon class="text-main size-4 shrink-0" />
-            <h1 class="text-ink-light dark:text-ink-dark text-sm font-black">
+            <SettingsIcon class="text-main size-5 shrink-0" />
+            <h1 class="text-ink-light dark:text-ink-dark text-lg font-black">
               الإعدادات
             </h1>
           </div>
-
+        </header>
+        <header class="bg-surface-light dark:bg-surface-dark border-line-light dark:border-line-dark flex shrink-0 flex-col gap-2.5 rounded-3xl border p-3.5 shadow-sm">
           <div
             role="tablist"
             aria-label="أقسام الإعدادات"
             class="bg-chip-light dark:bg-chip-dark grid grid-cols-4 gap-1 rounded-2xl p-1"
           >
             <For
-              each={[
-                { id: "all", label: "الكل" },
-                { id: "ai", label: "الذكاء" },
-                { id: "appearance", label: "المظهر" },
-                { id: "other", label: "أخرى" },
-              ] as const}
+              each={
+                [
+                  { id: "all", label: "الكل" },
+                  { id: "ai", label: "الذكاء" },
+                  { id: "appearance", label: "المظهر" },
+                  { id: "other", label: "أخرى" },
+                ] as const
+              }
             >
               {(item) => {
                 const active = () => tab() === item.id;

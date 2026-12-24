@@ -20,8 +20,10 @@ import {
   PaintBucket,
   Pilcrow,
   Plus,
+  SlidersHorizontal,
   Subscript,
   Superscript,
+  Table2,
   Type,
   X,
   ChevronLeft,
@@ -346,27 +348,25 @@ createEffect(
         {/* ROOT PANEL */}
         <div
           ref={rootRef}
-          class="flex w-full flex-col gap-0.5 p-2"
+          class="flex w-full flex-col gap-1.5 p-2.5"
           dir="rtl"
         >
           <div
-            class="border-b-darker-light-1 dark:border-b-lighter-dark-2 flex items-center justify-between border-b-2 px-3 py-1"
+            class="border-line-light dark:border-line-dark flex items-center justify-between border-b px-1 pb-2"
             dir="rtl"
           >
-            <span class="font-medium">تنسيق</span>
+            <span class="text-ink-light dark:text-ink-dark text-sm font-black">تنسيق النص والعناصر</span>
             <button
               type="button"
-              class="rounded-full p-2"
+              class="bg-chip-light dark:bg-chip-dark text-ink-soft-light dark:text-ink-soft-dark flex size-8 items-center justify-center rounded-full transition-opacity hover:opacity-80 active:scale-95"
               aria-label="إغلاق"
               onClick={props.onClose}
             >
-              <X size={20} />
+              <X size={16} />
             </button>
           </div>
-          <div
-          class="flex w-full flex-col gap-0.5 overflow-y-scroll p-2"
-          >
-            {" "}
+          <div class="flex w-full flex-col gap-1 overflow-y-auto px-0.5 pt-0.5 pb-1">
+
             <FormatRow
               icon={Heading}
               label="نوع النص"
@@ -406,78 +406,81 @@ createEffect(
               onClick={() => setPanel("highlight")}
             />
             <Show when={isInTable()}>
-              <div class="border-darker-light-2 dark:border-lighter-dark-2 my-1 border-t" />
+              <div class="border-line-light dark:border-line-dark my-1 border-t" />
               <FormatRow
-                icon={PaintBucket}
+                icon={Table2}
                 label="تنسيق الجدول"
-                trailingLabel="الخلفية والحدود"
+                trailingLabel="الخلفية والحدود والمسافات"
                 onClick={() => setPanel("tableFormat")}
               />
             </Show>
             <Show when={hasElement()}>
-              <div class="border-darker-light-2 dark:border-lighter-dark-2 my-1 border-t" />
+              <div class="border-line-light dark:border-line-dark my-1 border-t" />
               <FormatRow
-                icon={PaintBucket}
-                label="تنسيق العنصر"
-                trailingLabel="العرض والارتفاع والألوان"
+                icon={SlidersHorizontal}
+                label="تنسيق العنصر (معاينة)"
+                trailingLabel="أنماط جاهزة، الحجم، الألوان"
                 onClick={() => setPanel("elementFormat")}
               />
             </Show>
-            <div class="border-darker-light-2 dark:border-lighter-dark-2 my-1 border-t" />
-            <div class="flex w-full items-center gap-2 px-1 py-1.5">
+            <div class="border-line-light dark:border-line-dark my-1 border-t" />
+            <div class="grid grid-cols-2 gap-1.5 pt-0.5">
               <button
                 type="button"
-                class={[
-                  "hover:bg-darker-light-1 dark:hover:bg-lighter-dark-2 flex flex-1 items-center justify-center gap-2 rounded py-2 text-sm",
-                  { "bg-darker-light-1 dark:bg-lighter-dark-2": currentDirection() === "rtl" },
-                ]}
+                class={`flex items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-xs font-bold transition-all active:scale-95 ${
+                  currentDirection() === "rtl"
+                    ? "bg-main/15 text-main ring-1 ring-main/30"
+                    : "bg-chip-light dark:bg-chip-dark text-ink-soft-light dark:text-ink-soft-dark"
+                }`}
                 title="اتجاه من اليمين إلى اليسار (RTL)"
                 aria-label="اتجاه من اليمين إلى اليسار"
                 aria-pressed={currentDirection() === "rtl"}
                 onClick={() => setTextDirection("rtl")}
               >
-                <span class="font-medium">RTL</span>
-                <span class="text-xs opacity-70">يمين ← يسار</span>
+                <span>RTL</span>
+                <span class="text-[10px] opacity-80">يمين ← يسار</span>
               </button>
               <button
                 type="button"
-                class={[
-                  "hover:bg-darker-light-1 dark:hover:bg-lighter-dark-2 flex flex-1 items-center justify-center gap-2 rounded py-2 text-sm",
-                  { "bg-darker-light-1 dark:bg-lighter-dark-2": currentDirection() === "ltr" },
-                ]}
+                class={`flex items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-xs font-bold transition-all active:scale-95 ${
+                  currentDirection() === "ltr"
+                    ? "bg-main/15 text-main ring-1 ring-main/30"
+                    : "bg-chip-light dark:bg-chip-dark text-ink-soft-light dark:text-ink-soft-dark"
+                }`}
                 title="اتجاه من اليسار إلى اليمين (LTR)"
                 aria-label="اتجاه من اليسار إلى اليمين"
                 aria-pressed={currentDirection() === "ltr"}
                 onClick={() => setTextDirection("ltr")}
               >
-                <span class="font-medium">LTR</span>
-                <span class="text-xs opacity-70">يسار → يمين</span>
+                <span>LTR</span>
+                <span class="text-[10px] opacity-80">يسار → يمين</span>
               </button>
             </div>
-            <div class="border-darker-light-2 dark:border-lighter-dark-2 my-1 border-t" />
-            <div class="flex w-full items-center gap-2 px-1 py-1.5">
+            <div class="grid grid-cols-2 gap-1.5 pt-1">
               <button
                 type="button"
-                class={[
-                  "hover:bg-darker-light-1 dark:hover:bg-lighter-dark-2 flex flex-1 items-center justify-center gap-2 rounded py-2 text-sm",
-                  { "bg-darker-light-1 dark:bg-lighter-dark-2": isSubscript() },
-                ]}
+                class={`flex items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-xs font-bold transition-all active:scale-95 ${
+                  isSubscript()
+                    ? "bg-main/15 text-main ring-1 ring-main/30"
+                    : "bg-chip-light dark:bg-chip-dark text-ink-soft-light dark:text-ink-soft-dark"
+                }`}
                 title="نص سفلي (Subscript)"
                 onClick={() => ed()?.chain().focus().toggleSubscript().run()}
               >
-                <Subscript size={18} />
+                <Subscript size={16} />
                 <span>نص سفلي</span>
               </button>
               <button
                 type="button"
-                class={[
-                  "hover:bg-darker-light-1 dark:hover:bg-lighter-dark-2 flex flex-1 items-center justify-center gap-2 rounded py-2 text-sm",
-                  { "bg-darker-light-1 dark:bg-lighter-dark-2": isSuperscript() },
-                ]}
+                class={`flex items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-xs font-bold transition-all active:scale-95 ${
+                  isSuperscript()
+                    ? "bg-main/15 text-main ring-1 ring-main/30"
+                    : "bg-chip-light dark:bg-chip-dark text-ink-soft-light dark:text-ink-soft-dark"
+                }`}
                 title="نص علوي (Superscript)"
                 onClick={() => ed()?.chain().focus().toggleSuperscript().run()}
               >
-                <Superscript size={18} />
+                <Superscript size={16} />
                 <span>نص علوي</span>
               </button>
             </div>
@@ -487,28 +490,30 @@ createEffect(
         {/* LEAF PANEL */}
         <div
           ref={leafRef}
-          class="flex min-h-0 w-full flex-col overflow-hidden p-2"
+          class="flex min-h-0 w-full flex-col overflow-hidden p-2.5"
           dir="rtl"
         >
           <Show when={panel() !== "root"}>
-            <div class="border-b-darker-light-1 dark:border-b-lighter-dark-2 mb-1 flex w-full shrink-0 items-center gap-2 border-b-2 px-3 py-1">
+            <div class="border-line-light dark:border-line-dark mb-1.5 flex w-full shrink-0 items-center gap-2 border-b px-1 pb-2">
               <button
                 type="button"
-                class="mb-1 flex flex-1 shrink-0 items-center gap-2 px-3 py-2"
+                class="text-ink-light dark:text-ink-dark flex flex-1 shrink-0 items-center gap-2 text-sm font-black"
                 onClick={() => setPanel("root")}
               >
-                <ArrowRight size={18} />
+                <span class="bg-chip-light dark:bg-chip-dark flex size-8 items-center justify-center rounded-full">
+                  <ArrowRight size={16} />
+                </span>
                 <span class="flex-1 text-right">
                   {LEAF_TITLES[panel() as Exclude<PanelId, "root">]}
                 </span>
               </button>
               <button
                 type="button"
-                class="it rounded-full p-2"
+                class="bg-chip-light dark:bg-chip-dark text-ink-soft-light dark:text-ink-soft-dark flex size-8 items-center justify-center rounded-full transition-opacity hover:opacity-80 active:scale-95"
                 aria-label="إغلاق"
                 onClick={props.onClose}
               >
-                <X size={20} />
+                <X size={16} />
               </button>
             </div>
 
@@ -1046,10 +1051,12 @@ function FormatRow(props: {
   return (
     <button
       type="button"
-      class="hover:bg-darker-light-1 dark:hover:bg-lighter-dark-2 flex w-full items-center gap-3 rounded px-3 py-2.5 text-sm"
+      class="group hover:bg-chip-light dark:hover:bg-chip-dark text-ink-light dark:text-ink-dark flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-sm font-bold transition-colors active:scale-[0.99]"
       onClick={props.onClick}
     >
-      <props.icon size={18} class="text-header dark:text-main-light shrink-0" />
+      <span class="bg-main/10 text-main flex size-8 shrink-0 items-center justify-center rounded-lg">
+        <props.icon size={16} />
+      </span>
       <span class="flex-1 text-right">{props.label}</span>
       <Show when={props.trailingLabel}>
         <span class="text-xs" style={{ color: "var(--muted-foreground)" }}>
@@ -1112,22 +1119,24 @@ function FontSizeRow(props: {
   onIncrement: () => void;
 }) {
   return (
-    <div class="flex w-full items-center gap-3 px-3 py-2.5 text-sm">
-      <props.icon size={18} class="text-header dark:text-main-light shrink-0" />
-      <span class="flex-1 text-right">{props.label}</span>
-      <div class="flex items-center gap-1">
+    <div class="flex w-full items-center gap-3 px-2.5 py-2 text-sm">
+      <span class="bg-main/10 text-main flex size-8 shrink-0 items-center justify-center rounded-lg">
+        <props.icon size={16} />
+      </span>
+      <span class="text-ink-light dark:text-ink-dark flex-1 text-right font-bold">{props.label}</span>
+      <div class="bg-chip-light dark:bg-chip-dark flex items-center gap-1 rounded-xl p-1">
         <button
           type="button"
-          class="hover:bg-darker-light-1 dark:hover:bg-lighter-dark-2 border-darker-light-2 dark:border-lighter-dark-2 flex h-7 w-7 items-center justify-center rounded-full border"
+          class="bg-surface-light dark:bg-surface-dark text-ink-soft-light dark:text-ink-soft-dark flex size-7 items-center justify-center rounded-lg shadow-sm active:scale-95"
           title="تصغير"
           onClick={props.onDecrement}
         >
           <Minus size={14} />
         </button>
-        <span class="w-7 text-center tabular-nums">{props.value}</span>
+        <span class="text-ink-light dark:text-ink-dark w-8 text-center text-xs font-black tabular-nums">{props.value}</span>
         <button
           type="button"
-          class="hover:bg-darker-light-1 dark:hover:bg-lighter-dark-2 border-darker-light-2 dark:border-lighter-dark-2 flex h-7 w-7 items-center justify-center rounded-full border"
+          class="bg-surface-light dark:bg-surface-dark text-ink-soft-light dark:text-ink-soft-dark flex size-7 items-center justify-center rounded-lg shadow-sm active:scale-95"
           title="تكبير"
           onClick={props.onIncrement}
         >

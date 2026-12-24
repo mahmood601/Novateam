@@ -127,30 +127,106 @@ export default function BoxStylePanel(props: {
   const toggle = (f: "bg" | "text" | "border") =>
     setOpenField(openField() === f ? null : f);
 
-  return (
+  const ELEMENT_PRESETS: { label: string; style: string }[] = [
+    {
+      label: "إطار ناعم",
+      style: "padding:12px;border-radius:14px;border:1px solid #cbd5e1;background-color:#f8fafc;",
+    },
+    {
+      label: "مُبرَز",
+      style: "padding:12px;border-radius:14px;border-inline-start:4px solid #0ea5e9;background-color:#e0f2fe;",
+    },
+    {
+      label: "ملاحظة",
+      style: "padding:12px;border-radius:14px;border:1px solid #fcd34d;background-color:#fef3c7;color:#78350f;",
+    },
+    {
+      label: "تنبيه",
+      style: "padding:12px;border-radius:14px;border:1px solid #fca5a5;background-color:#fee2e2;color:#7f1d1d;",
+    },
+  ];
 
+  const previewBoxStyle = () => {
+    const p = parsed();
+    return {
+      width: p["width"] || "100%",
+      "max-width": "100%",
+      "background-color": chip(p["background-color"] ?? null) || undefined,
+      color: chip(p["color"] ?? null) || undefined,
+      "border-color": chip(p["border-color"] ?? null) || undefined,
+      "border-style": p["border-style"] || (p["border"] ? undefined : undefined),
+      border: p["border"] || undefined,
+      "border-inline-start": p["border-inline-start"] || undefined,
+      "border-radius": p["border-radius"] || "12px",
+      padding: p["padding"] || "10px 12px",
+      "margin-inline-start": p["margin-inline-start"] || undefined,
+      "margin-inline-end": p["margin-inline-end"] || undefined,
+    };
+  };
+
+  return (
         <div
           dir="rtl"
-          class="dark:bg-lighter-dark-1 w-full max-w-md rounded-t-3xl bg-white p-4 pb-6 max-h-[80vh] overflow-y-auto"
+          class="flex w-full flex-col gap-3 px-1 py-2"
           onClick={(e) => e.stopPropagation()}
         >
-          <p class="mb-2 text-sm font-bold dark:text-white">تنسيق العنصر</p>
+          {/* معاينة حيّة للعنصر */}
+          <div class="bg-base-light dark:bg-base-dark border-line-light dark:border-line-dark flex flex-col gap-1.5 rounded-2xl border p-2.5">
+            <div class="flex items-center justify-between text-[10px] font-bold">
+              <span class="text-ink-muted-light dark:text-ink-muted-dark">
+                معاينة العنصر: {current()?.label ?? "عنصر"}
+              </span>
+              <Show when={styleText().trim()}>
+                <button
+                  type="button"
+                  onClick={() => commit("")}
+                  class="text-red-500 hover:underline"
+                >
+                  إزالة التنسيق
+                </button>
+              </Show>
+            </div>
+            <div class="overflow-hidden rounded-xl bg-white/60 p-2 dark:bg-black/20">
+              <div
+                class="truncate text-xs font-bold transition-all"
+                style={previewBoxStyle()}
+              >
+                {current()?.label ?? "عنصر"} — معاينة مباشرة للتنسيق
+              </div>
+            </div>
+          </div>
+
+          {/* أنماط جاهزة بضغطة واحدة */}
+          <div class="flex flex-wrap gap-1.5">
+            <For each={ELEMENT_PRESETS}>
+              {(preset) => (
+                <button
+                  type="button"
+                  onClick={() => commit(preset.style)}
+                  class="bg-chip-light dark:bg-chip-dark text-ink-soft-light dark:text-ink-soft-dark hover:bg-main/15 hover:text-main rounded-xl px-3 py-1.5 text-[11px] font-bold transition-all active:scale-95"
+                >
+                  {preset.label}
+                </button>
+              )}
+            </For>
+          </div>
 
           {/* أي مستوى تريد تنسيقه؟ (الأعلى ← الأعمق) */}
           <Show when={targets().length > 1}>
-            <div class="mb-3 flex flex-wrap items-center gap-1.5">
+            <div class="flex flex-wrap items-center gap-1.5">
               <For each={[...targets()].reverse()}>
                 {(t, i) => (
                   <>
                     <Show when={i() > 0}>
-                      <span class="text-[11px] text-gray-400">›</span>
+                      <span class="text-ink-muted-light text-[11px]">›</span>
                     </Show>
                     <button
                       type="button"
-                      class={["min-h-8 touch-manipulation rounded-full border px-3 text-[11px] font-bold dark:border-gray-600 dark:text-gray-200", {
-                        "bg-darker-light-1 dark:bg-lighter-dark-2":
-                          t.pos === current()?.pos,
-                      }]}
+                      class={`min-h-8 touch-manipulation rounded-xl px-3 text-[11px] font-bold transition-all ${
+                        t.pos === current()?.pos
+                          ? "bg-main/15 text-main ring-1 ring-main/30"
+                          : "bg-chip-light dark:bg-chip-dark text-ink-soft-light dark:text-ink-soft-dark"
+                      }`}
                       onClick={() => setChosenPos(t.pos)}
                     >
                       {t.label}
@@ -162,15 +238,16 @@ export default function BoxStylePanel(props: {
           </Show>
 
           {/* الحجم: العرض والارتفاع */}
-          <div class="mb-1 flex flex-wrap gap-1.5">
+          <div class="flex flex-wrap gap-1.5">
             <For each={["25%", "50%", "75%", "100%"]}>
               {(w) => (
                 <button
                   type="button"
-                  class={["min-h-8 touch-manipulation rounded-full border px-3 text-[11px] font-bold dark:border-gray-600 dark:text-gray-200", {
-                    "bg-darker-light-1 dark:bg-lighter-dark-2":
-                      parsed()["width"] === w,
-                  }]}
+                  class={`min-h-8 touch-manipulation rounded-xl px-3 text-[11px] font-bold transition-all ${
+                    parsed()["width"] === w || (w === "100%" && !parsed()["width"])
+                      ? "bg-main/15 text-main ring-1 ring-main/30"
+                      : "bg-chip-light dark:bg-chip-dark text-ink-soft-light dark:text-ink-soft-dark"
+                  }`}
                   onClick={() => setProp("width", w === "100%" ? "" : w)}
                 >
                   عرض {w}
@@ -264,8 +341,52 @@ export default function BoxStylePanel(props: {
             </ColorField>
           </div>
 
+          {/* اختصارات الحشوة والزوايا */}
+          <div class="grid grid-cols-2 gap-2">
+            <div class="flex flex-col gap-1">
+              <span class="text-ink-muted-light dark:text-ink-muted-dark text-[10px] font-bold">حشوة سريعة (Padding)</span>
+              <div class="flex gap-1">
+                <For each={["0", "8px", "14px", "20px"]}>
+                  {(v) => (
+                    <button
+                      type="button"
+                      onClick={() => setProp("padding", v === "0" ? "" : v)}
+                      class={`flex-1 rounded-lg py-1 text-[10px] font-bold transition-all ${
+                        parsed()["padding"] === v
+                          ? "bg-main/15 text-main ring-1 ring-main/30"
+                          : "bg-chip-light dark:bg-chip-dark text-ink-soft-light dark:text-ink-soft-dark"
+                      }`}
+                    >
+                      {v === "0" ? "0" : v.replace("px", "")}
+                    </button>
+                  )}
+                </For>
+              </div>
+            </div>
+            <div class="flex flex-col gap-1">
+              <span class="text-ink-muted-light dark:text-ink-muted-dark text-[10px] font-bold">زوايا سريعة (Radius)</span>
+              <div class="flex gap-1">
+                <For each={["0", "8px", "14px", "24px"]}>
+                  {(v) => (
+                    <button
+                      type="button"
+                      onClick={() => setProp("border-radius", v)}
+                      class={`flex-1 rounded-lg py-1 text-[10px] font-bold transition-all ${
+                        parsed()["border-radius"] === v
+                          ? "bg-main/15 text-main ring-1 ring-main/30"
+                          : "bg-chip-light dark:bg-chip-dark text-ink-soft-light dark:text-ink-soft-dark"
+                      }`}
+                    >
+                      {v === "0" ? "0" : v.replace("px", "")}
+                    </button>
+                  )}
+                </For>
+              </div>
+            </div>
+          </div>
+
           {/* مسافات */}
-          <div class="mb-3 grid grid-cols-2 gap-3">
+          <div class="grid grid-cols-2 gap-3">
             <Field label="Padding">
               <input
                 type="text"

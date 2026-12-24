@@ -3,6 +3,7 @@ import { X } from "@lucide/solid";
 import type { LectureTocEntry } from "../lib/lectureContentHtml";
 import {
   computePosition,
+  computeProgress,
   loadPosition,
   savePosition,
   targetScrollTop,
@@ -18,9 +19,10 @@ interface Props {
 const MIN_SAVE_SCROLL = 50; // don't record "I just opened it"
 const MIN_JUMP = 200; // don't offer a resume that is basically here already
 
-// Saves the reading position (debounced) and offers a "continue where you
-// stopped" chip on open. Saving is paused while the chip is visible so that
-// scrolling a little from the top can't overwrite the stored position.
+// Saves the last reading position and scroll percentage (debounced), and offers
+// a "continue where you stopped" chip on open. While the chip is visible, live
+// scroll saves are paused until the user either scrolls past the saved spot,
+// dismisses the chip, or leaves the page after scrolling.
 export default function LectureResumeBar(props: Props) {
   const [pending, setPending] = createSignal<SavedPosition | null>(null);
   const [label, setLabel] = createSignal("");
@@ -29,12 +31,11 @@ export default function LectureResumeBar(props: Props) {
     () => [props.subjectId, props.seasonId, props.entries] as const,
     ([subjectId, seasonId, entries]) => {
       setPending(null);
-      if (entries.length === 0) return;
       const scroller = document.querySelector<HTMLElement>(".lecture-content");
       if (!scroller) return;
 
       const saved = loadPosition(subjectId, seasonId);
-      if (saved) {
+      if (saved && saved.id && entries.length > 0) {
         const target = targetScrollTop(scroller, saved);
         if (target !== null && target - scroller.scrollTop > MIN_JUMP) {
           setPending(saved);
@@ -43,14 +44,34 @@ export default function LectureResumeBar(props: Props) {
       }
 
       let timer: ReturnType<typeof setTimeout> | undefined;
-      const flush = () => {
+      let userScrolled = false;
+
+      const flush = (force = false) => {
         if (timer) clearTimeout(timer);
         timer = undefined;
-        if (pending() || scroller.scrollTop < MIN_SAVE_SCROLL) return;
-        const pos = computePosition(scroller, entries);
-        if (pos) savePosition(subjectId, seasonId, pos);
+
+        const isBlockedByChip = Boolean(pending()) && !force;
+        if (isBlockedByChip || scroller.scrollTop < MIN_SAVE_SCROLL) return;
+
+        const progress = computeProgress(scroller);
+        const pos =
+          entries.length > 0 ? computePosition(scroller, entries) : null;
+        if (pos) {
+          savePosition(subjectId, seasonId, { ...pos, progress });
+        } else {
+          // Even without h1/h2 headings, preserve scroll progress percentage.
+          savePosition(subjectId, seasonId, {
+            id: saved?.id ?? "",
+            offset: saved?.offset ?? 0,
+            progress,
+          });
+        }
       };
+
       const onScroll = () => {
+        if (scroller.scrollTop >= MIN_SAVE_SCROLL) {
+          userScrolled = true;
+        }
         const p = pending();
         if (p) {
           // User scrolled past the saved spot on their own: drop the chip.
@@ -59,20 +80,22 @@ export default function LectureResumeBar(props: Props) {
           return;
         }
         if (timer) clearTimeout(timer);
-        timer = setTimeout(flush, 300);
+        timer = setTimeout(() => flush(false), 300);
       };
+
       const onHide = () => {
-        if (document.visibilityState === "hidden") flush();
+        if (document.visibilityState === "hidden") flush(userScrolled);
       };
+      const onPageHide = () => flush(userScrolled);
 
       scroller.addEventListener("scroll", onScroll, { passive: true });
       document.addEventListener("visibilitychange", onHide);
-      window.addEventListener("pagehide", flush);
+      window.addEventListener("pagehide", onPageHide);
       return () => {
-        flush();
+        flush(userScrolled);
         scroller.removeEventListener("scroll", onScroll);
         document.removeEventListener("visibilitychange", onHide);
-        window.removeEventListener("pagehide", flush);
+        window.removeEventListener("pagehide", onPageHide);
       };
     },
   );

@@ -59,35 +59,35 @@ export default function InputSheet(props: { request: InputRequest }) {
 
   return (
     <form
-      class="flex flex-col gap-2 p-2"
+      class="flex flex-col gap-3 p-3"
       dir="rtl"
       onSubmit={(e) => {
         e.preventDefault();
         submit();
       }}
     >
-      <div class="border-b-darker-light-1 dark:border-b-lighter-dark-2 flex items-center justify-between border-b-2 px-3 py-2">
-        <span class="font-medium">{props.request.title}</span>
+      <div class="border-line-light dark:border-line-dark flex items-center justify-between border-b px-1 pb-2">
+        <span class="text-ink-light dark:text-ink-dark text-sm font-black">{props.request.title}</span>
         <button
           type="button"
-          class="rounded-full p-2"
+          class="bg-chip-light dark:bg-chip-dark text-ink-soft-light dark:text-ink-soft-dark flex size-8 items-center justify-center rounded-full transition-opacity hover:opacity-80 active:scale-95"
           aria-label="إلغاء"
           onClick={() => props.request.resolve(null)}
         >
-          <X size={20} />
+          <X size={16} />
         </button>
       </div>
 
       <Show when={props.request.message}>
-        <p class="px-3 text-sm leading-6 opacity-80">{props.request.message}</p>
+        <p class="text-ink-muted-light dark:text-ink-muted-dark px-1 text-xs leading-relaxed">{props.request.message}</p>
       </Show>
 
-      <div class="flex flex-col gap-2 px-2">
+      <div class="flex flex-col gap-2.5">
         <For each={props.request.fields}>
           {(field, i) => (
             <>
-            <label class="flex flex-col gap-1 text-sm">
-              <span class="opacity-70">{field.label}</span>
+            <label class="flex flex-col gap-1 text-xs font-bold">
+              <span class="text-ink-soft-light dark:text-ink-soft-dark">{field.label}</span>
               <input
                 ref={(el) => {
                   if (i() === 0) firstInput = el;
@@ -103,14 +103,14 @@ export default function InputSheet(props: { request: InputRequest }) {
                 onInput={(e) =>
                   setValues({ ...values(), [field.key]: e.currentTarget.value })
                 }
-                class="bg-darker-light-1 dark:bg-lighter-dark-2 focus:ring-main min-h-11 w-full rounded-lg px-3 text-base outline-none focus:ring-2"
+                class="bg-base-light dark:bg-base-dark border-line-light dark:border-line-dark text-ink-light dark:text-ink-dark focus:border-main min-h-11 w-full rounded-xl border px-3 text-sm font-medium outline-none transition-colors"
               />
             </label>
             <Show when={field.preview}>
               <div
                 dir="ltr"
                 aria-hidden="true"
-                class="bg-darker-light-1 dark:bg-lighter-dark-2 flex min-h-14 items-center justify-center overflow-x-auto rounded-lg px-3 py-2 text-lg"
+                class="bg-chip-light dark:bg-chip-dark flex min-h-14 items-center justify-center overflow-x-auto rounded-xl px-3 py-2 text-lg"
                 innerHTML={field.preview!(values()[field.key] ?? "")}
               />
             </Show>
@@ -119,18 +119,18 @@ export default function InputSheet(props: { request: InputRequest }) {
         </For>
       </div>
 
-      <div class="flex items-center gap-2 px-2 pb-1">
+      <div class="flex items-center gap-2 pt-0.5">
         <button
           type="submit"
           disabled={!canSubmit()}
-          class="bg-main min-h-11 flex-1 rounded-lg px-4 text-white disabled:opacity-40"
+          class="bg-main min-h-11 flex-1 rounded-xl px-4 text-sm font-bold text-white shadow-sm transition-all active:scale-[0.98] disabled:opacity-40"
         >
           {props.request.submitLabel ?? "تأكيد"}
         </button>
         <Show when={props.request.dangerLabel}>
           <button
             type="button"
-            class="min-h-11 rounded-lg px-4 text-red-600"
+            class="min-h-11 rounded-xl bg-red-500/10 px-4 text-sm font-bold text-red-600 transition-colors hover:bg-red-500/20 dark:bg-red-500/15 dark:text-red-400"
             onClick={() => props.request.onDanger?.()}
           >
             {props.request.dangerLabel}
