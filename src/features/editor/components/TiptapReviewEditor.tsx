@@ -2042,13 +2042,15 @@ export default function TiptapReviewEditor(props: {
         }}
       >
         {/* Live dictation status banner */}
-        <Show when={liveStatus() === "connecting" || liveStatus() === "listening"}>
+        <Show
+          when={liveStatus() === "connecting" || liveStatus() === "listening"}
+        >
           <div class="border-line-light dark:border-line-dark flex items-center justify-center gap-2 border-b px-3 py-1.5">
             <span
               class={`size-2 rounded-full ${
                 liveStatus() === "listening"
                   ? "bg-main animate-ping"
-                  : "bg-amber-500 animate-pulse"
+                  : "animate-pulse bg-amber-500"
               }`}
             />
             <span class="text-ink-light dark:text-ink-dark text-[11px] font-bold">
@@ -2152,7 +2154,7 @@ export default function TiptapReviewEditor(props: {
             </button>
             <button
               type="button"
-              class="bg-chip-light dark:bg-chip-dark text-ink-soft-light dark:text-ink-soft-dark hover:bg-darker-light-2 dark:hover:bg-white/10 flex h-10 shrink-0 items-center gap-1 rounded-xl px-2.5 text-xs font-bold transition-all active:scale-95"
+              class="bg-chip-light dark:bg-chip-dark text-ink-soft-light dark:text-ink-soft-dark hover:bg-darker-light-2 flex h-10 shrink-0 items-center gap-1 rounded-xl px-2.5 text-xs font-bold transition-all active:scale-95 dark:hover:bg-white/10"
               title="تنسيق النص"
               aria-label="تنسيق النص"
               onClick={() => setFormatActive(true)}
@@ -2431,8 +2433,6 @@ export default function TiptapReviewEditor(props: {
           >
             <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-2.5">
-
-
                 {/* موجات صوتية تتفاعل لحظياً مع ارتفاع الصوت */}
                 <div class="flex h-6 items-center gap-0.5" aria-hidden="true">
                   <For each={[0.55, 0.7, 0.9, 1.0, 0.85, 0.5]}>
@@ -2483,31 +2483,29 @@ export default function TiptapReviewEditor(props: {
             />
 
             <div class="flex flex-wrap items-center justify-between gap-2">
-                              <button
-                  type="button"
-                  class={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-transform duration-75 ${
-                    liveStatus() === "listening"
-                      ? "bg-main ring-main/35 text-white ring-2"
-                      : "bg-main/15 text-main"
-                  }`}
-                  style={
-                    liveStatus() === "listening"
-                      ? { transform: `scale(${1 + liveLevel() * 0.16})` }
-                      : undefined
-                  }
-                  onClick={() => void toggleLiveDictation()}
-                  aria-label={
-                    liveStatus() === "listening"
-                      ? "إيقاف التسجيل"
-                      : "بدء التسجيل"
-                  }
-                >
-                  {liveStatus() === "listening" ? (
-                    <Square size={14} />
-                  ) : (
-                    <Mic size={16} />
-                  )}
-                </button>
+              <button
+                type="button"
+                class={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-transform duration-75 ${
+                  liveStatus() === "listening"
+                    ? "bg-main ring-main/35 text-white ring-2"
+                    : "bg-main/15 text-main"
+                }`}
+                style={
+                  liveStatus() === "listening"
+                    ? { transform: `scale(${1 + liveLevel() * 0.16})` }
+                    : undefined
+                }
+                onClick={() => void toggleLiveDictation()}
+                aria-label={
+                  liveStatus() === "listening" ? "إيقاف التسجيل" : "بدء التسجيل"
+                }
+              >
+                {liveStatus() === "listening" ? (
+                  <Square size={14} />
+                ) : (
+                  <Mic size={16} />
+                )}
+              </button>
               <div class="flex items-center gap-2">
                 <button
                   type="button"
@@ -2532,7 +2530,6 @@ export default function TiptapReviewEditor(props: {
                   </button>
                 </Show>
               </div>
-
             </div>
           </div>
         </Show>

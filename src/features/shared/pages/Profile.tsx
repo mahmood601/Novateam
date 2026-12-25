@@ -273,12 +273,6 @@ export default function Profile() {
                       <span>{currentRole().label}</span>
                     </span>
                   </div>
-                  <p
-                    class="text-ink-muted-light dark:text-ink-muted-dark mt-0.5 truncate text-xs"
-                    dir="ltr"
-                  >
-                    {u().email}
-                  </p>
                 </div>
               </section>
 

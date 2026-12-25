@@ -44,7 +44,7 @@ export default function QuizBox(props: QuizBoxProps) {
       style={{ contain: "layout style" }}
       class={`mt-3 rounded-2xl border bg-surface-light p-4 shadow-sm transition-colors duration-150 sm:p-6 dark:bg-surface-dark ${
         props.isActive
-          ? "border-main/35 dark:border-main/40"
+          ? "border-main/25 dark:border-main/30"
           : "border-line-light dark:border-line-dark"
       }`}
     >
@@ -53,13 +53,13 @@ export default function QuizBox(props: QuizBoxProps) {
         <div class="mb-3 flex flex-wrap items-center gap-1.5 text-xs">
           <Show when={props.yearName}>
             <span class="bg-secondary/15 text-secondary rounded-full px-2.5 py-0.5 font-bold">
-              {props.yearName}
+              <bdi dir="auto">{props.yearName}</bdi>
             </span>
           </Show>
 
           <Show when={props.seasonName}>
             <span class="bg-chip-light text-ink-soft-light dark:bg-chip-dark dark:text-ink-soft-dark rounded-full px-2.5 py-0.5 font-semibold">
-              {props.seasonName}
+              <bdi dir="auto">{props.seasonName}</bdi>
             </span>
           </Show>
         </div>
@@ -159,7 +159,7 @@ export default function QuizBox(props: QuizBoxProps) {
                     showAsCorrect()
                       ? "border-true bg-true/12 text-ink-light font-semibold dark:bg-true/15 dark:text-ink-dark"
                       : showAsWrong()
-                        ? "border-warn bg-warn/10 text-warn dark:bg-warn/15"
+                        ? "border-warn bg-warn/10 text-ink-light font-semibold dark:bg-warn/15 dark:text-ink-dark"
                         : "border-line-light bg-base-light/60 text-ink-light hover:border-main/50 hover:bg-main/5 active:scale-[0.995] dark:border-line-dark dark:bg-lighter-dark-1 dark:text-ink-soft-dark dark:hover:border-main/50"
                   }`}
                 >

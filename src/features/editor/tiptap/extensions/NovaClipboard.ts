@@ -34,6 +34,7 @@ import { Extension } from "@tiptap/core";
 import { Slice } from "@tiptap/pm/model";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
+import { toast } from "solid-sonner";
 
 /** Custom clipboard type carrying the exact slice. */
 export const NOVA_SLICE_MIME = "application/x-nova-slice";
@@ -196,6 +197,7 @@ export function novaCopy(editor: Editor): boolean {
   if (!payload) return false;
   lastCopied = payload;
   void writeSystemClipboard(payload);
+  toast("تم النسخ للحافظة")
   return true;
 }
 

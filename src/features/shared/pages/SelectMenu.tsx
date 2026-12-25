@@ -204,15 +204,7 @@ const [progressVersion, setProgressVersion] = createSignal(0);
           >
             <BookOpen class="size-4 shrink-0" />
             <span>المحاضرات</span>
-            <Loading fallback={null}>
-              <Errored fallback={null}>
-                <Show when={seasons().length > 0}>
-                  <span class="bg-chip-light dark:bg-chip-dark text-ink-muted-light dark:text-ink-muted-dark rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums group-data-[selected]:bg-white/20 group-data-[selected]:text-white">
-                    {completedCount()}/{seasons().length}
-                  </span>
-                </Show>
-              </Errored>
-            </Loading>
+
           </Tabs.Trigger>
         </Tabs.List>
 

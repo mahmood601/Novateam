@@ -1,8 +1,8 @@
-// Settings card: brand presets + advanced per-color customisation.
+// Settings card: brand presets + hue-only main color slider + advanced per-color customisation.
 // State and storage live in lib/colorOverrides.ts; defaults live in
 // styles/colors.css. This file is only the UI.
 
-import { For, Show } from "solid-js";
+import { For, Show, createMemo } from "solid-js";
 import { toast } from "solid-sonner";
 import {
   BRAND_TOKENS,
@@ -16,6 +16,61 @@ import {
   setPreset,
   useColors,
 } from "../lib/colorOverrides";
+
+// Fixed saturation & lightness for the main color hue picker.
+// Keeps every chosen hue visually balanced and readable in both light & dark modes.
+const MAIN_SATURATION = 68;
+const MAIN_LIGHTNESS = 52;
+
+const HUE_GRADIENT = `linear-gradient(to left, ${Array.from(
+  { length: 13 },
+  (_, i) => `hsl(${i * 30}, ${MAIN_SATURATION}%, ${MAIN_LIGHTNESS}%)`,
+).join(", ")})`;
+
+function hslToHex(h: number, s: number, l: number): string {
+  const sn = s / 100;
+  const ln = l / 100;
+  const c = (1 - Math.abs(2 * ln - 1)) * sn;
+  const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+  const m = ln - c / 2;
+
+  let r = 0;
+  let g = 0;
+  let b = 0;
+  if (h < 60) [r, g, b] = [c, x, 0];
+  else if (h < 120) [r, g, b] = [x, c, 0];
+  else if (h < 180) [r, g, b] = [0, c, x];
+  else if (h < 240) [r, g, b] = [0, x, c];
+  else if (h < 300) [r, g, b] = [x, 0, c];
+  else [r, g, b] = [c, 0, x];
+
+  const toHex = (v: number) =>
+    Math.round((v + m) * 255)
+      .toString(16)
+      .padStart(2, "0");
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+}
+
+function hexToHue(hex: string): number {
+  const clean = hex.trim().replace("#", "");
+  if (clean.length !== 6) return 270;
+  const r = parseInt(clean.slice(0, 2), 16) / 255;
+  const g = parseInt(clean.slice(2, 4), 16) / 255;
+  const b = parseInt(clean.slice(4, 6), 16) / 255;
+
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const d = max - min;
+  if (d === 0) return 0;
+
+  let h = 0;
+  if (max === r) h = ((g - b) / d) % 6;
+  else if (max === g) h = (b - r) / d + 2;
+  else h = (r - g) / d + 4;
+
+  h = Math.round(h * 60);
+  return h < 0 ? h + 360 : h;
+}
 
 function ColorRow(props: { name: string; label: string }) {
   const c = useColors();
@@ -57,6 +112,13 @@ export default function ColorSettings() {
   const c = useColors();
   let fileInput: HTMLInputElement | undefined;
 
+  const mainHue = createMemo(() => hexToHue(c.value("main")));
+
+  const onHueInput = (hueValue: number) => {
+    const hex = hslToHex(hueValue, MAIN_SATURATION, MAIN_LIGHTNESS);
+    setColor("main", hex);
+  };
+
   const download = () => {
     const blob = new Blob([exportColors()], { type: "application/json" });
     const url = URL.createObjectURL(blob);
@@ -91,7 +153,7 @@ export default function ColorSettings() {
       </div>
       <p class="text-ink-muted-light mb-3 text-xs">خصص الالوان كما تريد </p>
 
-      {/* Presets + free main color */}
+      {/* Presets */}
       <div class="dark:bg-lighter-dark-2 flex flex-row-reverse flex-wrap justify-between rounded-lg p-2">
         <For each={PRESETS}>
           {(p) => (
@@ -116,24 +178,37 @@ export default function ColorSettings() {
             </button>
           )}
         </For>
+      </div>
 
-        <label
-          title="لون أساسي مخصص"
-          class={`relative h-10 w-10 cursor-pointer rounded-full border-2 ${
-            c.hasCustomBrand() ? "border-main scale-110 shadow-lg" : "border-transparent"
-          }`}
-        >
-          <input
-            type="color"
-            value={c.value("main")}
-            onInput={(e) => setColor("main", e.currentTarget.value)}
-            class="absolute inset-0 cursor-pointer opacity-0"
-          />
+      {/* Hue-only slider for main color (fixed saturation & lightness) */}
+      <div class="bg-base-light/70 dark:bg-lighter-dark-2/70 mt-3 rounded-xl px-3.5 py-3">
+        <div class="mb-2 flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span
+              class="border-line-light dark:border-line-dark h-5 w-5 shrink-0 rounded-full border"
+              style={{ "background-color": c.value("main") }}
+            />
+            <span class="text-xs font-bold">درجة اللون الأساسي</span>
+          </div>
           <span
-            class="absolute top-1/2 left-1/2 h-8 w-8 -translate-x-1/2 -translate-y-1/2 rounded-full border"
-            style={{ "background-color": c.value("main") }}
-          />
-        </label>
+            dir="ltr"
+            class="text-ink-muted-light dark:text-ink-muted-dark font-mono text-[11px] tabular-nums"
+          >
+            {mainHue()}°
+          </span>
+        </div>
+
+        <input
+          type="range"
+          min="0"
+          max="359"
+          step="1"
+          value={mainHue()}
+          aria-label="درجة اللون الأساسي"
+          onInput={(e) => onHueInput(Number(e.currentTarget.value))}
+          style={{ background: HUE_GRADIENT }}
+          class="h-3.5 w-full cursor-pointer appearance-none rounded-full outline-none [&::-moz-range-thumb]:h-5 [&::-moz-range-thumb]:w-5 [&::-moz-range-thumb]:cursor-pointer [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-2 [&::-moz-range-thumb]:border-white [&::-moz-range-thumb]:bg-transparent [&::-moz-range-thumb]:shadow-md [&::-webkit-slider-thumb]:h-5 [&::-webkit-slider-thumb]:w-5 [&::-webkit-slider-thumb]:cursor-pointer [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-white [&::-webkit-slider-thumb]:bg-transparent [&::-webkit-slider-thumb]:shadow-md"
+        />
       </div>
 
       {/* Advanced */}

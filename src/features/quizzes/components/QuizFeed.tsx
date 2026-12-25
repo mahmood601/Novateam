@@ -4,6 +4,7 @@ import {
   onCleanup,
   onSettled,
   Show,
+  untrack,
 } from "solid-js";
 import { ChevronLeft, ChevronRight } from "@lucide/solid";
 import QuizBox from "./QuizBox";
@@ -47,7 +48,7 @@ function FeedAxis(props: QuizFeedProps & { axis: QuizDisplayMode }) {
   let observer: IntersectionObserver | undefined;
   let advanceTimer: number | undefined;
   let scrollRaf: number | undefined;
-  let lastReportedIdx = props.activeIndex;
+  let lastReportedIdx = untrack(() => props.activeIndex);
 
   const isHorizontal = () => props.axis === "horizontal";
 
@@ -251,13 +252,17 @@ function FeedAxis(props: QuizFeedProps & { axis: QuizDisplayMode }) {
     { defer: true },
   );
 
-  // Sync horizontal scroll position if activeIndex is reset externally (e.g. filter change).
+  // Sync scroll position if activeIndex changes externally (e.g. filter change or auto-scroll to last solved question).
   createEffect(
     () => props.activeIndex,
     (idx) => {
       if (idx === lastReportedIdx) return;
       lastReportedIdx = idx;
-      scrollToIndex(idx, false);
+      cancelAutoAdvance();
+      const raf = window.requestAnimationFrame(() => {
+        scrollToIndex(idx, false);
+      });
+      return () => window.cancelAnimationFrame(raf);
     },
     { defer: true },
   );

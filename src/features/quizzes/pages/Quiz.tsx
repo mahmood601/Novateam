@@ -144,6 +144,14 @@ export default function Quiz() {
     { defer: true },
   );
 
+  // Plain snapshot of loaded answer timestamps per sessionKey (avoids untracked store reads)
+  const [loadedAnswerTimes, setLoadedAnswerTimes] = createSignal<{
+    key: string;
+    map: Map<string, number>;
+  } | null>(null);
+  // True once the user has a saved session index or navigates manually.
+  const [hasManualIndex, setHasManualIndex] = createSignal(false);
+
   // Unified, race-free persisted answer loading on mount & filter/subject change
   createEffect(
     () => ({
@@ -155,6 +163,9 @@ export default function Quiz() {
       let cancelled = false;
       const savedIndex = readSavedIndex(key);
 
+      setHasManualIndex(savedIndex > 0);
+      setLoadedAnswerTimes(null);
+
       setQuizState((draft) => {
         draft.showResult = false;
         draft.index = savedIndex;
@@ -163,29 +174,19 @@ export default function Quiz() {
 
       void getAnswersWithFilters(subjectId, activeFilters).then((persisted) => {
         if (cancelled) return;
+        const map = new Map<string, number>();
+        for (const a of persisted) {
+          map.set(a.$id, Number(a.answeredAt) || 0);
+        }
         setQuizState((draft) => {
           reconcile(persisted as QuizAnswerRecord[], "$id")(draft.userAnswers);
         });
+        setLoadedAnswerTimes({ key, map });
       });
 
       return () => {
         cancelled = true;
       };
-    },
-  );
-
-  // Debounced sessionStorage index persistence (never blocks scroll frames)
-  createEffect(
-    () => ({ key: sessionKey(), index: quizState.index }),
-    ({ key, index }) => {
-      const timer = window.setTimeout(() => {
-        try {
-          sessionStorage.setItem(key, String(index));
-        } catch {
-          // Ignore storage quota or privacy-mode errors.
-        }
-      }, 150);
-      return () => window.clearTimeout(timer);
     },
   );
 
@@ -302,19 +303,52 @@ export default function Quiz() {
     },
   );
 
-  // Clamp index if filtered list shrinks
-  createEffect(
-    () => ({ len: orderedQs().length, index: quizState.index }),
-    ({ len, index }) => {
-      if (len > 0 && index >= len) {
-        setQuizState((draft) => {
-          draft.index = len - 1;
-        });
+  // Compute initial index of the last solved question purely in a memo (no effect relay tear)
+  const initialSolvedIndex = createMemo(() => {
+    const key = sessionKey();
+    const loaded = loadedAnswerTimes();
+    const qs = orderedQs();
+    if (!loaded || loaded.key !== key || loaded.map.size === 0 || qs.length === 0) {
+      return 0;
+    }
+
+    let targetIndex = -1;
+    let latestTime = -1;
+    for (let i = 0; i < qs.length; i++) {
+      const answeredAt = loaded.map.get(qs[i].$id);
+      if (answeredAt === undefined) continue;
+      if (answeredAt >= latestTime) {
+        latestTime = answeredAt;
+        targetIndex = i;
       }
+    }
+    return targetIndex > 0 ? targetIndex : 0;
+  });
+
+  // Resolved & clamped active index computed in the same flush as orderedQs()
+  const activeIndex = createMemo(() => {
+    const len = orderedQs().length;
+    const raw = hasManualIndex() ? quizState.index : initialSolvedIndex();
+    if (len <= 0) return raw;
+    return Math.min(len - 1, Math.max(0, raw));
+  });
+
+  // Debounced sessionStorage index persistence (never blocks scroll frames)
+  createEffect(
+    () => ({ key: sessionKey(), index: activeIndex() }),
+    ({ key, index }) => {
+      const timer = window.setTimeout(() => {
+        try {
+          sessionStorage.setItem(key, String(index));
+        } catch {
+          // Ignore storage quota or privacy-mode errors.
+        }
+      }, 150);
+      return () => window.clearTimeout(timer);
     },
   );
 
-  const currentQuestion = createMemo(() => orderedQs()[quizState.index]);
+  const currentQuestion = createMemo(() => orderedQs()[activeIndex()]);
 
   const currentPassage = createMemo(() => {
     const q = currentQuestion();
@@ -417,7 +451,7 @@ export default function Quiz() {
       const color = !entry
         ? "transparent"
         : entry.isCorrect
-          ? "var(--color-main)"
+          ? "var(--color-true)"
           : "var(--color-warn)";
       const start = ((i / total) * 100).toFixed(3);
       const end = (((i + 1) / total) * 100).toFixed(3);
@@ -431,7 +465,7 @@ export default function Quiz() {
   const currentMarkerPercent = createMemo(() => {
     const total = orderedQs().length;
     if (total <= 0) return 0;
-    return Math.min(100, Math.max(0, ((quizState.index + 0.5) / total) * 100));
+    return Math.min(100, Math.max(0, ((activeIndex() + 0.5) / total) * 100));
   });
 
   // ─── Persistence & Navigation guards ───────────────────────────────────────
@@ -596,7 +630,7 @@ export default function Quiz() {
           <header class="shrink-0 border-b border-line-light bg-surface-light/90 backdrop-blur-xl dark:border-line-dark dark:bg-base-dark/90">
             <div class="mx-auto max-w-3xl px-4 pt-3 pb-2.5">
               {/* Row 1: Back | Subject Title | Audio Toggle */}
-              <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center justify-between">
                 <button
                   type="button"
                   onClick={() => history.back()}
@@ -606,7 +640,7 @@ export default function Quiz() {
                   <RightArrow />
                 </button>
 
-                <h1 class="truncate text-center text-base font-bold sm:text-lg">
+                <h1 class="truncate text-center text-base flex-1 font-bold sm:text-lg">
                   {subjectName()}
                 </h1>
 
@@ -631,9 +665,9 @@ export default function Quiz() {
               </div>
 
               {/* Row 2: Progress Counter | Filter & Tools | Timer */}
-              <div class="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+              <div class="mt-2.5 flex flex-wrap items-center justify-between">
                 {/* Counter */}
-                <div class="flex items-center gap-2 text-xs font-semibold tabular-nums">
+                <div class="flex w-1/3 items-center gap-2 text-xs font-semibold tabular-nums">
                   <Show
                     when={orderedQs().length > 0}
                     fallback={
@@ -643,13 +677,13 @@ export default function Quiz() {
                     }
                   >
                     <span class="rounded-full bg-chip-light px-2.5 py-1 text-ink-light dark:bg-chip-dark dark:text-ink-dark">
-                      {quizState.index + 1} / {orderedQs().length}
+                      {activeIndex() + 1} / {orderedQs().length}
                     </span>
                   </Show>
                 </div>
 
                 {/* Filter & Tools */}
-                <div class="flex items-center gap-1.5">
+                <div class="flex items-center w-1/3 justify-center gap-1.5">
                   <button
                     type="button"
                     onClick={() => setFilterSheetOpen(true)}
@@ -660,9 +694,9 @@ export default function Quiz() {
                     }`}
                   >
                     <Filter class="h-3 w-3" />
-                    <span>فلترة</span>
+                    <span class="hidden sm:block">فلترة</span>
                     <Show when={filterCount() > 0}>
-                      <span class="bg-secondary flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-black text-white tabular-nums">
+                      <span class="bg-secondary flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-black text-slate-950 tabular-nums">
                         {filterCount()}
                       </span>
                     </Show>
@@ -674,12 +708,13 @@ export default function Quiz() {
                     class="inline-flex items-center gap-1.5 rounded-full border border-line-light bg-surface-light px-3 py-1 text-xs font-semibold text-ink-soft-light transition-colors hover:bg-chip-light active:scale-95 dark:border-line-dark dark:bg-surface-dark dark:text-ink-soft-dark dark:hover:bg-chip-dark"
                   >
                     <Wrench class="h-3 w-3" />
-                    <span>أدوات</span>
+                    <span class="hidden sm:block">أدوات</span>
                   </button>
                 </div>
 
                 {/* Timer */}
                 <Show when={orderedQs().length > 0 && timeLeft() > 0}>
+                  <div class="w-1/3 flex justify-end">
                   <div
                     class={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold tabular-nums transition-colors ${
                       isLowTime()
@@ -706,6 +741,8 @@ export default function Quiz() {
                       </Show>
                     </button>
                   </div>
+                  </div>
+
                 </Show>
               </div>
 
@@ -766,13 +803,14 @@ export default function Quiz() {
                   passageMap={passageMap()}
                   sectionNames={sectionNames()}
                   answeredMap={answeredMap}
-                  activeIndex={quizState.index}
+                  activeIndex={activeIndex()}
                   onSelect={handleOptionSelect}
-                  onIndexChange={(idx) =>
+                  onIndexChange={(idx) => {
+                    setHasManualIndex(true);
                     setQuizState((draft) => {
                       draft.index = idx;
-                    })
-                  }
+                    });
+                  }}
                 />
               </Show>
             </Show>

@@ -27,10 +27,10 @@
 
 @theme {
   /* ───────── Brand (same in light and dark) ───────── */
-  --color-main: #b118d7; /* primary */
-  --color-secondary: #ffae58;
-  --color-true: #32c79f; /* success */
-  --color-warn: #e50000; /* error / danger */
+  --color-main: #9333ea; /* primary */
+  --color-secondary: #f59e0b;
+  --color-true: #10b981; /* success */
+  --color-warn: #ef4444; /* error / danger */
 
   /* ───────── Backgrounds ───────── */
   /* page background */
@@ -72,38 +72,38 @@
    Selected through <html data-theme="...">. A preset only changes brand
    colors; neutrals stay whatever the user chose. */
 [data-theme="Ola"] {
-  --color-main: #b118d7;
-  --color-secondary: #ffae58;
-  --color-warn: #e50000;
-  --color-true: #32c79f;
+  --color-main: #9333ea;
+  --color-secondary: #f59e0b;
+  --color-warn: #ef4444;
+  --color-true: #10b981;
 }
 
 [data-theme="Nizar"] {
-  --color-main: #32c79f;
-  --color-secondary: #8e00d0;
-  --color-warn: #e50000;
-  --color-true: #32c79f;
+  --color-main: #06b6d4;
+  --color-secondary: #8b5cf6;
+  --color-warn: #ef4444;
+  --color-true: #10b981;
 }
 
 [data-theme="Belal"] {
   --color-main: #7e354d;
   --color-secondary: #e6a9ec;
-  --color-warn: #e50000;
-  --color-true: #32c79f;
+  --color-warn: #ef4444;
+  --color-true: #10b981;
 }
 
 [data-theme="Rama"] {
   --color-main: #d77418;
-  --color-secondary: #ffae58;
-  --color-warn: #e50000;
-  --color-true: #32c79f;
+  --color-secondary: #f59e0b;
+  --color-warn: #ef4444;
+  --color-true: #10b981;
 }
 
 [data-theme="Maram"] {
   --color-main: #1887d7;
-  --color-secondary: #ffae58;
-  --color-warn: #e50000;
-  --color-true: #32c79f;
+  --color-secondary: #f59e0b;
+  --color-warn: #ef4444;
+  --color-true: #10b981;
 }
 
 /* ───────── shadcn-style aliases ─────────
