@@ -1,12 +1,27 @@
 import { createStore } from "solid-js";
+import type { Answer } from "../types/answer";
 
-const [quizState, setQuizState] = createStore({
+export type QuizAnswerEntry = {
+  selectedIndex: number;
+  isCorrect: boolean;
+};
+
+export type QuizAnswerRecord = Answer & {
+  state: boolean;
+  answerContent: string;
+  selectedIndex: number;
+};
+
+export type QuizState = {
+  index: number;
+  showResult: boolean;
+  userAnswers: QuizAnswerRecord[];
+};
+
+const [quizState, setQuizState] = createStore<QuizState>({
   index: 0,
   showResult: false,
-  userAnswers: [] as any[],
-  isOptionDisabled: false,
-  selectedOption: 7,
-  audioEnabled: true
+  userAnswers: [],
 });
 
 export function resetQuizState() {
@@ -14,9 +29,6 @@ export function resetQuizState() {
     draft.index = 0;
     draft.showResult = false;
     draft.userAnswers.splice(0);
-    draft.isOptionDisabled = false;
-    draft.selectedOption = 7;
-    // audioEnabled يبقى كما هو — إعداد المستخدم
   });
 }
 
