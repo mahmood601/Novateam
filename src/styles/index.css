@@ -450,3 +450,62 @@ html.theme-transitioning::view-transition-new(root) {
     box-sizing: border-box;
   }
 }
+
+/* ── Quiz choice feedback animations ── */
+@keyframes quiz-correct-pop {
+  0% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-true) 45%, transparent);
+  }
+  45% {
+    transform: scale(1.018);
+    box-shadow: 0 0 0 6px color-mix(in srgb, var(--color-true) 0%, transparent);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-true) 0%, transparent);
+  }
+}
+
+@keyframes quiz-wrong-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-5px); }
+  45% { transform: translateX(5px); }
+  70% { transform: translateX(-3px); }
+  88% { transform: translateX(2px); }
+}
+
+@keyframes quiz-icon-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.18);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.quiz-opt-correct {
+  animation: quiz-correct-pop 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.quiz-opt-wrong {
+  animation: quiz-wrong-shake 0.36s ease-in-out both;
+}
+
+.quiz-icon-pop {
+  animation: quiz-icon-pop 0.28s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .quiz-opt-correct,
+  .quiz-opt-wrong,
+  .quiz-icon-pop {
+    animation: none;
+  }
+}

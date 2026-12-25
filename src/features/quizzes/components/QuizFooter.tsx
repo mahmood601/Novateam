@@ -27,7 +27,7 @@ export default function QuizFooter(props: {
     !!props.subjectId && can("quiz", props.subjectId, "publish");
 
   return (
-    <footer class="bg-main-light dark:bg-main-dark shrink-0 px-4 pt-1 pb-2">
+    <footer class="bg-main-light dark:bg-inherit shrink-0 px-4 pt-1 pb-2">
       {/* زر النتيجة — يظهر بعد الإجابة على آخر سؤال */}
       <Show when={props.canFinish}>
         <button

@@ -1,6 +1,16 @@
 import { createMemo, For, Show } from "solid-js";
 import { useNavigate } from "@solidjs/router";
 import {
+  ArrowLeft,
+  ArrowRight,
+  BarChart3,
+  CheckCircle2,
+  RotateCcw,
+  Target,
+  Trophy,
+  XCircle,
+} from "@lucide/solid";
+import {
   getSubjectStats,
   getWeakQuestions,
 } from "../services/local/indexeddb";
@@ -23,77 +33,150 @@ export default function Result(props: {
   const allTimeStats = createMemo(() => getSubjectStats(props.subject));
   const weakQuestions = createMemo(() => getWeakQuestions(props.subject, 5));
 
-  const rateColor = () => {
+  const rateAccent = () => {
     const r = stats().rate;
-    if (r >= 80) return "text-green-500";
-    if (r >= 60) return "text-amber-500";
-    return "text-red-500";
+    if (r >= 80)
+      return {
+        text: "text-true",
+        ring: "stroke-true",
+        bg: "bg-true/10",
+        label: "أداء ممتاز!",
+      };
+    if (r >= 60)
+      return {
+        text: "text-secondary",
+        ring: "stroke-secondary",
+        bg: "bg-secondary/10",
+        label: "أداء جيد، واصل!",
+      };
+    return {
+      text: "text-warn",
+      ring: "stroke-warn",
+      bg: "bg-warn/10",
+      label: "يحتاج لمزيد من المراجعة",
+    };
   };
+
+  // SVG progress ring geometry
+  const radius = 50;
+  const circumference = 2 * Math.PI * radius;
+  const strokeOffset = () =>
+    circumference - (stats().rate / 100) * circumference;
 
   return (
     <div
-      class="min-h-screen overflow-y-auto bg-base-light p-5 dark:bg-base-dark"
       dir="rtl"
+      class="bg-base-light dark:bg-main-dark text-ink-light dark:text-ink-dark min-h-screen min-h-dvh overflow-y-auto px-3 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-4 sm:pt-8"
     >
-      <div class="mx-auto max-w-md space-y-4">
-        {/* ─── النتيجة الرئيسية ─── */}
-        <div class="rounded-3xl bg-surface-light p-6 text-center shadow-sm dark:bg-surface-dark">
-          <h2 class="mb-4 text-xl font-bold">نتيجة الجلسة</h2>
-
-          {/* دائرة النسبة */}
-          <div class="relative mx-auto mb-4 flex h-28 w-28 items-center justify-center rounded-full bg-chip-light dark:bg-chip-dark">
-            <span class={`text-3xl font-black ${rateColor()}`}>
-              {stats().rate}%
-            </span>
+      <div class="mx-auto max-w-md space-y-3.5 sm:space-y-4">
+        {/* Session Score Card */}
+        <section class="rounded-2xl border border-line-light bg-surface-light p-5 text-center shadow-sm sm:p-6 dark:border-line-dark dark:bg-surface-dark">
+          <div class="mb-3 inline-flex items-center gap-1.5 rounded-full bg-main/10 px-3 py-1 text-xs font-bold text-main">
+            <Trophy class="h-3.5 w-3.5" />
+            <span>نتيجة الجلسة</span>
           </div>
 
-          <div class="grid grid-cols-3 gap-3 text-center">
-            <div class="rounded-2xl bg-base-light p-3 dark:bg-chip-dark">
-              <p class="text-2xl font-bold">{stats().total}</p>
-              <p class="text-xs text-ink-muted-light">إجمالي</p>
-            </div>
-            <div class="rounded-2xl bg-green-50 p-3 dark:bg-green-900/20">
-              <p class="text-2xl font-bold text-green-500">{stats().correct}</p>
-              <p class="text-xs text-ink-muted-light">صحيح</p>
-            </div>
-            <div class="rounded-2xl bg-red-50 p-3 dark:bg-red-900/20">
-              <p class="text-2xl font-bold text-red-500">{stats().wrong}</p>
-              <p class="text-xs text-ink-muted-light">خطأ</p>
+          {/* Circular SVG Progress Ring */}
+          <div class="relative mx-auto my-3 flex h-32 w-32 items-center justify-center">
+            <svg class="h-full w-full -rotate-90" viewBox="0 0 120 120">
+              <circle
+                cx="60"
+                cy="60"
+                r={radius}
+                fill="none"
+                stroke-width="10"
+                class="stroke-darker-light-2 dark:stroke-lighter-dark-2"
+              />
+              <circle
+                cx="60"
+                cy="60"
+                r={radius}
+                fill="none"
+                stroke-width="10"
+                stroke-linecap="round"
+                stroke-dasharray={`${circumference}`}
+                stroke-dashoffset={`${strokeOffset()}`}
+                class={`${rateAccent().ring} transition-all duration-500 ease-out`}
+              />
+            </svg>
+            <div class="absolute inset-0 flex flex-col items-center justify-center">
+              <span
+                class={`text-3xl font-black tabular-nums ${rateAccent().text}`}
+              >
+                {stats().rate}%
+              </span>
             </div>
           </div>
-        </div>
 
-        {/* ─── الإحصائيات الكلية للمادة ─── */}
+          <p class={`mb-5 text-sm font-bold ${rateAccent().text}`}>
+            {rateAccent().label}
+          </p>
+
+          {/* 3-Column KPI Grid */}
+          <div class="grid grid-cols-3 gap-2.5 text-center">
+            <div class="rounded-xl border border-line-light/70 bg-base-light p-3 dark:border-line-dark/70 dark:bg-lighter-dark-1">
+              <p class="text-xl font-bold tabular-nums">{stats().total}</p>
+              <p class="mt-0.5 text-[11px] font-medium text-ink-muted-light dark:text-ink-muted-dark">
+                إجمالي
+              </p>
+            </div>
+            <div class="border-true/25 bg-true/10 rounded-xl border p-3">
+              <p class="text-true flex items-center justify-center gap-1 text-xl font-bold tabular-nums">
+                {stats().correct}
+              </p>
+              <p class="mt-0.5 inline-flex items-center gap-1 text-[11px] font-medium text-ink-soft-light dark:text-ink-soft-dark">
+                <CheckCircle2 class="text-true h-3 w-3" />
+                صحيح
+              </p>
+            </div>
+            <div class="border-warn/25 bg-warn/10 rounded-xl border p-3">
+              <p class="text-warn text-xl font-bold tabular-nums">
+                {stats().wrong}
+              </p>
+              <p class="mt-0.5 inline-flex items-center gap-1 text-[11px] font-medium text-ink-soft-light dark:text-ink-soft-dark">
+                <XCircle class="text-warn h-3 w-3" />
+                خطأ
+              </p>
+            </div>
+          </div>
+        </section>
+
+        {/* All-time Subject Stats */}
         <Show when={allTimeStats()}>
-          <div class="rounded-3xl bg-surface-light p-5 shadow-sm dark:bg-surface-dark">
-            <h3 class="mb-3 flex items-center gap-2 font-bold">
-              <span>📊</span> إجمالي المادة
-            </h3>
-            <div class="flex items-center gap-3">
-              <div class="h-3 flex-1 overflow-hidden rounded-full bg-chip-light dark:bg-chip-dark">
-                <div
-                  class="bg-main h-full rounded-full transition-all"
-                  style={{ width: `${allTimeStats()!.rate}%` }}
-                />
-              </div>
-              <span class="text-sm font-bold">{allTimeStats()!.rate}%</span>
+          <section class="rounded-2xl border border-line-light bg-surface-light p-4 shadow-sm sm:p-5 dark:border-line-dark dark:bg-surface-dark">
+            <div class="mb-3 flex items-center justify-between gap-2">
+              <h3 class="flex items-center gap-2 text-sm font-bold">
+                <BarChart3 class="text-main h-4 w-4" />
+                <span>إجمالي المادة</span>
+              </h3>
+              <span class="text-main text-sm font-bold tabular-nums">
+                {allTimeStats()!.rate}%
+              </span>
             </div>
-            <p class="mt-2 text-xs text-ink-muted-light">
-              {allTimeStats()!.correct} صح من {allTimeStats()!.total} سؤال مجاب
+            <div class="bg-darker-light-2 dark:bg-lighter-dark-2 h-2 w-full overflow-hidden rounded-full">
+              <div
+                class="bg-main h-full rounded-full transition-all duration-500 ease-out"
+                style={{ width: `${allTimeStats()!.rate}%` }}
+              />
+            </div>
+            <p class="mt-2 text-xs text-ink-muted-light dark:text-ink-muted-dark">
+              {allTimeStats()!.correct} إجابة صحيحة من أصل{" "}
+              {allTimeStats()!.total} سؤال مجاب
             </p>
-          </div>
+          </section>
         </Show>
 
-        {/* ─── الأسئلة الصعبة ─── */}
+        {/* Weak Questions Preview */}
         <Show when={weakQuestions() && weakQuestions()!.length > 0}>
-          <div class="rounded-3xl bg-surface-light p-5 shadow-sm dark:bg-surface-dark">
-            <h3 class="mb-3 flex items-center gap-2 font-bold">
-              <span>🎯</span> تحتاج مراجعة
+          <section class="rounded-2xl border border-line-light bg-surface-light p-4 shadow-sm sm:p-5 dark:border-line-dark dark:bg-surface-dark">
+            <h3 class="mb-3 flex items-center gap-2 text-sm font-bold">
+              <Target class="text-warn h-4 w-4" />
+              <span>أسئلة تحتاج مراجعة</span>
             </h3>
             <div class="space-y-2">
               <For each={weakQuestions()!}>
                 {(q) => (
-                  <div class="rounded-xl bg-red-50 p-3 text-sm dark:bg-red-900/10">
+                  <div class="border-warn/20 bg-warn/8 rounded-xl border p-3 text-xs leading-relaxed">
                     <p class="line-clamp-2 text-ink-light dark:text-ink-soft-dark">
                       {q.question}
                     </p>
@@ -102,30 +185,36 @@ export default function Result(props: {
               </For>
             </div>
             <button
+              type="button"
               onClick={() => navigate(`/${props.subject}/weak`)}
-              class="border-main text-main mt-3 w-full rounded-full border-2 py-2 text-sm font-bold"
+              class="mt-3 flex min-h-[44px] w-full touch-manipulation items-center justify-center gap-1.5 rounded-xl border border-main/30 bg-main/8 text-xs font-bold text-main transition hover:bg-main/15 active:scale-[0.98]"
             >
-              راجع كل الأسئلة الصعبة ←
+              <span>راجع كل الأسئلة الصعبة</span>
+              <ArrowLeft class="h-3.5 w-3.5" />
             </button>
-          </div>
+          </section>
         </Show>
 
-        {/* ─── الأزرار ─── */}
-        <div class="space-y-2 pb-6">
+        {/* Action Buttons */}
+        <div class="space-y-2 pt-1">
           <button
+            type="button"
             onClick={() => {
               resetQuizState();
               navigate(`/${props.subject}/${props.section}`, { replace: true });
             }}
-            class="bg-main w-full rounded-full py-3 text-sm font-bold text-white"
+            class="bg-main flex min-h-[48px] w-full touch-manipulation items-center justify-center gap-2 rounded-xl text-sm font-bold text-white shadow-sm transition hover:opacity-90 active:scale-[0.98]"
           >
-            إعادة الاختبار
+            <RotateCcw class="h-4 w-4" />
+            <span>إعادة الاختبار</span>
           </button>
           <button
+            type="button"
             onClick={() => history.back()}
-            class="w-full rounded-full border border-line-light py-3 text-sm dark:border-line-dark"
+            class="flex min-h-[46px] w-full touch-manipulation items-center justify-center gap-2 rounded-xl border border-line-light bg-surface-light text-sm font-semibold text-ink-soft-light transition hover:bg-chip-light active:scale-[0.98] dark:border-line-dark dark:bg-surface-dark dark:text-ink-soft-dark dark:hover:bg-chip-dark"
           >
-            العودة للمادة
+            <ArrowRight class="h-4 w-4" />
+            <span>العودة للمادة</span>
           </button>
         </div>
       </div>

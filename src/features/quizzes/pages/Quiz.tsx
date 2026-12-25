@@ -2,22 +2,34 @@ import { useBeforeLeave, useParams } from "@solidjs/router";
 import {
   createEffect,
   createMemo,
+  createProjection,
   createSignal,
-  latest,
+  Loading,
   onSettled,
+  reconcile,
   refresh,
   Show,
-  Loading,
+  snapshot,
   untrack,
-  createProjection,
 } from "solid-js";
+import {
+  Clock,
+  Filter,
+  Loader2,
+  Pause,
+  Play,
+  RotateCcw,
+  Volume2,
+  VolumeX,
+  Wrench,
+} from "@lucide/solid";
 
 import {
   addAnswersToProgress,
   getSubjectsOfflineFirst,
   syncPassagesOfflineFirst,
   getPassagesForSubject,
-  Question,
+  type Question,
   type Passage,
 } from "../services/local/indexeddb";
 import { syncAndGetSections } from "../services/local/indexeddb/sections";
@@ -32,11 +44,8 @@ import {
   filtersKey,
   activeFilterCount,
   type QuizFilters,
-  type QuizFilterResult,
 } from "../services/local/indexeddb/quizFilters";
 import { useAudio } from "../../shared/hooks/useAudio";
-import { snapshot } from "solid-js";
-import { reconcile } from "solid-js";
 import QuizFilterSheet from "../components/QuizFilterSheet";
 import QuizToolsSheet from "../components/QuizToolsSheet";
 import { quizState, setQuizState } from "../utils/quizStore";
@@ -45,35 +54,41 @@ import Result from "../components/Result";
 import { recordActivityToday } from "../services/local/streak";
 import { toast } from "solid-sonner";
 import QuizFooter from "../components/QuizFooter";
-import LeftArrow from "@/features/shared/components/Icons/LeftArrow";
+import RightArrow from "@/features/shared/components/Icons/RightArrow";
+
+const EMPTY_FILTERS: QuizFilters = {
+  seasons: [],
+  years: [],
+  onlyFavorites: false,
+  onlyWeak: false,
+} as QuizFilters;
 
 export default function Quiz() {
   const params = useParams();
   const subject = () => params.subject ?? "";
-  // section غير موجود عند الدخول عبر الرابط الجديد (/:subject/quiz) —
-  // موجود بس عند الدخول عبر رابط قديم محفوظ (season_id-N / year_id-N).
   const section = () => params.section ?? "";
 
-  // Header helpers
+  // Timer state
   const [timeLeft, setTimeLeft] = createSignal(0);
   const [isPaused, setIsPaused] = createSignal(false);
 
-  const { audioEnabled, setAudio } = useAudio();
+  const { audioEnabled, setAudio, playSound } = useAudio();
 
   onSettled(() => {
     const timer = setInterval(() => {
       if (isPaused()) return;
       if (
-        quizState.index == orderedQs().length - 1 &&
-        quizState.isOptionDisabled
-      )
+        orderedQs().length === 0 ||
+        (quizState.index === orderedQs().length - 1 &&
+          quizState.isOptionDisabled)
+      ) {
         return;
+      }
 
       const current = timeLeft();
       if (current <= 0) return;
       if (current === 60) {
-        // تنبيه آخر دقيقة
-        toast.warning("⏰ دقيقة أخيرة!", { duration: 3000 });
+        toast.warning("⏰ بقيت دقيقة واحدة!", { duration: 3000 });
       }
       setTimeLeft(current - 1);
       if (current - 1 <= 0) {
@@ -93,99 +108,95 @@ export default function Quiz() {
     return `${m}:${s < 10 ? "0" : ""}${s}`;
   };
 
-  // الفلاتر: تُبنى مبدئياً من رابط الدخول القديم إذا وُجد (متوافقة
-  // رجعياً)، وإلا فاضية = كل الفصول + كل السنين (الافتراضي الجديد).
-  // بعدها إشارة (signal) حية يقدر المستخدم يعدّلها من داخل الكويز نفسه
-  // (فصل/سنة تعدد اختيار + مفضلة/صعبة) بدون إعادة تنقّل.
+  const isLowTime = () => timeLeft() > 0 && timeLeft() <= 60;
+
+  // Filters & sheets
   const [filters, setFilters] = createSignal<QuizFilters>(
     filtersFromLegacySection(untrack(section)),
   );
   const [filterSheetOpen, setFilterSheetOpen] = createSignal(false);
   const [toolsSheetOpen, setToolsSheetOpen] = createSignal(false);
 
-  const { playSound } = useAudio();
-  // Keep the last settled data visible while filters or background syncs load.
-  const subjectInfo = createMemo(async () => {
-    // Capture every reactive dependency before the first await.
-    // Reads after await are not tracked by Solid's async computation.
-    const subjectId = subject();
-    const yearKey = localStorage.getItem("year") ?? "";
-    const subjects = await getSubjectsOfflineFirst(yearKey);
-    return subjects.find((item) => item.id === subjectId);
-  });
-  const subjectName = () => latest(subjectInfo)?.name ?? subject();
+  // Subject name lookup (non-suspending via loadingValue)
+  const subjectInfo = createMemo(
+    async () => {
+      const subjectId = subject();
+      const yearKey = localStorage.getItem("year") ?? "";
+      const subjects = await getSubjectsOfflineFirst(yearKey);
+      return subjects.find((item) => item.id === subjectId);
+    },
+    { loadingValue: undefined },
+  );
+  const subjectName = () => subjectInfo()?.name ?? subject();
 
-  // مفتاح الموضع المحفوظ مبني على تركيبة الفلتر الحالية — كل تركيبة
-  // عندها موضعها الخاص المحفوظ.
+  // Session key per subject + filter combination
   const SESSION_KEY = createMemo(
     () => `quiz_index_${subject()}_${filtersKey(filters())}`,
   );
 
-  // يحمّل الإجابات المحفوظة مسبقاً (لنفس تركيبة الفلتر الحالية) ويعبّي
-  // فيها الجلسة — أي سؤال أُجيب عنه قبل يبين "محلول" فوراً عند الدخول،
-  // بدون أي تصفير تلقائي. التصفير الوحيد هو اليدوي من "🛠️ أدوات".
-  const loadPersistedAnswers = async (resetIndexTo?: number) => {
+  const loadPersistedAnswers = async (
+    targetSubject: string,
+    targetFilters: QuizFilters,
+    resetIndexTo?: number,
+  ) => {
     setQuizState((draft) => {
       if (resetIndexTo !== undefined) draft.index = resetIndexTo;
       draft.selectedOption = 7;
       draft.isOptionDisabled = false;
-      draft.userAnswers.splice(0); // نمسح حالة الجلسة القديمة دون استبدال المصفوفة
+      draft.userAnswers.splice(0);
     });
-    const persisted = await getAnswersWithFilters(subject(), filters());
+    const persisted = await getAnswersWithFilters(targetSubject, targetFilters);
     setQuizState((draft) => {
-      // البيانات قادمة من IndexedDB؛ reconcile يطابق السجلات حسب $id
-      // ويحدّث العناصر الموجودة بدلاً من استبدال المصفوفة بالكامل.
       reconcile(persisted as any, "$id")(draft.userAnswers);
     });
   };
 
   onSettled(() => {
-    const saved = parseInt(sessionStorage.getItem(SESSION_KEY()) ?? "0");
+    const saved = parseInt(sessionStorage.getItem(SESSION_KEY()) ?? "0", 10);
     setQuizState((draft) => {
       draft.showResult = false;
     });
-    loadPersistedAnswers(saved > 0 ? saved : 0);
+    void loadPersistedAnswers(subject(), filters(), saved > 0 ? saved : 0);
   });
 
-  // عند تغيير الفلتر من داخل الكويز (بعد التحميل الأول): كل تركيبة
-  // فلتر عندها موضعها المحفوظ الخاص، ونعيد تحميل الإجابات المحفوظة
-  // لنفس التركيبة الجديدة (نفس منطق onSettled). defer:true عشان ما
-  // يشتغل مرة إضافية عند التحميل الأول.
   createEffect(
-    () => filtersKey(filters()),
-    () => {
-      const saved = parseInt(sessionStorage.getItem(SESSION_KEY()) ?? "0");
-      loadPersistedAnswers(saved > 0 ? saved : 0);
+    () => ({
+      key: SESSION_KEY(),
+      subjectId: subject(),
+      activeFilters: filters(),
+    }),
+    ({ key, subjectId, activeFilters }) => {
+      const saved = parseInt(sessionStorage.getItem(key) ?? "0", 10);
+      void loadPersistedAnswers(subjectId, activeFilters, saved > 0 ? saved : 0);
     },
     { defer: true },
   );
 
-  // حفظ الموضع عند كل تغيير
-createEffect(
-  () => ({ key: SESSION_KEY(), index: quizState.index }),
-  ({ key, index }) => {
-    sessionStorage.setItem(key, String(index));
-  },
-);
+  createEffect(
+    () => ({ key: SESSION_KEY(), index: quizState.index }),
+    ({ key, index }) => {
+      sessionStorage.setItem(key, String(index));
+    },
+  );
 
-  // ─── Data Fetching ────────────────────────────────────────────────────────────
+  // ─── Data Fetching ──────────────────────────────────────────────────────────
 
-  const filterResult = createMemo(() =>
-    getQuestionsWithFilters(subject(), filters()),
+  const filterResult = createMemo(
+    () => getQuestionsWithFilters(subject(), filters()),
+    { loadingValue: undefined },
   );
   const [questionOverride, setQuestionOverride] = createSignal<
     Question | undefined
   >();
-  const currentFilterResult = () => latest(filterResult);
   const questions = () => {
-    const result = currentFilterResult();
+    const result = filterResult();
     const updated = questionOverride();
     return result?.questions.map((question) =>
       question.$id === updated?.$id ? updated : question,
     );
   };
   const weakAttemptsMap = createMemo(
-    () => currentFilterResult()?.weakAttemptsMap ?? new Map<string, number>(),
+    () => filterResult()?.weakAttemptsMap ?? new Map<string, number>(),
   );
 
   createEffect(
@@ -195,48 +206,80 @@ createEffect(
     },
   );
 
-  // ─── Passages ─────────────────────────────────────────────────────────────
-  // Offline-first for real: show what is already on the device IMMEDIATELY and
-  // refresh from the network in the background. Before, the screen waited for
-  // a Supabase request (every 10 minutes) before showing any question.
+  // ─── Passages (offline-first, pure memo + effect sync) ─────────────────────
+
   const [passageOverride, setPassageOverride] = createSignal<
     Passage[] | undefined
   >();
-  const passages = createMemo(async () => {
-    // Snapshot the reactive subject before any asynchronous boundary.
-    const subjectId = subject();
-    const local = (await getPassagesForSubject(subjectId)).reverse();
-    syncPassagesOfflineFirst(subjectId).then(async () => {
-      const fresh = (await getPassagesForSubject(subjectId)).reverse();
-      const same =
-        fresh.length === local.length &&
-        fresh.every(
-          (p, i) => p.$id === local[i]?.$id && p.content === local[i]?.content,
-        );
-      if (!same) setPassageOverride(fresh);
-    });
-    return local;
-  });
-  const passageData = () => passageOverride() ?? latest(passages) ?? [];
+  const passages = createMemo<Passage[]>(
+    async () => {
+      const subjectId = subject();
+      const local = await getPassagesForSubject(subjectId);
+      return [...local].reverse();
+    },
+    { loadingValue: [] },
+  );
+
+  createEffect(
+    () => subject(),
+    (subjectId) => {
+      let cancelled = false;
+      setPassageOverride(undefined);
+
+      void (async () => {
+        const local = [...(await getPassagesForSubject(subjectId))].reverse();
+        await syncPassagesOfflineFirst(subjectId);
+        if (cancelled) return;
+        const fresh = [...(await getPassagesForSubject(subjectId))].reverse();
+        const same =
+          fresh.length === local.length &&
+          fresh.every(
+            (p, i) => p.$id === local[i]?.$id && p.content === local[i]?.content,
+          );
+        if (!same) setPassageOverride(fresh);
+      })();
+
+      return () => {
+        cancelled = true;
+      };
+    },
+  );
+
+  const passageData = () => passageOverride() ?? passages();
   const passageMap = createMemo(
     () => new Map(passageData().map((p) => [p.$id, p])),
   );
 
-  // Season / year names for the badge on each question: ONE lookup for the
-  // whole page. Before, every question loaded the same list from IndexedDB
-  // on its own (3 lookups per question → thousands for a big subject).
+  // ─── Section Names ──────────────────────────────────────────────────────────
+
   const [sectionOverride, setSectionOverride] = createSignal<
     CachedSection[] | undefined
   >();
-  const sections = createMemo(() =>
-    syncAndGetSections(subject(), (fresh) => setSectionOverride(fresh)),
+  const sections = createMemo<CachedSection[]>(
+    () => syncAndGetSections(subject()),
+    { loadingValue: [] },
   );
-  const sectionData = () => sectionOverride() ?? latest(sections) ?? [];
+
+  createEffect(
+    () => subject(),
+    (subjectId) => {
+      let cancelled = false;
+      setSectionOverride(undefined);
+      void syncAndGetSections(subjectId, (fresh) => {
+        if (!cancelled) setSectionOverride(fresh);
+      });
+      return () => {
+        cancelled = true;
+      };
+    },
+  );
+
+  const sectionData = () => sectionOverride() ?? sections();
   const sectionNames = createMemo(
     () => new Map(sectionData().map((s) => [s.id, s.name])),
   );
 
-  // ─── Ordered Questions ────────────────────────────────────────────────────────
+  // ─── Ordered Questions ──────────────────────────────────────────────────────
 
   const orderedQs = createMemo(() => {
     const qs = questions();
@@ -275,15 +318,12 @@ createEffect(
 
   const currentQuestion = () => orderedQs()[quizState.index];
 
-  // الفقرة (Passage) الخاصة بالسؤال الظاهر حاليًا — تُستخدم كسياق لمساعد AI بالهيدر
   const currentPassage = createMemo(() => {
     const q = currentQuestion();
     if (!q?.passage_id) return null;
     return passageMap().get(q.passage_id) ?? null;
   });
 
-  // خريطة الأسئلة المُجابة — تُستخدم لعرض كل سؤال بحالته في وضع التمرير
-  // خريطة مُسقَطة (per-key store) — يتحدث فقط السؤال الذي تغيّرت إجابته
   const answeredMap = createProjection<
     Record<string, { selectedIndex: number; isCorrect: boolean }>
   >(
@@ -310,15 +350,50 @@ createEffect(
     { name: "answeredMap" },
   );
 
+  // Match answer by question ID
+  const currentUserAnswer = createMemo(() => {
+    const q = currentQuestion();
+    if (!q) return undefined;
+    return quizState.userAnswers.find((a) => a.$id === q.$id);
+  });
 
-  // ─── Navigation guard ─────────────────────────────────────────────────────────
+  // Hard-stop sequential progress bar (1 DOM node, razor-sharp segments):
+  // main = correct, warn = wrong, transparent = unanswered
+  const progressGradient = createMemo(() => {
+    const qs = orderedQs();
+    const total = qs.length;
+    if (total === 0) return "none";
+
+    const stops: string[] = [];
+    for (let i = 0; i < total; i++) {
+      const entry = answeredMap[qs[i].$id];
+      const color = !entry
+        ? "transparent"
+        : entry.isCorrect
+          ? "var(--color-main)"
+          : "var(--color-warn)";
+      const start = ((i / total) * 100).toFixed(3);
+      const end = (((i + 1) / total) * 100).toFixed(3);
+      stops.push(`${color} ${start}% ${end}%`);
+    }
+
+    return `linear-gradient(to left, ${stops.join(", ")})`;
+  });
+
+  const currentMarkerPercent = createMemo(() => {
+    const total = orderedQs().length;
+    if (total <= 0) return 0;
+    return Math.min(100, Math.max(0, ((quizState.index + 0.5) / total) * 100));
+  });
+
+  // ─── Navigation guard ───────────────────────────────────────────────────────
 
   useBeforeLeave(() => {
-    sessionStorage.removeItem(SESSION_KEY()); // مسح موضع التمرير المحفوظ فقط — الإجابات نفسها تبقى محفوظة
+    sessionStorage.removeItem(SESSION_KEY());
     addAnswersToProgress(snapshot(quizState.userAnswers));
   });
 
-  // ─── Handlers ─────────────────────────────────────────────────────────────────
+  // ─── Handlers ───────────────────────────────────────────────────────────────
 
   const buildAnswerRecord = (q: Question, optIdx: number, content: string) => ({
     $id: q.$id,
@@ -335,9 +410,7 @@ createEffect(
 
   const handleOptionSelect = (q: Question, optIdx: number, content: string) => {
     const isCorrect = q.correctIndex == optIdx;
-
     recordActivityToday();
-
     if (quizState.audioEnabled) playSound(isCorrect);
 
     setQuizState((draft) => {
@@ -348,17 +421,10 @@ createEffect(
       } else {
         draft.userAnswers.push(record);
       }
-    });
-    setQuizState((draft) => {
       draft.selectedOption = optIdx;
       draft.isOptionDisabled = true;
     });
   };
-
-  // ─── حل / تصفير (أدوات) ─────────────────────────────────────────────────────
-  // هاي كلها بتكتب فوراً لقاعدة البيانات المحلية (مو بس حالة الجلسة)
-  // — لأن "الحل" و"التصفير" هون معناها تغيير الحالة المحفوظة نفسها،
-  // مو بس شكلها بالشاشة الحالية.
 
   const handleSolveCurrent = async () => {
     const q = currentQuestion();
@@ -375,8 +441,6 @@ createEffect(
       } else {
         draft.userAnswers.push(record);
       }
-    });
-    setQuizState((draft) => {
       draft.selectedOption = q.correctIndex;
       draft.isOptionDisabled = true;
     });
@@ -389,22 +453,18 @@ createEffect(
     setQuizState((draft) => {
       const index = draft.userAnswers.findIndex((a) => a.$id === q.$id);
       if (index >= 0) draft.userAnswers.splice(index, 1);
-    });
-    setQuizState((draft) => {
       draft.selectedOption = 7;
       draft.isOptionDisabled = false;
     });
     await deleteAnswerById(q.$id);
   };
 
-  // حل كل الأسئلة الظاهرة حالياً (حسب الفلتر الفعّال) بالإجابة الصحيحة
   const handleSolveAll = async () => {
     const all = orderedQs();
     const records = all.map((q) =>
       buildAnswerRecord(q, q.correctIndex, q.options?.[q.correctIndex] ?? ""),
     );
     setQuizState((draft) => {
-      // records مولّدة محلياً؛ reconcile يحافظ على مراجع السجلات ذات $id نفسه.
       reconcile(records, "$id")(draft.userAnswers);
       draft.selectedOption = 7;
       draft.isOptionDisabled = false;
@@ -415,9 +475,6 @@ createEffect(
     });
   };
 
-  // إلغاء حل الكل — يمسح إجابات الأسئلة الظاهرة حالياً من قاعدة
-  // البيانات المحلية فعلياً (مو بس من الشاشة)، عشان ما ترجع تطلع
-  // "محلولة" لما تدخل الكويز مرة ثانية.
   const handleClearAll = async () => {
     const ids = orderedQs().map((q) => q.$id);
     setQuizState((draft) => {
@@ -429,7 +486,6 @@ createEffect(
     toast.success("تم إلغاء حل كل الأسئلة", { duration: 2500 });
   };
 
-  // ✅ يُستدعى بعد تعديل/حذف سؤال من لوحة الأدمن داخل الكويز
   const handleQuestionChanged = async () => {
     const target = currentQuestion();
     if (!target) {
@@ -437,20 +493,8 @@ createEffect(
       return;
     }
 
-    // نجيب السؤال المعدَّل بس (lookup مباشر بالـ$id، رخيص) ونستبدله
-    // مكانه بالمصفوفة الحالية — بدل استبدال المصفوفة كاملة عبر
-    // refetchQuestions(). هاد هو الإصلاح الفعلي لمشكلة رجوع الscroll
-    // للسؤال الأول: باقي الأسئلة تحتفظ بنفس مرجع الكائن (Object
-    // reference) بالضبط زي ما كانت، فـ<For> بـQuizFeed بيحدّث شريحة
-    // هاد السؤال بس بدل ما يهدم كل الشرائح ويعيد بناءها (اللي هو يلي
-    // كان يصفّر scrollTop للحاوية). effect إعادة الscroll بـQuizFeed
-    // ضل موجود كطبقة أمان إضافية بس مش هو الحل الأساسي بعد هلق.
     const updated = await getQuestionById(target.$id);
-
     if (!updated) {
-      // انحذف السؤال (أو صار غير متطابق مع الفلتر الحالي) — الحالة
-      // الوحيدة يلي لازم فيها إعادة بناء المصفوفة كاملة فعلاً، لأن
-      // عدد/ترتيب الأسئلة نفسه تغيّر.
       void refresh(filterResult);
       setQuestionOverride(undefined);
       setQuizState((draft) => {
@@ -461,27 +505,23 @@ createEffect(
     }
 
     setQuestionOverride(updated);
-
     setQuizState((draft) => {
       draft.selectedOption = 7;
       draft.isOptionDisabled = false;
     });
   };
 
-  // إذا حُذف السؤال الأخير، نصحح الموضع كي لا يبقى خارج الحدود
-createEffect(
-  () => ({ len: orderedQs().length, index: quizState.index }),
-  ({ len, index }) => {
-    if (len > 0 && index >= len) {
-      setQuizState((draft) => {
-        draft.index = len - 1;
-      });
-    }
-  },
-);
+  createEffect(
+    () => ({ len: orderedQs().length, index: quizState.index }),
+    ({ len, index }) => {
+      if (len > 0 && index >= len) {
+        setQuizState((draft) => {
+          draft.index = len - 1;
+        });
+      }
+    },
+  );
 
-  // آخر سؤال انجاب؟ → يظهر زر "إظهار النتيجة" بالفوتر
-  // (كان محسوب جوّا QuizFeed، نقلناه هون لأن الزر صار بالفوتر)
   const isLastAnswered = createMemo(() => {
     const qs = orderedQs();
     const last = qs[qs.length - 1];
@@ -495,6 +535,12 @@ createEffect(
     });
   };
 
+  const resetFilters = () => {
+    setFilters(filtersFromLegacySection("") || EMPTY_FILTERS);
+  };
+
+  const filterCount = () => activeFilterCount(filters());
+
   return (
     <Loading fallback={<LoadingSpinner />}>
       <Show
@@ -507,158 +553,196 @@ createEffect(
           />
         }
       >
-        <div class="dark:text-ink-dark bg-main-light dark:bg-main-dark flex h-screen h-dvh min-h-0 flex-col overflow-hidden p-5 select-none">
-          <header>
-            <div class="flex items-center justify-between">
-              <button onClick={() => history.back()}>
-                <LeftArrow />
-              </button>
-              <h1 class="text-xl font-bold">{subjectName()}</h1>
-              <button>
-                <svg
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setAudio(!audioEnabled());
-                  }}
-                  xmlns="http://www.w3.org/2000/svg"
-                  width="26px"
-                  height="26px"
-                  viewBox="0 0 24 24"
+        <div
+          dir="rtl"
+          class="bg-base-light dark:bg-main-dark text-ink-light dark:text-ink-dark flex h-screen h-dvh min-h-0 flex-col overflow-hidden select-none"
+        >
+          {/* Sticky Frosted Header */}
+          <header class="shrink-0 border-b border-line-light bg-surface-light/90 backdrop-blur-xl dark:border-line-dark dark:bg-base-dark/90">
+            <div class="mx-auto max-w-3xl px-4 pt-3 pb-2.5">
+              {/* Row 1: Back | Subject Title | Audio Toggle */}
+              <div class="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => history.back()}
+                  aria-label="رجوع"
+                  class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-ink-soft-light transition hover:bg-chip-light hover:text-ink-light active:scale-95 dark:text-ink-soft-dark dark:hover:bg-chip-dark dark:hover:text-ink-dark"
                 >
-                  <g fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M3.158 13.93a3.75 3.75 0 0 1 0-3.86a1.5 1.5 0 0 1 .993-.7l1.693-.339a.45.45 0 0 0 .258-.153L8.17 6.395c1.182-1.42 1.774-2.129 2.301-1.938S11 5.572 11 7.42v9.162c0 1.847 0 2.77-.528 2.962c-.527.19-1.119-.519-2.301-1.938L6.1 15.122a.45.45 0 0 0-.257-.153L4.15 14.63a1.5 1.5 0 0 1-.993-.7Z" />
-                    <Show
-                      when={audioEnabled()}
-                      fallback={
-                        <path stroke-linecap="round" d="m15 15l6-6m0 6l-6-6" />
-                      }
-                    >
-                      <path
-                        stroke-linecap="round"
-                        d="M15.536 8.464a5 5 0 0 1 .027 7.044m4.094-9.165a8 8 0 0 1 .044 11.27"
-                      />
-                    </Show>
-                  </g>
-                </svg>
-              </button>
-            </div>
+                  <RightArrow />
+                </button>
 
-            <div class="mt-5 flex flex-wrap items-center justify-between gap-1 text-sm">
-              <span>
-                {quizState.index + 1} / {orderedQs().length}
-              </span>
+                <h1 class="truncate text-center text-base font-bold sm:text-lg">
+                  {subjectName()}
+                </h1>
 
-              <div class="dark:bg-lighter-dark-1 dark:border-lighter-dark-2 bg-surface-light flex items-center justify-between">
-                <div class="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setFilterSheetOpen(true)}
-                    class={[
-                      "relative flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold",
-                      {
-                        "bg-main text-white": activeFilterCount(filters()) > 0,
-                        "bg-chip-light text-ink-soft-light dark:bg-lighter-dark-2 dark:text-ink-soft-dark":
-                          activeFilterCount(filters()) === 0,
-                      },
-                    ]}
-                  >
-                    <svg
-                      xmlns="http://www.w3.org/2000/svg"
-                      width="13"
-                      height="13"
-                      viewBox="0 0 24 24"
-                      fill="currentColor"
-                    >
-                      <path d="M4.25 5.61C6.27 8.2 10 13 10 13v6c0 .55.45 1 1 1h2c.55 0 1-.45 1-1v-6s3.72-4.8 5.74-7.39A.998.998 0 0 0 18.95 4H5.04a1 1 0 0 0-.79 1.61z" />
-                    </svg>
-                    فلترة
-                    <Show when={activeFilterCount(filters()) > 0}>
-                      <span class="bg-secondary flex h-4 w-4 items-center justify-center rounded-full text-[9px] font-black text-white">
-                        {activeFilterCount(filters())}
-                      </span>
-                    </Show>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setToolsSheetOpen(true)}
-                    class="dark:bg-lighter-dark-2 bg-chip-light text-ink-soft-light dark:text-ink-soft-dark flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold"
-                  >
-                    🛠️ أدوات
-                  </button>
-                </div>
-              </div>
-
-              <div class="text-secondary flex items-center gap-2 rounded-full py-1">
-                <span>{formatTime()}</span>
-                <button onClick={() => setIsPaused(!isPaused())}>
+                <button
+                  type="button"
+                  onClick={() => setAudio(!audioEnabled())}
+                  aria-label={audioEnabled() ? "كتم الصوت" : "تشغيل الصوت"}
+                  title={audioEnabled() ? "كتم الصوت" : "تشغيل الصوت"}
+                  class={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition active:scale-95 ${
+                    audioEnabled()
+                      ? "text-main bg-main/10 hover:bg-main/15"
+                      : "text-ink-muted-light hover:bg-chip-light hover:text-ink-light dark:text-ink-muted-dark dark:hover:bg-chip-dark dark:hover:text-ink-dark"
+                  }`}
+                >
                   <Show
-                    when={isPaused()}
-                    fallback={
-                      <svg
-                        xmlns="http://www.w3.org/2000/svg"
-                        width="24"
-                        height="24"
-                        viewBox="0 0 24 24"
-                      >
-                        <path
-                          fill="currentColor"
-                          d="M16 19q-.825 0-1.412-.587T14 17V7q0-.825.588-1.412T16 5t1.413.588T18 7v10q0 .825-.587 1.413T16 19m-8 0q-.825 0-1.412-.587T6 17V7q0-.825.588-1.412T8 5t1.413.588T10 7v10q0 .825-.587 1.413T8 19"
-                        />
-                      </svg>
-                    }
+                    when={audioEnabled()}
+                    fallback={<VolumeX class="h-4.5 w-4.5" />}
                   >
-                    <svg
-                      xmlns="http://www.w3.org/2000/svg"
-                      width="24"
-                      height="24"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        fill="currentColor"
-                        d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10s10-4.48 10-10S17.52 2 12 2m-1 13c0 .55-.45 1-1 1s-1-.45-1-1V9c0-.55.45-1 1-1s1 .45 1 1zm5.02-2.22l-2.4 1.92a.998.998 0 0 1-1.62-.78v-3.84c0-.84.97-1.3 1.62-.78l2.4 1.92c.5.4.5 1.16 0 1.56"
-                      />
-                    </svg>
+                    <Volume2 class="h-4.5 w-4.5" />
                   </Show>
                 </button>
               </div>
-            </div>
 
-            <div class="bg-darker-light-2 mt-2 h-2 w-full rounded-full">
-              <div
-                class="bg-main h-full rounded-full transition-all duration-300"
-                style={{
-                  width: `${((quizState.index + 1) / orderedQs().length) * 100}%`,
-                }}
-              />
+              {/* Row 2: Progress Counter | Filter & Tools | Timer */}
+              <div class="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+                {/* Counter */}
+                <div class="flex items-center gap-2 text-xs font-semibold tabular-nums">
+                  <Show
+                    when={orderedQs().length > 0}
+                    fallback={
+                      <span class="text-ink-muted-light dark:text-ink-muted-dark">
+                        0 / 0
+                      </span>
+                    }
+                  >
+                    <span class="rounded-full bg-chip-light px-2.5 py-1 text-ink-light dark:bg-chip-dark dark:text-ink-dark">
+                      {quizState.index + 1} / {orderedQs().length}
+                    </span>
+                  </Show>
+                </div>
+
+                {/* Filter & Tools */}
+                <div class="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setFilterSheetOpen(true)}
+                    class={`relative inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition active:scale-95 ${
+                      filterCount() > 0
+                        ? "border-main bg-main text-white shadow-sm"
+                        : "border-line-light bg-surface-light text-ink-soft-light hover:bg-chip-light dark:border-line-dark dark:bg-surface-dark dark:text-ink-soft-dark dark:hover:bg-chip-dark"
+                    }`}
+                  >
+                    <Filter class="h-3 w-3" />
+                    <span>فلترة</span>
+                    <Show when={filterCount() > 0}>
+                      <span class="bg-secondary flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-black text-white tabular-nums">
+                        {filterCount()}
+                      </span>
+                    </Show>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setToolsSheetOpen(true)}
+                    class="inline-flex items-center gap-1.5 rounded-full border border-line-light bg-surface-light px-3 py-1 text-xs font-semibold text-ink-soft-light transition hover:bg-chip-light active:scale-95 dark:border-line-dark dark:bg-surface-dark dark:text-ink-soft-dark dark:hover:bg-chip-dark"
+                  >
+                    <Wrench class="h-3 w-3" />
+                    <span>أدوات</span>
+                  </button>
+                </div>
+
+                {/* Timer */}
+                <Show when={orderedQs().length > 0 && timeLeft() > 0}>
+                  <div
+                    class={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold tabular-nums transition ${
+                      isLowTime()
+                        ? "bg-warn/12 text-warn animate-pulse"
+                        : isPaused()
+                          ? "bg-chip-light text-ink-muted-light dark:bg-chip-dark dark:text-ink-muted-dark"
+                          : "bg-secondary/12 text-secondary"
+                    }`}
+                  >
+                    <Clock class="h-3.5 w-3.5" />
+                    <span>{formatTime()}</span>
+                    <button
+                      type="button"
+                      onClick={() => setIsPaused((p) => !p)}
+                      aria-label={isPaused() ? "استئناف المؤقت" : "إيقاف المؤقت"}
+                      title={isPaused() ? "استئناف" : "إيقاف مؤقت"}
+                      class="rounded-full p-0.5 transition hover:bg-black/10 active:scale-90 dark:hover:bg-white/10"
+                    >
+                      <Show
+                        when={isPaused()}
+                        fallback={<Pause class="h-3.5 w-3.5 fill-current" />}
+                      >
+                        <Play class="h-3.5 w-3.5 fill-current" />
+                      </Show>
+                    </button>
+                  </div>
+                </Show>
+              </div>
+
+              {/* Hard-Stop Sequential Progress Bar */}
+              <div class="bg-darker-light-2 dark:bg-lighter-dark-2 relative mt-2.5 h-2 w-full overflow-hidden rounded-full">
+                <div
+                  class="h-full w-full transition-all duration-300 ease-out"
+                  style={{ background: progressGradient() }}
+                />
+                <Show when={orderedQs().length > 0}>
+                  <span
+                    aria-hidden="true"
+                    class="bg-ink-light dark:bg-ink-dark ring-surface-light dark:ring-base-dark pointer-events-none absolute top-1/2 h-2.5 w-2.5 translate-x-1/2 -translate-y-1/2 rounded-full ring-2 transition-all duration-200"
+                    style={{ right: `${currentMarkerPercent()}%` }}
+                  />
+                </Show>
+              </div>
             </div>
           </header>
 
-          <Show
-            when={currentFilterResult()}
-            fallback={
-              <div class="text-ink-muted-light flex flex-1 items-center justify-center text-sm">
-                جاري التحميل...
-              </div>
-            }
-          >
-            <QuizFeed
-              questions={orderedQs()}
-              passageMap={passageMap()}
-              sectionNames={sectionNames()}
-              subject={subject()}
-              subjectName={subjectName()}
-              answeredMap={answeredMap}
-              weakAttemptsMap={weakAttemptsMap()}
-              startIndex={quizState.index}
-              onSelect={handleOptionSelect}
-              onIndexChange={(idx) =>
-                setQuizState((draft) => {
-                  draft.index = idx;
-                })
-              }
-            />
-          </Show>
+          {/* Main Quiz Feed Area */}
+          <main class="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col px-4">
+            <Show when={filterResult()} fallback={<LoadingSpinner inline />}>
+              <Show
+                when={orderedQs().length > 0}
+                fallback={
+                  <div class="flex flex-1 flex-col items-center justify-center gap-3 px-4 text-center">
+                    <div class="bg-chip-light dark:bg-chip-dark text-ink-muted-light dark:text-ink-muted-dark flex h-16 w-16 items-center justify-center rounded-2xl">
+                      <Filter class="h-8 w-8" />
+                    </div>
+                    <div class="space-y-1">
+                      <h2 class="text-base font-bold">
+                        لا توجد أسئلة مطابقة للفلتر
+                      </h2>
+                      <p class="max-w-xs text-xs text-ink-soft-light dark:text-ink-soft-dark">
+                        جرّب تعديل خيارات الفلترة لعرض المزيد من أسئلة المادة.
+                      </p>
+                    </div>
+                    <Show when={filterCount() > 0}>
+                      <button
+                        type="button"
+                        onClick={resetFilters}
+                        class="bg-main mt-1 inline-flex items-center gap-1.5 rounded-full px-5 py-2 text-xs font-semibold text-white shadow-sm transition hover:opacity-90 active:scale-95"
+                      >
+                        <RotateCcw class="h-3.5 w-3.5" />
+                        <span>إعادة ضبط الفلاتر</span>
+                      </button>
+                    </Show>
+                  </div>
+                }
+              >
+                <QuizFeed
+                  questions={orderedQs()}
+                  passageMap={passageMap()}
+                  sectionNames={sectionNames()}
+                  subject={subject()}
+                  subjectName={subjectName()}
+                  answeredMap={answeredMap}
+                  weakAttemptsMap={weakAttemptsMap()}
+                  startIndex={quizState.index}
+                  onSelect={handleOptionSelect}
+                  onIndexChange={(idx) =>
+                    setQuizState((draft) => {
+                      draft.index = idx;
+                    })
+                  }
+                />
+              </Show>
+            </Show>
+          </main>
 
+          {/* Sheets */}
           <QuizFilterSheet
             subject={subject()}
             sections={sectionData()}
@@ -677,24 +761,41 @@ createEffect(
             onClose={() => setToolsSheetOpen(false)}
           />
 
-          <QuizFooter
-            isDisabled={quizState.isOptionDisabled}
-            currentQuestion={currentQuestion()}
-            passage={currentPassage()?.content}
-            userAnswer={quizState.userAnswers[quizState.index]}
-            subjectId={subject()}
-            onQuestionChanged={handleQuestionChanged}
-            canFinish={isLastAnswered()}
-            onFinish={finishQuiz}
-          />
+          {/* Footer (only render when there is an active question) */}
+          <Show when={currentQuestion()}>
+            <div class="shrink-0 border-t border-line-light/70 bg-surface-light/95 backdrop-blur-xl dark:border-line-dark/70 dark:bg-base-dark/95">
+              <div class="mx-auto max-w-3xl">
+                <QuizFooter
+                  isDisabled={quizState.isOptionDisabled}
+                  currentQuestion={currentQuestion()}
+                  passage={currentPassage()?.content}
+                  userAnswer={currentUserAnswer()}
+                  subjectId={subject()}
+                  onQuestionChanged={handleQuestionChanged}
+                  canFinish={isLastAnswered()}
+                  onFinish={finishQuiz}
+                />
+              </div>
+            </div>
+          </Show>
         </div>
       </Show>
     </Loading>
   );
 }
 
-function LoadingSpinner() {
+function LoadingSpinner(props: { inline?: boolean }) {
   return (
-    <div class="flex h-screen items-center justify-center">جاري التحميل...</div>
+    <div
+      dir="rtl"
+      class={`flex flex-col items-center justify-center gap-2.5 text-sm text-ink-muted-light dark:text-ink-muted-dark ${
+        props.inline
+          ? "flex-1 py-16"
+          : "bg-base-light dark:bg-main-dark h-screen h-dvh"
+      }`}
+    >
+      <Loader2 class="text-main h-6 w-6 animate-spin" />
+      <span>جاري تحميل الأسئلة...</span>
+    </div>
   );
 }
