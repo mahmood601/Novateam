@@ -358,7 +358,7 @@
 .running-header .title-bar {
   height: 0.6cm;
   background: linear-gradient(to right, #ec008c, #991f60);
-  font-family: "OoredooArabic-Heavy", "sora",sans-serif;
+  font-family: "OoredooArabic-Heavy", "sora", sans-serif;
   font-size: 10pt;
   flex: 1;
   padding: 3pt 10pt;
@@ -398,7 +398,7 @@
 .running-footer .info-bar {
   height: 0.6cm;
   background: linear-gradient(to right, #ec008c, #991f60);
-  font-family: "OoredooArabic-Heavy", "sora",sans-serif;
+  font-family: "OoredooArabic-Heavy", "sora", sans-serif;
   font-size: 10pt;
   flex: 1;
   padding: 3pt 10pt;
@@ -625,7 +625,11 @@
   --pele-surface: var(--color-surface-dark) !important;
   --pele-surface-alt: var(--color-lighter-dark-2) !important;
   --pele-border: var(--color-line-dark) !important;
-  --pele-accent: color-mix(in srgb, var(--pele-base-accent) 88%, white) !important;
+  --pele-accent: color-mix(
+    in srgb,
+    var(--pele-base-accent) 88%,
+    white
+  ) !important;
   --pele-series-1: color-mix(in srgb, var(--pele-base-1) 88%, white) !important;
   --pele-series-2: color-mix(in srgb, var(--pele-base-2) 88%, white) !important;
   --pele-series-3: color-mix(in srgb, var(--pele-base-3) 88%, white) !important;
@@ -778,7 +782,7 @@
 
 .tiptap,
 .lecture-content {
-   h1 {
+  h1 {
     font-size: 1.5em;
     font-weight: 700;
     text-align: center;
@@ -855,9 +859,8 @@
     opacity: 0.9;
     background: var(--nova-bg-light);
     padding: 0.1em;
-
   }
-  
+
   h4 {
     border-top: none;
     border-bottom: none;
@@ -911,11 +914,12 @@
     border-radius: 4px;
     padding: 0.1em 0.4em;
   }
-
   .highlight {
     padding: 0.1em 0.4em;
     border-radius: 4px;
     box-decoration-break: clone;
+    background-color: var(--nova-bg-light, #fef08a);
+    color: inherit;
   }
 
   .mermaid-rendered {
@@ -1638,7 +1642,10 @@ div.nova-cards > ul > li::marker {
   --shape-card-bg: #fff;
 }
 [data-shape-theme="bignum"] div.nova-cards > ul > li,
-[data-shape-theme="cycle"] div.nova-cards[data-shape-variant="bignum"] > ul > li {
+[data-shape-theme="cycle"]
+  div.nova-cards[data-shape-variant="bignum"]
+  > ul
+  > li {
   border: 1px solid var(--shape-edge);
   border-top: 3px solid var(--shape-accent);
   border-radius: 0.75rem;
@@ -1647,7 +1654,10 @@ div.nova-cards > ul > li::marker {
   overflow: hidden;
 }
 [data-shape-theme="bignum"] div.nova-cards > ul > li::before,
-[data-shape-theme="cycle"] div.nova-cards[data-shape-variant="bignum"] > ul > li::before {
+[data-shape-theme="cycle"]
+  div.nova-cards[data-shape-variant="bignum"]
+  > ul
+  > li::before {
   inset-block-start: 50%;
   inset-inline-start: 0.7rem;
   transform: translateY(-50%);
@@ -1664,21 +1674,26 @@ div.nova-cards > ul > li::marker {
   font-family: "Rubik";
 }
 
-
 /* ---------- theme: square ---------- */
 [data-shape-theme="square"] .nova-cards,
 [data-shape-theme="cycle"] .nova-cards[data-shape-variant="square"] {
   --shape-card-bg: #f7f7f8;
 }
 [data-shape-theme="square"] div.nova-cards > ul > li,
-[data-shape-theme="cycle"] div.nova-cards[data-shape-variant="square"] > ul > li {
+[data-shape-theme="cycle"]
+  div.nova-cards[data-shape-variant="square"]
+  > ul
+  > li {
   border: 0;
   border-inline-start: 3px solid var(--shape-accent);
   border-radius: 0;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
 }
 [data-shape-theme="square"] div.nova-cards > ul > li::before,
-[data-shape-theme="cycle"] div.nova-cards[data-shape-variant="square"] > ul > li::before {
+[data-shape-theme="cycle"]
+  div.nova-cards[data-shape-variant="square"]
+  > ul
+  > li::before {
   border-radius: 0.25rem;
 }
 
@@ -1708,14 +1723,22 @@ div.nova-cards > ul > li::marker {
 }
 [data-shape-theme="bignum"] .lecture-body .nova-cards,
 [data-shape-theme="bignum"] .pagedjs_pages .nova-cards,
-[data-shape-theme="cycle"] .lecture-body .nova-cards[data-shape-variant="bignum"],
-[data-shape-theme="cycle"] .pagedjs_pages .nova-cards[data-shape-variant="bignum"] {
+[data-shape-theme="cycle"]
+  .lecture-body
+  .nova-cards[data-shape-variant="bignum"],
+[data-shape-theme="cycle"]
+  .pagedjs_pages
+  .nova-cards[data-shape-variant="bignum"] {
   --shape-card-bg: #fff;
 }
 [data-shape-theme="square"] .lecture-body .nova-cards,
 [data-shape-theme="square"] .pagedjs_pages .nova-cards,
-[data-shape-theme="cycle"] .lecture-body .nova-cards[data-shape-variant="square"],
-[data-shape-theme="cycle"] .pagedjs_pages .nova-cards[data-shape-variant="square"] {
+[data-shape-theme="cycle"]
+  .lecture-body
+  .nova-cards[data-shape-variant="square"],
+[data-shape-theme="cycle"]
+  .pagedjs_pages
+  .nova-cards[data-shape-variant="square"] {
   --shape-card-bg: #f7f7f8;
 }
 
@@ -1846,7 +1869,12 @@ div.nova-cards > ul > li::marker {
   border: 1px solid var(--shape-accent);
   border-radius: 999px;
   padding: 0.25rem 0.7rem;
-  background: linear-gradient(45deg, var(--nova-bg-light, #fff), #fff, var(--nova-bg-light, #fff));
+  background: linear-gradient(
+    45deg,
+    var(--nova-bg-light, #fff),
+    #fff,
+    var(--nova-bg-light, #fff)
+  );
   flex: 1;
   text-align: center;
   vertical-align: middle;
@@ -1914,8 +1942,14 @@ div.nova-cards > ul > li::marker {
 }
 [data-shape-theme="bignum"] .nova-steps > ul > li::before,
 [data-shape-theme="bignum"] .nova-steps > ol > li::before,
-[data-shape-theme="cycle"] .nova-steps[data-shape-variant="bignum"] > ul > li::before,
-[data-shape-theme="cycle"] .nova-steps[data-shape-variant="bignum"] > ol > li::before {
+[data-shape-theme="cycle"]
+  .nova-steps[data-shape-variant="bignum"]
+  > ul
+  > li::before,
+[data-shape-theme="cycle"]
+  .nova-steps[data-shape-variant="bignum"]
+  > ol
+  > li::before {
   top: -0.15rem;
   width: auto;
   height: auto;
@@ -1969,8 +2003,14 @@ div.nova-cards > ul > li::marker {
 [data-shape-theme="square"] .nova-steps > ol > li::before,
 [data-shape-theme="square"] .nova-chips > ul > li,
 [data-shape-theme="square"] .nova-chips > ol > li,
-[data-shape-theme="cycle"] .nova-steps[data-shape-variant="square"] > ul > li::before,
-[data-shape-theme="cycle"] .nova-steps[data-shape-variant="square"] > ol > li::before,
+[data-shape-theme="cycle"]
+  .nova-steps[data-shape-variant="square"]
+  > ul
+  > li::before,
+[data-shape-theme="cycle"]
+  .nova-steps[data-shape-variant="square"]
+  > ol
+  > li::before,
 [data-shape-theme="cycle"] .nova-chips[data-shape-variant="square"] > ul > li,
 [data-shape-theme="cycle"] .nova-chips[data-shape-variant="square"] > ol > li {
   border-radius: 0.25rem;
