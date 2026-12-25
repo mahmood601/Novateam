@@ -150,14 +150,6 @@ export const NovaAdmonition = Node.create({
         ).exec(src);
       if (!match) return undefined;
 
-      // TEMP DIAGNOSTIC (remove once import is confirmed): one line per callout.
-      // eslint-disable-next-line no-console
-      console.debug("[novaNote tokenize]", {
-        srcLen: src.length,
-        rawLen: match[0].length,
-        type: match[1],
-      });
-
       const attrs: Record<string, string> = { type: match[1] };
       const titleAttr = /\btitle\s*=\s*"([^"]*)"/.exec(match[2] || "");
       let inlineBody = "";

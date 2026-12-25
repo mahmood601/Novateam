@@ -74,7 +74,7 @@ export const extensionsArr = [
   Diagram.configure({
     debounceMs: 400,
   }),
-  // Inline ($$x$$) and block ($$$x$$$) LaTeX formulas, drawn with KaTeX.
+  // Inline ($x$) and block ($$x$$) LaTeX formulas, drawn with KaTeX.
   NovaInlineMath,
   NovaBlockMath,
   // Table nodes are wired up individually (rather than via TableKit) so

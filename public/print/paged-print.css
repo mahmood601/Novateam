@@ -1839,7 +1839,7 @@ div.nova-cards > ul > li::marker {
   list-style: none;
   padding: 0;
   margin: 0;
-  justify-content: spacbe-between;
+  justify-content: space-between;
 }
 .nova-chips > ul > li,
 .nova-chips > ol > li {
