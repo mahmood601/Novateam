@@ -95,6 +95,29 @@ type Drag = {
   cancel: () => void;
 };
 
+/** Runs a state update without letting the browser jump back to a distant cursor. */
+function preserveScroll(view: EditorView, run: () => void) {
+  const scroller = view.dom.closest(
+    ".overflow-y-auto, .scroll-container, [data-scroll-container]",
+  ) as HTMLElement | null;
+  const prevTop = scroller ? scroller.scrollTop : window.scrollY;
+  const prevLeft = scroller ? scroller.scrollLeft : window.scrollX;
+
+  run();
+
+  requestAnimationFrame(() => {
+    if (scroller) {
+      if (Math.abs(scroller.scrollTop - prevTop) > 1) scroller.scrollTop = prevTop;
+      if (Math.abs(scroller.scrollLeft - prevLeft) > 1) scroller.scrollLeft = prevLeft;
+    } else if (
+      Math.abs(window.scrollY - prevTop) > 1 ||
+      Math.abs(window.scrollX - prevLeft) > 1
+    ) {
+      window.scrollTo({ top: prevTop, left: prevLeft });
+    }
+  });
+}
+
 /** Starts a drag at (x, y). Pointer-agnostic: callers feed it move/end/cancel. */
 function beginDrag(
   view: EditorView,
@@ -185,7 +208,9 @@ function beginDrag(
       // ONE transaction → ONE undo step. Saved widths = what's on screen, so
       // the re-render lands exactly where the pointer left the border.
       const px = current.map((w) => Math.max(1, Math.round(w)));
-      view.dispatch(writeColumnWidths(view.state.tr, node, tablePos + 1, px));
+      preserveScroll(view, () => {
+        view.dispatch(writeColumnWidths(view.state.tr, node, tablePos + 1, px));
+      });
     },
   };
 }

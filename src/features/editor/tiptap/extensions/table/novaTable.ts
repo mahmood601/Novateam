@@ -184,9 +184,27 @@ function normalizeColumnsForDrag(view: EditorView, cellMinWidth: number) {
     Math.max(cellMinWidth, Math.round((w / total) * renderedWidth)),
   );
 
+  const scroller = view.dom.closest(
+    ".overflow-y-auto, .scroll-container, [data-scroll-container]",
+  ) as HTMLElement | null;
+  const prevTop = scroller ? scroller.scrollTop : window.scrollY;
+  const prevLeft = scroller ? scroller.scrollLeft : window.scrollX;
+
   const tr = writeColumnWidths(view.state.tr, table, start, px);
   tr.setMeta("addToHistory", false);
   view.dispatch(tr);
+
+  requestAnimationFrame(() => {
+    if (scroller) {
+      if (Math.abs(scroller.scrollTop - prevTop) > 1) scroller.scrollTop = prevTop;
+      if (Math.abs(scroller.scrollLeft - prevLeft) > 1) scroller.scrollLeft = prevLeft;
+    } else if (
+      Math.abs(window.scrollY - prevTop) > 1 ||
+      Math.abs(window.scrollX - prevLeft) > 1
+    ) {
+      window.scrollTo({ top: prevTop, left: prevLeft });
+    }
+  });
 }
 
 export const NovaTable = Table.extend({

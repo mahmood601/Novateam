@@ -23,6 +23,18 @@ const DiagramView: Component<DiagramNodeViewProps> = (props) => {
   let debounceTimer: ReturnType<typeof setTimeout> | undefined;
 
   const content = () => props.node.attrs.content || "";
+  const widthPct = () => {
+    const w = Number(props.node.attrs.width ?? 100);
+    return Number.isFinite(w) ? Math.min(100, Math.max(25, w)) : 100;
+  };
+  const maxHeightPx = () => {
+    const h = Number(props.node.attrs.maxHeight);
+    return Number.isFinite(h) && h > 0 ? h : null;
+  };
+  const setWidthPct = (w: number) =>
+    props.updateAttributes({ width: Math.min(100, Math.max(25, w)) });
+  const setMaxHeightPx = (h: number | null) =>
+    props.updateAttributes({ maxHeight: h && h > 0 ? h : null });
 
   // Color of the section this diagram sits in (same rule the reading view and
   // the print use), so the chart looks the same everywhere.
@@ -135,8 +147,53 @@ createEffect(
         }}
       >
         <span style={{ "font-weight": "500" }}>Diagram</span>
-        <div style={{ display: "flex", gap: "6px" }}>
+        <div style={{ display: "flex", gap: "6px", "align-items": "center", "flex-wrap": "wrap" }}>
           <Show when={!isEditing()}>
+            <div style={{ display: "flex", "align-items": "center", gap: "4px" }}>
+              {[50, 75, 100].map((w) => (
+                <button
+                  type="button"
+                  aria-label={`عرض المخطط ${w}%`}
+                  onClick={() => setWidthPct(w)}
+                  style={{
+                    padding: "2px 6px",
+                    "font-size": "11px",
+                    "border-radius": "4px",
+                    border: "1px solid var(--border)",
+                    background: widthPct() === w ? "var(--primary)" : "var(--card)",
+                    color:
+                      widthPct() === w
+                        ? "var(--primary-foreground)"
+                        : "var(--foreground)",
+                    cursor: "pointer",
+                  }}
+                >
+                  {w}%
+                </button>
+              ))}
+              <select
+                aria-label="أقصى ارتفاع للمخطط"
+                value={maxHeightPx() ?? ""}
+                onChange={(e) => {
+                  const v = Number(e.currentTarget.value);
+                  setMaxHeightPx(Number.isFinite(v) && v > 0 ? v : null);
+                }}
+                style={{
+                  padding: "2px 4px",
+                  "font-size": "11px",
+                  "border-radius": "4px",
+                  border: "1px solid var(--border)",
+                  background: "var(--card)",
+                  color: "var(--foreground)",
+                }}
+              >
+                <option value="">ارتفاع تلقائي</option>
+                <option value="220">220px</option>
+                <option value="320">320px</option>
+                <option value="450">450px</option>
+                <option value="600">600px</option>
+              </select>
+            </div>
             <button
               type="button"
               onClick={() => setIsVisualOpen(true)}
@@ -275,6 +332,9 @@ createEffect(
               "justify-content": "center",
               "overflow-x": "auto",
               "min-height": "60px",
+              width: `${widthPct()}%`,
+              "margin-inline": "auto",
+              ...(maxHeightPx() ? { "--diagram-max-h": `${maxHeightPx()}px` } : {}),
             }}
             onDblClick={() => setIsEditing(true)}
           />

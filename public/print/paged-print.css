@@ -2112,3 +2112,11 @@ div.nova-cards > ul > li::marker {
 .lecture-content h4[dir="ltr"] {
   direction: ltr;
 }
+
+/* ---------- التحكم بحجم المخطط (عرض + أقصى ارتفاع) ---------- */
+[data-type="diagram"] .pele svg,
+.nova-diagram .pele svg {
+  width: 100%;
+  height: auto;
+  max-height: var(--diagram-max-h, 23cm) !important;
+}

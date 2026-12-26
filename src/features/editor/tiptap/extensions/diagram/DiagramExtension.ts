@@ -34,6 +34,30 @@ export const Diagram = Node.create<DiagramOptions>({
           "data-content": attributes.content,
         }),
       },
+      width: {
+        default: 100,
+        parseHTML: (element) => {
+          const raw = Number(element.getAttribute("data-width"));
+          return Number.isFinite(raw) ? Math.min(100, Math.max(25, raw)) : 100;
+        },
+        renderHTML: (attributes) => {
+          const w = Number(attributes.width ?? 100);
+          return {
+            "data-width": String(Number.isFinite(w) ? Math.min(100, Math.max(25, w)) : 100),
+          };
+        },
+      },
+      maxHeight: {
+        default: null,
+        parseHTML: (element) => {
+          const raw = Number(element.getAttribute("data-max-height"));
+          return Number.isFinite(raw) && raw > 0 ? raw : null;
+        },
+        renderHTML: (attributes) => {
+          const mh = Number(attributes.maxHeight);
+          return Number.isFinite(mh) && mh > 0 ? { "data-max-height": String(mh) } : {};
+        },
+      },
     };
   },
 
@@ -63,11 +87,20 @@ export const Diagram = Node.create<DiagramOptions>({
     ];
   },
 
-  renderHTML({ HTMLAttributes }) {
+  renderHTML({ node, HTMLAttributes }) {
+    const rawW = Number(node.attrs.width ?? 100);
+    const w = Number.isFinite(rawW) ? Math.min(100, Math.max(25, rawW)) : 100;
+    const rawH = Number(node.attrs.maxHeight);
+    const styleParts = [`width:${w}%`, "margin-inline:auto"];
+    if (Number.isFinite(rawH) && rawH > 0) {
+      styleParts.push(`--diagram-max-h:${rawH}px`);
+    }
+
     return [
       "div",
       mergeAttributes(this.options.HTMLAttributes, HTMLAttributes, {
         "data-type": "diagram",
+        style: styleParts.join(";"),
       }),
     ];
   },
