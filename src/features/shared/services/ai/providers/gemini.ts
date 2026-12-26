@@ -201,6 +201,33 @@ export interface DecisionClassifyResult {
  * يصنّف مدخلاً نصياً ضمن قائمة خيارات (حتى 255 خياراً) باستخدام Decisions API
  * بنموذج gemini-decision-2 (صفر رموز إخراج، 10K طلب مجاني يومياً).
  */
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(new DOMException("Aborted", "AbortError"));
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(new DOMException("Aborted", "AbortError"));
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+function parseRetryAfterMs(header: string | null): number | null {
+  if (!header) return null;
+  const seconds = Number(header.trim());
+  if (Number.isFinite(seconds) && seconds > 0) return Math.min(seconds * 1000, 30_000);
+  const dateMs = Date.parse(header);
+  if (Number.isFinite(dateMs)) {
+    const diff = dateMs - Date.now();
+    if (diff > 0) return Math.min(diff, 30_000);
+  }
+  return null;
+}
+
 export async function geminiDecisionClassify(params: {
   apiKey: string;
   input: string;
@@ -210,33 +237,79 @@ export async function geminiDecisionClassify(params: {
   signal?: AbortSignal;
 }): Promise<DecisionClassifyResult> {
   const model = params.model ?? "gemini-decision-2";
+  const limitedOptions = params.options.slice(0, 255);
+  if (limitedOptions.length < 2) {
+    throw new Error("يتطلب نموذج Decision خيارين على الأقل للتصنيف.");
+  }
+
   const criteria: Record<string, string> = {};
-  for (const opt of params.options.slice(0, 255)) {
+  for (const opt of limitedOptions) {
     criteria[opt.id] = opt.description;
   }
 
-  const res = await fetch(
-    `${BASE}/decisions?key=${encodeURIComponent(params.apiKey)}`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model,
-        input: params.input,
-        questions: {
-          lecture: {
-            type: "choice",
-            instructions: params.instructions,
-            criteria,
-          },
-        },
-      }),
-      signal: params.signal,
+  const payloadBody = JSON.stringify({
+    model,
+    input: params.input,
+    questions: {
+      lecture: {
+        type: "choice",
+        instructions: params.instructions,
+        criteria,
+      },
     },
-  );
+  });
 
-  const data = await res.json().catch(() => null);
-  if (!res.ok) throw httpError(res.status, data?.error?.message);
+  const maxAttempts = 4;
+  let lastError: unknown;
+  let data: any = null;
+
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    try {
+      const res = await fetch(`${BASE}/decisions`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": params.apiKey,
+        },
+        body: payloadBody,
+        signal: params.signal,
+      });
+
+      data = await res.json().catch(() => null);
+      if (!res.ok) {
+        const err = httpError(res.status, data?.error?.message);
+        const retryable = res.status === 429 || res.status === 500 || res.status === 502 || res.status === 503 || res.status === 504;
+        if (retryable && attempt < maxAttempts - 1) {
+          lastError = err;
+          const retryAfter = parseRetryAfterMs(res.headers.get("retry-after"));
+          const backoffMs = retryAfter ?? Math.min(1500 * 2 ** attempt + Math.random() * 400, 15_000);
+          await sleep(backoffMs, params.signal);
+          continue;
+        }
+        throw err;
+      }
+      lastError = undefined;
+      break;
+    } catch (e: any) {
+      if (e?.name === "AbortError") throw e;
+      if (e instanceof AIHttpError) throw e;
+      lastError = e;
+      if (attempt < maxAttempts - 1) {
+        await sleep(1000 * 2 ** attempt, params.signal);
+        continue;
+      }
+      throw e;
+    }
+  }
+
+  if (lastError) {
+    throw lastError;
+  }
+
+  const block = data?.prompt_feedback?.blockReason ?? data?.prompt_feedback?.block_reason ?? data?.promptFeedback?.blockReason;
+  if (block) {
+    throw new Error(`حُجب السؤال بواسطة فلتر الأمان (${block})`);
+  }
 
   const ans = data?.answers?.lecture;
   if (!ans || typeof ans.choice !== "string") {

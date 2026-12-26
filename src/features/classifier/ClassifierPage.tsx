@@ -4,6 +4,7 @@ import { supabase } from "../shared/services/supabase";
 import { useUser } from "../shared/context/user";
 import { getSelectedGeminiModel, DEFAULT_GEMINI_MODEL } from "../shared/services/gemini";
 import { geminiDecisionClassify, type DecisionChoiceOption } from "../shared/services/ai/providers/gemini";
+import { AIHttpError } from "../shared/services/ai/types";
 
 type Subject = { id: string; name: string };
 type Section = { id: number; name: string; value: string | number; type: string };
@@ -141,7 +142,7 @@ async function classifyQuestionWithDecision2(
 ${context.trim()}` : "",
   ]
     .filter(Boolean)
-    .join("");
+    .join("\n\n");
 
   const instructions = isPartialScope
     ? "اختر المحاضرة التي ينتمي إليها هذا السؤال الطبي بدقة بناءً على العنوان والسياق المرفق، أو اختر outside_scope إذا كان لا ينتمي لها."
@@ -314,7 +315,7 @@ export default function ClassifierPage() {
   const startClassification = async () => {
     const key = geminiKey();
     if (!key) return setError("أضف مفتاح Gemini في صفحة الإعدادات أولاً.");
-    if (!model().trim()) return setError("اختر نموذج Gemini.");
+    if (engine() === "generative" && !model().trim()) return setError("اختر نموذج Gemini.");
     const qList = targetQuestions();
     if (!qList.length) return setError("لا توجد أسئلة مطابقة لخيار التصفية المحدد.");
     const sList = targetSections();
@@ -325,18 +326,47 @@ export default function ClassifierPage() {
     const result: Assignment[] = [];
     try {
       if (engine() === "decision-2") {
-        // Decision 2: تصنيف فوري بالاحتمالات (صفر رموز إخراج، 10K طلب مجاني/يوم)
-        const DECISION_CONCURRENCY = 5;
+        // Decision 2: تقليل التوازي تلقائياً عند وجود سياق كبير لتفادي تجاوز 50K TPM، مع إعادة محاولة 429 وعدم إسقاط الدفعة كاملة.
+        const contextLen = context().trim().length;
+        const DECISION_CONCURRENCY = contextLen > 4000 ? 1 : 2;
+        const CHUNK_DELAY_MS = contextLen > 4000 ? 500 : 250;
+        let doneCount = 0;
+        let fatalError: unknown = null;
+        let transientFailures = 0;
+
         for (let offset = 0; offset < qList.length; offset += DECISION_CONCURRENCY) {
           const chunk = qList.slice(offset, offset + DECISION_CONCURRENCY);
           const outcomes = await Promise.all(
-            chunk.map(async (q) => {
-              const r = await classifyQuestionWithDecision2(key, q, sList, context(), isPartialScope);
-              return { q, section_id: r.section_id, confidence: r.confidence, reason: r.reason, confirmed: false };
+            chunk.map(async (q): Promise<Assignment> => {
+              try {
+                const r = await classifyQuestionWithDecision2(key, q, sList, context(), isPartialScope);
+                return { q, section_id: r.section_id, confidence: r.confidence, reason: r.reason, confirmed: false };
+              } catch (err) {
+                if (err instanceof AIHttpError && (err.status === 401 || err.status === 403 || err.status === 404)) {
+                  fatalError = err;
+                }
+                transientFailures += 1;
+                return {
+                  q,
+                  section_id: null,
+                  confidence: 0,
+                  reason: `فشل: ${errorMessage(err).slice(0, 80)}`,
+                  confirmed: false,
+                };
+              } finally {
+                doneCount += 1;
+                setProgress({ done: doneCount, total: qList.length });
+              }
             }),
           );
+          if (fatalError) throw fatalError;
           result.push(...outcomes);
-          setProgress({ done: Math.min(offset + chunk.length, qList.length), total: qList.length });
+          if (offset + DECISION_CONCURRENCY < qList.length && CHUNK_DELAY_MS > 0) {
+            await new Promise((resolve) => setTimeout(resolve, CHUNK_DELAY_MS));
+          }
+        }
+        if (transientFailures > 0) {
+          setError(`اكتمل التصنيف مع فشل ${transientFailures} سؤال (تظهر في المراجعة للمراجعة اليدوية أو إعادة المحاولة).`);
         }
       } else {
         for (let offset = 0; offset < qList.length; offset += BATCH_SIZE) {
@@ -416,6 +446,11 @@ export default function ClassifierPage() {
         </header>
 
         <section class="rounded-2xl bg-surface-light p-5 shadow-sm dark:bg-surface-dark">
+          <Show when={error()}>
+            <div role="alert" class="mb-4 rounded-xl border border-red-300 bg-red-50 p-3 text-sm text-red-800 dark:border-red-800/60 dark:bg-red-950/40 dark:text-red-200">
+              {error()}
+            </div>
+          </Show>
           <Show when={step() === "subjects"}>
             <h2 class="mb-4 text-lg font-bold">اختر المادة</h2>
             <div class="grid max-h-[40dvh] gap-2 overflow-y-scroll sm:grid-cols-2 lg:grid-cols-3">

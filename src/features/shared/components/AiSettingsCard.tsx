@@ -85,8 +85,8 @@ function ModelSelect(props: {
             : "border-transparent hover:border-black/10 dark:hover:border-white/10"
         }`}
       >
-        <div class="flex min-w-0 items-center gap-2">
-          <span class="truncate font-medium">{props.value}</span>
+        <div class="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+          <span class="break-words font-medium whitespace-normal">{props.value}</span>
           <Show when={selectedHint()}>
             {(hint) => (
               <span
@@ -131,8 +131,8 @@ function ModelSelect(props: {
                       : "hover:bg-chip-light dark:hover:bg-chip-dark"
                   }`}
                 >
-                  <div class="flex min-w-0 items-center gap-2">
-                    <span class="truncate">{m}</span>
+                  <div class="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+                    <span class="break-words whitespace-normal">{m}</span>
                     <Show when={hint}>
                       <span
                         class={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-medium ${
@@ -225,7 +225,7 @@ function ProviderPanel(props: { id: AIProviderId }) {
   };
 
   return (
-    <>
+    <div>
       <p class="mb-3 text-xs text-ink-muted-light">
         احصل على مفتاحك المجاني من{" "}
         <a
@@ -278,7 +278,7 @@ function ProviderPanel(props: { id: AIProviderId }) {
       <Show when={saved()}>
         <div class="mt-4 border-t border-black/5 pt-4 dark:border-white/10">
           <label class="mb-2 block text-sm font-bold">النموذج</label>
-          <div class="flex items-stretch gap-2">
+          <div class="flex items-center gap-2">
             <ModelSelect
               value={model()}
               models={models()}
@@ -289,13 +289,13 @@ function ProviderPanel(props: { id: AIProviderId }) {
               type="button"
               onClick={() => fetchModels(true)}
               disabled={loading()}
-              class="flex shrink-0 items-center gap-1.5 rounded-xl bg-chip-light px-3 py-2 text-sm transition-colors hover:bg-black/5 disabled:opacity-50 dark:bg-chip-dark dark:hover:bg-white/5"
+              class="flex shrink-0 items-center gap-1.5 rounded-xl bg-chip-light px-3 py-2 text-sm transition-colors hover:bg-black/5 disabled:opacity-50 h-fit dark:bg-chip-dark dark:hover:bg-white/5"
             >
               <RefreshCw
                 size={14}
                 class={loading() ? "animate-spin text-main" : ""}
               />
-              <span>{loading() ? "..." : "تحديث"}</span>
+              <span class="hidden md:block">{loading() ? "..." : "تحديث"}</span>
             </button>
           </div>
           <p class="mt-2 text-xs text-ink-muted-light">
@@ -305,7 +305,7 @@ function ProviderPanel(props: { id: AIProviderId }) {
           </p>
         </div>
       </Show>
-    </>
+    </div>
   );
 }
 
