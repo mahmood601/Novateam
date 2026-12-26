@@ -109,11 +109,82 @@ export async function renderDiagramToSvg(
   }
 }
 
+// Shared SVG & dimension caches across editor A4 breaks, A4 preview, and print.
+const svgCache = new Map<string, string>();
+const sizeCache = new Map<string, { w: number; h: number }>();
+
+function cacheKey(code: string, forPrint: boolean, accent?: NovaColor | null): string {
+  return `${forPrint ? "p" : "s"}|${accent ?? ""}|${code.trim()}`;
+}
+
+function extractSvgSize(svgHtml: string): { w: number; h: number } | null {
+  const vb = svgHtml.match(/viewBox=["']\s*[-\d.]+\s+[-\d.]+\s+([\d.]+)\s+([\d.]+)\s*["']/i);
+  if (vb) {
+    const w = parseFloat(vb[1]);
+    const h = parseFloat(vb[2]);
+    if (Number.isFinite(w) && Number.isFinite(h) && w > 0 && h > 0) return { w, h };
+  }
+  const wm = svgHtml.match(/\bwidth=["']([\d.]+)(?:px)?["']/i);
+  const hm = svgHtml.match(/\bheight=["']([\d.]+)(?:px)?["']/i);
+  if (wm && hm) {
+    const w = parseFloat(wm[1]);
+    const h = parseFloat(hm[1]);
+    if (Number.isFinite(w) && Number.isFinite(h) && w > 0 && h > 0) return { w, h };
+  }
+  return null;
+}
+
+export function clearDiagramCache(): void {
+  svgCache.clear();
+  sizeCache.clear();
+}
+
+export async function renderDiagramToSvgCached(
+  code: string,
+  forPrint = false,
+  accent?: NovaColor | null,
+): Promise<string> {
+  const key = cacheKey(code, forPrint, accent);
+  const hit = svgCache.get(key);
+  if (hit !== undefined) return hit;
+  const html = await renderDiagramToSvg(code, forPrint, accent);
+  svgCache.set(key, html);
+  const sz = extractSvgSize(html);
+  if (sz) sizeCache.set(key, sz);
+  return html;
+}
+
+/**
+ * Lightweight placeholder box preserving the diagram's real aspect ratio so
+ * Paged.js can paginate accurately on low-end phones without walking heavy SVGs.
+ */
+export async function renderDiagramPlaceholder(
+  code: string,
+  forPrint = true,
+  accent?: NovaColor | null,
+  maxHeightPx?: number | null,
+): Promise<string> {
+  const key = cacheKey(code, forPrint, accent);
+  let sz = sizeCache.get(key);
+  if (!sz) {
+    const html = await renderDiagramToSvgCached(code, forPrint, accent);
+    sz = sizeCache.get(key) ?? extractSvgSize(html) ?? { w: 600, h: 260 };
+  }
+  const aspect = `${sz.w} / ${sz.h}`;
+  const maxH = maxHeightPx && Number.isFinite(maxHeightPx) && maxHeightPx > 0
+    ? `max-height:${maxHeightPx}px;`
+    : "max-height:23cm;";
+  const borderColor = NOVA_COLOR_HEX[accent ?? "blue"];
+  return `<div class="diagram-placeholder" style="width:100%;aspect-ratio:${aspect};${maxH}border:1.5px dashed ${borderColor};border-radius:10px;background:#f8fafc;display:flex;align-items:center;justify-content:center;color:#475569;font-size:12pt;font-family:'OoredooArabic-Heavy',sans-serif;box-sizing:border-box;">مخطط (وضع سريع)</div>`;
+}
+
 export async function renderAllDiagramsInContainer(
   container: HTMLElement,
   forPrint = false,
+  options?: { placeholder?: boolean },
 ) {
-  const elements = container.querySelectorAll('[data-type="diagram"], [data-type="mermaid"]');
+  const elements = container.querySelectorAll<HTMLElement>('[data-type="diagram"], [data-type="mermaid"]');
+  const usePlaceholder = Boolean(options?.placeholder);
 
   for (const element of elements) {
     const code =
@@ -121,16 +192,20 @@ export async function renderAllDiagramsInContainer(
     if (code.trim() === "") continue;
 
     if (forPrint) {
-      element.innerHTML = await renderDiagramToSvg(
-        code,
-        forPrint,
-        sectionColorOf(element),
-      );
+      const accent = sectionColorOf(element);
+      if (usePlaceholder) {
+        const mhRaw = Number(element.getAttribute("data-max-height"));
+        const maxH = Number.isFinite(mhRaw) && mhRaw > 0 ? mhRaw : null;
+        element.innerHTML = await renderDiagramPlaceholder(code, true, accent, maxH);
+      } else {
+        element.innerHTML = await renderDiagramToSvgCached(code, true, accent);
+      }
     } else {
       element.innerHTML = `<div class="pele" dir="rtl" style="${escapeAttr(peleTheme(sectionColorOf(element)))}"></div>`;
       const pele = element.querySelector<HTMLElement>(".pele");
       if (pele) {
-        mount(pele, code, { zoom: false, padding: 24 });      }
+        mount(pele, code, { zoom: false, padding: 24 });
+      }
     }
     element.classList.add("diagram-rendered");
   }

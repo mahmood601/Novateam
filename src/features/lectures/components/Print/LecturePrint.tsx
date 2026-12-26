@@ -148,6 +148,15 @@ export default function LecturePrint(props: Props) {
 
       stampPageBreaks(fragment);
 
+      // لتفادي تعلّق Paged.js وإعادة التصفيح مرتين على المحاضرات الطويلة،
+      // نسمح مسبقاً للجداول الطويلة جداً بالتقسيم بين الصفحات.
+      fragment.querySelectorAll<HTMLTableElement>(".lecture-body table").forEach((tbl) => {
+        if (tbl.rows.length > 12) {
+          tbl.style.breakInside = "auto";
+          tbl.style.pageBreakInside = "auto";
+        }
+      });
+
       setStage(60, "تحميل محرك الطباعة...");
       const { Previewer } = await import("pagedjs");
       if (isStale()) return;
@@ -255,16 +264,26 @@ export default function LecturePrint(props: Props) {
 
     doctorEl?.addEventListener("blur", () => {
       const text = doctorEl.textContent?.trim() ?? "";
-      if (text === doctorName()) return; // ما تغيّر شي، ما في داعي لإعادة رندر
+      if (text === doctorName()) return;
       setDoctorName(text);
-      void renderDocument();
+      // حدّث اسم الدكتور مباشرة داخل الغلاف والتذييلات بدون إعادة تصفيح الـ 100 صفحة
+      outputEl?.querySelectorAll<HTMLElement>('[data-field="doctorName"]').forEach((el) => {
+        if (el !== doctorEl) el.textContent = text;
+      });
+      const footerText = `${props.lectureNumber || ""}. ${props.lectureTitle} - د. ${text} – السنة ${props.year}ة الفصل ${props.semester}`;
+      outputEl?.querySelectorAll<HTMLElement>(".running-footer .info-bar, .pagedjs_page .info-bar").forEach((el) => {
+        el.textContent = footerText;
+      });
     });
 
     descEl?.addEventListener("blur", () => {
       const text = descEl.textContent?.trim() ?? "";
       if (text === description()) return;
       setDescription(text);
-      void renderDocument();
+      // حدّث الوصف مباشرة في الـ DOM بدون إعادة تصفيح كامل للمحاضرة
+      outputEl?.querySelectorAll<HTMLElement>('[data-field="description"]').forEach((el) => {
+        if (el !== descEl) el.textContent = text;
+      });
     });
   }
 

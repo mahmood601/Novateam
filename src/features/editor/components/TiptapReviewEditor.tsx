@@ -199,6 +199,7 @@ export default function TiptapReviewEditor(props: {
   const [a4Scale, setA4Scale] = createSignal(1); // user zoom on top of fit-to-width
   const [a4Busy, setA4Busy] = createSignal(false);
   const [a4Error, setA4Error] = createSignal(false);
+  const [a4PlaceholderDiagrams, setA4PlaceholderDiagrams] = createSignal(false);
   let a4HostRef: HTMLDivElement | undefined; // visible preview container
   let a4Cleanup: (() => void) | undefined; // drops the Paged.js styles of the shown pages
   let a4Run = 0; // run id: older runs discard their result
@@ -223,6 +224,7 @@ export default function TiptapReviewEditor(props: {
         {
           headerTitle: seasonName(),
           footerTitle: seasonName(),
+          placeholderDiagrams: a4PlaceholderDiagrams(),
           cover: {
             subjectName: subjectInfo()?.name ?? "",
             subjectId: props.subjectId,
@@ -1981,6 +1983,22 @@ export default function TiptapReviewEditor(props: {
                     ? "A4 · جارٍ توليد الصفحات…"
                     : "معاينة A4 · اضغط على أي فقرة للتعديل"}
               </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setA4PlaceholderDiagrams((v) => !v);
+                  void runA4Preview(false);
+                }}
+                aria-pressed={a4PlaceholderDiagrams()}
+                class={[
+                  "rounded-full border px-2.5 py-1 text-[11px] font-bold transition active:scale-95",
+                  a4PlaceholderDiagrams()
+                    ? "border-main bg-main/15 text-main"
+                    : "border-line-light dark:border-line-dark text-ink-soft-light dark:text-ink-soft-dark bg-transparent",
+                ]}
+              >
+                {a4PlaceholderDiagrams() ? "إظهار المخططات" : "إخفاء المخططات (سريع)"}
+              </button>
               <button
                 type="button"
                 onClick={() => setA4Active(false)}

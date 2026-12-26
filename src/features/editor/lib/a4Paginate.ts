@@ -22,7 +22,7 @@ import type { Editor } from "@tiptap/core";
 import { addNovaCardNumbers } from "../tiptap/extensions/NovaCards";
 import { addNovaStepNumbers } from "../tiptap/extensions/NovaShapes";
 import { addNovaMath } from "../tiptap/extensions/NovaMath";
-import { renderDiagramToSvg, sectionColorOf } from "./diagram-renderer";
+import { renderDiagramPlaceholder, renderDiagramToSvgCached, sectionColorOf } from "./diagram-renderer";
 import {
   PAGE_BREAK_CSS,
   PAGED_PRINT_CSS_URL,
@@ -42,29 +42,28 @@ export type A4Break = {
   total: number;
 };
 
-// Rendering diagrams is the slowest part; the same code gives the same SVG.
-const svgCache = new Map<string, string>();
-
-async function renderDiagrams(root: ParentNode) {
+async function renderDiagrams(root: ParentNode, placeholder = false) {
   const els = root.querySelectorAll<HTMLElement>('[data-type="diagram"], [data-type="mermaid"]');
   for (const el of els) {
     const code = el.getAttribute("data-content") || el.textContent || "";
     if (!code.trim()) continue;
-    // Color follows the section heading, so it is part of the cache key.
     const accent = sectionColorOf(el);
-    const key = `${accent ?? ""}|${code}`;
-    let svg = svgCache.get(key);
-    if (svg === undefined) {
-      svg = await renderDiagramToSvg(code, true, accent); // same print mode as LecturePrint
-      svgCache.set(key, svg);
+    if (placeholder) {
+      const mhRaw = Number(el.getAttribute("data-max-height"));
+      const maxH = Number.isFinite(mhRaw) && mhRaw > 0 ? mhRaw : null;
+      el.innerHTML = await renderDiagramPlaceholder(code, true, accent, maxH);
+    } else {
+      el.innerHTML = await renderDiagramToSvgCached(code, true, accent);
     }
-    el.innerHTML = svg;
     el.classList.add("diagram-rendered");
   }
 }
 
 /** Runs Paged.js on the editor content and returns where every page ends. */
-export async function computeA4Breaks(editor: Editor): Promise<A4Break[] | null> {
+export async function computeA4Breaks(
+  editor: Editor,
+  options?: { placeholderDiagrams?: boolean },
+): Promise<A4Break[] | null> {
   const doc = editor.state.doc;
 
   // Same HTML the print page builds from the document.
@@ -89,7 +88,7 @@ export async function computeA4Breaks(editor: Editor): Promise<A4Break[] | null>
   fragment.appendChild(article);
 
   stampPageBreaks(fragment);
-  await renderDiagrams(fragment);
+  await renderDiagrams(fragment, Boolean(options?.placeholderDiagrams));
   await document.fonts?.ready; // wrong fonts = wrong line wrapping = wrong pages
 
   // Must be laid out (so not display:none) but never seen.

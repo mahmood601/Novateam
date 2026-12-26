@@ -10,7 +10,7 @@ import type { Editor } from "@tiptap/core";
 import { addNovaCardNumbers } from "../tiptap/extensions/NovaCards";
 import { addNovaStepNumbers } from "../tiptap/extensions/NovaShapes";
 import { addNovaMath } from "../tiptap/extensions/NovaMath";
-import { renderDiagramToSvg, sectionColorOf } from "./diagram-renderer";
+import { renderDiagramPlaceholder, renderDiagramToSvgCached, sectionColorOf } from "./diagram-renderer";
 import { buildFrontMatterHtml, buildTocFromContent } from "./printFrontMatter";
 import type { CoverData } from "./printFrontMatter";
 import {
@@ -28,6 +28,8 @@ export type A4PreviewMeta = {
   /** When set, the preview starts with the same cover + table of contents
    *  pages as the print. */
   cover?: CoverData & { doctorName: string };
+  /** When true, diagrams render as lightweight aspect-matched placeholders. */
+  placeholderDiagrams?: boolean;
 };
 
 export type A4PreviewHandle = {
@@ -35,23 +37,19 @@ export type A4PreviewHandle = {
   destroy: () => void;
 };
 
-// Rendering diagrams is the slowest part; the same code gives the same SVG.
-const svgCache = new Map<string, string>();
-
-async function renderDiagrams(root: ParentNode) {
+async function renderDiagrams(root: ParentNode, placeholder = false) {
   const els = root.querySelectorAll<HTMLElement>('[data-type="diagram"], [data-type="mermaid"]');
   for (const el of els) {
     const code = el.getAttribute("data-content") || el.textContent || "";
     if (!code.trim()) continue;
-    // Color follows the section heading, so it is part of the cache key.
     const accent = sectionColorOf(el);
-    const key = `${accent ?? ""}|${code}`;
-    let svg = svgCache.get(key);
-    if (svg === undefined) {
-      svg = await renderDiagramToSvg(code, true, accent); // same print mode as LecturePrint
-      svgCache.set(key, svg);
+    if (placeholder) {
+      const mhRaw = Number(el.getAttribute("data-max-height"));
+      const maxH = Number.isFinite(mhRaw) && mhRaw > 0 ? mhRaw : null;
+      el.innerHTML = await renderDiagramPlaceholder(code, true, accent, maxH);
+    } else {
+      el.innerHTML = await renderDiagramToSvgCached(code, true, accent);
     }
-    el.innerHTML = svg;
     el.classList.add("diagram-rendered");
   }
 }
@@ -127,7 +125,7 @@ export async function renderA4Pages(
   fragment.append(article);
 
   stampPageBreaks(fragment);
-  await renderDiagrams(fragment);
+  await renderDiagrams(fragment, Boolean(meta.placeholderDiagrams));
   await document.fonts?.ready; // wrong fonts = wrong wrapping = wrong pages
   if (isStale()) return null;
 
