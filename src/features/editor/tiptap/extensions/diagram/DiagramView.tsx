@@ -5,6 +5,7 @@ import {
   createEffect,
   onCleanup,
   Show,
+  untrack,
 } from "solid-js";
 import type { DiagramNodeViewProps } from "./types";
 import { renderDiagramToSvg } from "@/features/editor/lib/diagram-renderer";
@@ -359,15 +360,17 @@ createEffect(
       </Show>
 
       {/* Embedded Visual Mermaid Editor Modal */}
-      <MermaidEditorModal
-        open={isVisualOpen()}
-        initialCode={content()}
-        onSave={(newCode) => {
-          props.updateAttributes({ content: newCode });
-          setIsVisualOpen(false);
-        }}
-        onClose={() => setIsVisualOpen(false)}
-      />
+    <Show when={isVisualOpen()}>
+        <MermaidEditorModal
+          open={true}
+          initialCode={untrack(content)}
+          onSave={(newCode) => {
+            props.updateAttributes({ content: newCode });
+            setIsVisualOpen(false);
+          }}
+          onClose={() => setIsVisualOpen(false)}
+        />
+      </Show>
     </div>
   );
 };

@@ -200,6 +200,8 @@ export default function TiptapReviewEditor(props: {
   const [a4Busy, setA4Busy] = createSignal(false);
   const [a4Error, setA4Error] = createSignal(false);
   const [a4PlaceholderDiagrams, setA4PlaceholderDiagrams] = createSignal(false);
+  const [a4Progress, setA4Progress] = createSignal(0);
+  const [a4PagesBuilt, setA4PagesBuilt] = createSignal(0);
   let a4HostRef: HTMLDivElement | undefined; // visible preview container
   let a4Cleanup: (() => void) | undefined; // drops the Paged.js styles of the shown pages
   let a4Run = 0; // run id: older runs discard their result
@@ -218,6 +220,8 @@ export default function TiptapReviewEditor(props: {
     const caretBlock = editor.state.selection.$from.index(0);
     setA4Busy(true);
     setA4Error(false);
+    setA4Progress(0);
+    setA4PagesBuilt(0);
     try {
       const res = await renderA4Pages(
         editor,
@@ -225,6 +229,11 @@ export default function TiptapReviewEditor(props: {
           headerTitle: seasonName(),
           footerTitle: seasonName(),
           placeholderDiagrams: a4PlaceholderDiagrams(),
+          onProgress: (pct, built) => {
+            if (id !== a4Run) return;
+            setA4Progress(pct);
+            setA4PagesBuilt(built);
+          },
           cover: {
             subjectName: subjectInfo()?.name ?? "",
             subjectId: props.subjectId,
@@ -273,7 +282,9 @@ export default function TiptapReviewEditor(props: {
         return;
       }
 
-      runA4Preview(true);
+      untrack(() => {
+        void runA4Preview(true);
+      });
 
       return () => {
         a4Run++; // cancel any run in flight
@@ -1980,7 +1991,7 @@ export default function TiptapReviewEditor(props: {
                 {a4Error()
                   ? "A4 · تعذّر توليد المعاينة"
                   : a4Busy()
-                    ? "A4 · جارٍ توليد الصفحات…"
+                    ? `A4 · ${a4Progress()}%${a4PagesBuilt() > 0 ? ` (${a4PagesBuilt()} ص)` : ""}`
                     : "معاينة A4 · اضغط على أي فقرة للتعديل"}
               </span>
               <button

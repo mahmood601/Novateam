@@ -30,6 +30,8 @@ export type A4PreviewMeta = {
   cover?: CoverData & { doctorName: string };
   /** When true, diagrams render as lightweight aspect-matched placeholders. */
   placeholderDiagrams?: boolean;
+  /** Optional progress callback (0..100) for UI feedback on mobile. */
+  onProgress?: (pct: number, pagesBuilt: number, status: string) => void;
 };
 
 export type A4PreviewHandle = {
@@ -37,20 +39,30 @@ export type A4PreviewHandle = {
   destroy: () => void;
 };
 
-async function renderDiagrams(root: ParentNode, placeholder = false) {
-  const els = root.querySelectorAll<HTMLElement>('[data-type="diagram"], [data-type="mermaid"]');
-  for (const el of els) {
+async function renderDiagrams(
+  root: ParentNode,
+  placeholder = false,
+  onDiagramStep?: (done: number, total: number) => void,
+) {
+  const els = Array.from(
+    root.querySelectorAll<HTMLElement>('[data-type="diagram"], [data-type="mermaid"]'),
+  );
+  const total = els.length;
+  for (let idx = 0; idx < total; idx++) {
+    const el = els[idx];
     const code = el.getAttribute("data-content") || el.textContent || "";
-    if (!code.trim()) continue;
-    const accent = sectionColorOf(el);
-    if (placeholder) {
-      const mhRaw = Number(el.getAttribute("data-max-height"));
-      const maxH = Number.isFinite(mhRaw) && mhRaw > 0 ? mhRaw : null;
-      el.innerHTML = await renderDiagramPlaceholder(code, true, accent, maxH);
-    } else {
-      el.innerHTML = await renderDiagramToSvgCached(code, true, accent);
+    if (code.trim()) {
+      const accent = sectionColorOf(el);
+      if (placeholder) {
+        const mhRaw = Number(el.getAttribute("data-max-height"));
+        const maxH = Number.isFinite(mhRaw) && mhRaw > 0 ? mhRaw : null;
+        el.innerHTML = await renderDiagramPlaceholder(code, true, accent, maxH);
+      } else {
+        el.innerHTML = await renderDiagramToSvgCached(code, true, accent);
+      }
+      el.classList.add("diagram-rendered");
     }
-    el.classList.add("diagram-rendered");
+    onDiagramStep?.(idx + 1, total);
   }
 }
 
@@ -85,9 +97,15 @@ export async function renderA4Pages(
   meta: A4PreviewMeta,
   isStale: () => boolean,
 ): Promise<{ pages: HTMLElement; destroy: () => void } | null> {
+  const report = (pct: number, pagesBuilt: number, status: string) => {
+    if (!isStale()) meta.onProgress?.(Math.min(100, Math.max(0, Math.round(pct))), pagesBuilt, status);
+  };
+
+  report(10, 0, "تجهيز المحتوى...");
   let contentHtml = addNovaMath(addNovaStepNumbers(addNovaCardNumbers(editor.getHTML())));
   let tocRows = "";
   if (meta.cover) {
+    report(22, 0, "تجهيز الفهرس...");
     // Gives every H1 an id and builds the TOC rows (same as the print page).
     ({ html: contentHtml, tocRows } = buildTocFromContent(contentHtml));
   }
@@ -125,7 +143,11 @@ export async function renderA4Pages(
   fragment.append(article);
 
   stampPageBreaks(fragment);
-  await renderDiagrams(fragment, Boolean(meta.placeholderDiagrams));
+  report(30, 0, meta.placeholderDiagrams ? "تحضير أماكن المخططات..." : "رسم المخططات...");
+  await renderDiagrams(fragment, Boolean(meta.placeholderDiagrams), (done, total) => {
+    const pct = total > 0 ? 30 + (done / total) * 25 : 55;
+    report(pct, 0, `المخططات (${done}/${total})...`);
+  });
   await document.fonts?.ready; // wrong fonts = wrong wrapping = wrong pages
   if (isStale()) return null;
 
@@ -136,8 +158,16 @@ export async function renderA4Pages(
     "position:fixed;left:-20000px;top:0;visibility:hidden;pointer-events:none;";
   document.body.appendChild(host);
 
+  report(60, 0, "تحميل محرك الصفحات...");
   const { Previewer } = await import("pagedjs");
   const paged = new Previewer();
+  let pagesBuilt = 0;
+  paged.chunker?.on?.("page", () => {
+    if (isStale()) return;
+    pagesBuilt += 1;
+    const pct = Math.min(95, 65 + Math.round((pagesBuilt / (pagesBuilt + 3)) * 30));
+    report(pct, pagesBuilt, `تصفيح الصفحات (${pagesBuilt})...`);
+  });
   const destroy = () => {
     // Removes the <style> tags Paged.js injected into <head>.
     try {
@@ -160,6 +190,7 @@ export async function renderA4Pages(
       destroy();
       return null;
     }
+    report(100, flow.total, "جاهز");
     return { pages, destroy };
   } catch (err) {
     destroy();
