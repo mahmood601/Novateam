@@ -45,6 +45,8 @@ export default function App() {
     initShapeTheme(); // يطبّق شكل أشكال المحاضرات المحفوظ
     applyStoredFont(); // يطبّق خط التطبيق المخصص إن وُجد (لا يوقف باقي الإقلاع)
     void checkAndMigrateIfNeeded();
+    // Request persistent storage so mobile OSes are less likely to evict IndexedDB/localStorage.
+    void navigator.storage?.persist?.().catch(() => {});
 
     document.addEventListener("visibilitychange", handleVisibilityChange);
 

@@ -17,6 +17,7 @@ import {
   type Scope,
 } from "../lib/permissions";
 import { fetchMyGrants } from "../services/grants";
+import { toast } from "solid-sonner";
 
 type User = {
   id: string;
@@ -216,12 +217,19 @@ const login = async (provider: string) => {
 };
 
 
+  let isManualLogout = false;
+
   const logout = async () => {
+    isManualLogout = true;
     clearCachedUser();
     clearCachedGrants();
     setUser(null);
     setGrants([]);
-    await supabase.auth.signOut();
+    try {
+      await supabase.auth.signOut();
+    } finally {
+      isManualLogout = false;
+    }
   };
 
   const fetchUser = async (opts?: FetchUserOpts) => {
@@ -322,8 +330,27 @@ const login = async (provider: string) => {
 
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === "SIGNED_OUT") {
-        // The only moment we're allowed to forget the user.
-        clearCachedUser();
+        if (isManualLogout) {
+          clearCachedUser();
+          clearCachedGrants();
+          setUser(null);
+          setGrants([]);
+          return;
+        }
+        // Automatic SIGNED_OUT (e.g. refresh_token rotation race, wake-up blip, or offline).
+        // Preserve the cached offline identity so the user isn't booted mid-study.
+        const cached = readCachedUser();
+        if (cached) {
+          console.warn("Ignoring automatic SIGNED_OUT; preserving offline user cache.");
+          setUser(cached);
+          if (navigator.onLine) {
+            toast.warning("انتهت صلاحية الجلسة السحابية، يمكنك المتابعة أو إعادة تسجيل الدخول للمزامنة.", {
+              id: "auth-session-expired",
+              duration: 5000,
+            });
+          }
+          return;
+        }
         clearCachedGrants();
         setUser(null);
         setGrants([]);

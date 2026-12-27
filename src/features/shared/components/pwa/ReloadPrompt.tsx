@@ -1,5 +1,5 @@
 import type { Component } from "solid-js";
-import { createEffect, createSignal, Show } from "solid-js";
+import { createEffect, createSignal, onCleanup, Show } from "solid-js";
 import { useRegisterSW } from "virtual:pwa-register/solid";
 import { toast } from "solid-sonner";
 import { CircleCheck, RefreshCw, X } from "@lucide/solid";
@@ -9,6 +9,12 @@ import { CircleCheck, RefreshCw, X } from "@lucide/solid";
 const UPDATE_TOAST_ID = "sw-update";
 
 const ReloadPrompt: Component = () => {
+  let cleanupListeners: (() => void) | undefined;
+  onCleanup(() => {
+    cleanupListeners?.();
+    cleanupListeners = undefined;
+  });
+
   const {
     needRefresh: [needRefresh, setNeedRefresh],
     offlineReady: [offlineReady, setOfflineReady],
@@ -38,11 +44,20 @@ const ReloadPrompt: Component = () => {
         });
       };
 
-      document.addEventListener("visibilitychange", () => {
+      const onVisibilityChange = () => {
         if (document.visibilityState === "visible") checkForUpdate();
-      });
+      };
+
+      cleanupListeners?.();
+      document.addEventListener("visibilitychange", onVisibilityChange);
       window.addEventListener("online", checkForUpdate);
-      setInterval(checkForUpdate, 60 * 60 * 1000);
+      const intervalId = window.setInterval(checkForUpdate, 60 * 60 * 1000);
+
+      cleanupListeners = () => {
+        document.removeEventListener("visibilitychange", onVisibilityChange);
+        window.removeEventListener("online", checkForUpdate);
+        window.clearInterval(intervalId);
+      };
     },
     onRegisterError(error) {
       console.error("SW registration error", error);
