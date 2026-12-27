@@ -69,7 +69,7 @@ import {
 import { migrateLegacyDiagramNodes } from "../lib/migrateLegacyDiagramNodes";
 import "../styles/a4-preview.css";
 import "../styles/editor.css";
-import "../../../../public/print/paged-print.css";
+import "@/styles/lecture-shared.css";
 import { extensionsArr } from "../tiptap/extensions/extensionsArr";
 import ImageGripOverlay from "../tiptap/extensions/ImageGripOverlay";
 import {

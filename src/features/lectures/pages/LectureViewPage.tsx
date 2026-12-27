@@ -16,7 +16,7 @@ import { db } from "../../quizzes/services/local/indexeddb/db";
 import type { CachedSection } from "../../quizzes/types/cached-section";
 import type { LectureTocEntry } from "../lib/lectureContentHtml";
 import "../styles/lectureSearchHighlight.css";
-import "../../../../public/print/paged-print.css";
+import "@/styles/lecture-shared.css";
 import '../styles/lectureView.css'
 
 export default function LectureViewPage() {

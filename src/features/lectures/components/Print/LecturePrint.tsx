@@ -24,6 +24,7 @@ import {
   type CoverKind,
 } from "@/features/editor/lib/printFrontMatter";
 import { escapeHtml, sanitizeHtml } from "@/features/shared/lib/sanitizeHtml";
+import "@/styles/lecture-shared.css";
 
 interface Props {
   subjectName: string;

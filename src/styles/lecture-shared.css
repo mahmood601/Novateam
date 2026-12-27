@@ -1,0 +1,1672 @@
+/* =========================================================
+   Shared lecture content styles (bundled ONCE by Vite).
+   Extracted from public/print/paged-print.css so reading view,
+   editor, and Paged.js preview share the same rules without
+   shipping @page / cover / TOC rules in the main JS/CSS bundle.
+   ========================================================= */
+
+/* =========================================================
+   Nova color tokens — precomputed static hex only.
+   No color-mix() anywhere below: Paged.js does not resolve it
+   correctly during pagination/reflow (confirmed empirically).
+   Defined on bare [data-color], not scoped to a specific ancestor
+   class, so the same rule works in the live Tiptap editor
+   (.nova-tiptap-content) AND inside Paged.js print output
+   (.pagedjs_pages / .tiptap) without duplicating the token block.
+   ========================================================= */
+
+[data-color="rose"] {
+  --nova-color: #d00054;
+  --nova-base: #d00054; /* source hue for dark mode */
+  --nova-border: #a60043; /* 80% color / 20% black */
+  --nova-bg-strong: #d93376; /* 80% color / 20% white */
+  --nova-bg-light: #f1b3cc; /* 30% color / 70% white */
+  --nova-bg-tint: #fbebf1; /* 8% color / 92% white */
+  --nova-bg-tint-quiz: #fcf0f5; /* 6% color / 94% white */
+}
+[data-color="orange"] {
+  --nova-color: #ff9933;
+  --nova-base: #ff9933; /* source hue for dark mode */
+  --nova-border: #cc7a29;
+  --nova-bg-strong: #ffad5c;
+  --nova-bg-light: #ffe0c2;
+  --nova-bg-tint: #fff7ef;
+  --nova-bg-tint-quiz: #fff9f3;
+}
+[data-color="blue"] {
+  --nova-color: #3399ff;
+  --nova-base: #3399ff; /* source hue for dark mode */
+  --nova-border: #297acc;
+  --nova-bg-strong: #5cadff;
+  --nova-bg-light: #c2e0ff;
+  --nova-bg-tint: #eff7ff;
+  --nova-bg-tint-quiz: #f3f9ff;
+}
+[data-color="green"] {
+  --nova-color: #00b050;
+  --nova-base: #00b050; /* source hue for dark mode */
+  --nova-border: #008d40;
+  --nova-bg-strong: #33c073;
+  --nova-bg-light: #b3e7cb;
+  --nova-bg-tint: #ebf9f1;
+  --nova-bg-tint-quiz: #f0faf5;
+}
+[data-color="yellow"] {
+  --nova-color: #bf8f00;
+  --nova-base: #bf8f00; /* source hue for dark mode */
+  --nova-border: #997200;
+  --nova-bg-strong: #cca533;
+  --nova-bg-light: #ecddb3;
+  --nova-bg-tint: #faf6eb;
+  --nova-bg-tint-quiz: #fbf8f0;
+}
+[data-color="purple"] {
+  --nova-color: #cc00ff;
+  --nova-base: #cc00ff; /* source hue for dark mode */
+  --nova-border: #a300cc;
+  --nova-bg-strong: #d633ff;
+  --nova-bg-light: #f0b3ff;
+  --nova-bg-tint: #fbebff;
+  --nova-bg-tint-quiz: #fcf0ff;
+}
+[data-color="pink"] {
+  --nova-color: #ff3bff;
+  --nova-base: #ff3bff; /* source hue for dark mode */
+  --nova-border: #cc2fcc;
+  --nova-bg-strong: #ff62ff;
+  --nova-bg-light: #ffc4ff;
+  --nova-bg-tint: #ffefff;
+  --nova-bg-tint-quiz: #fff3ff;
+}
+
+/* =========================================================
+   Dark mode — lecture colors only (reading view + live editor).
+   No fixed colors: every shade is derived from the section's own hue
+   (--nova-base) mixed with the dark PALETTE tokens from colors.css
+   (--color-surface-dark, --color-ink-dark, --color-base-dark), so it
+   follows any palette customisation. Same --nova-* names, so every
+   component adapts automatically.
+   color-mix() is safe here because Paged.js print/A4 never matches
+   these selectors (they stay on white paper).
+   ========================================================= */
+.dark .lecture-content [data-color],
+.dark .nova-tiptap-content [data-color] {
+  --nova-color: color-mix(in srgb, var(--nova-base) 75%, var(--color-ink-dark));
+  --nova-border: color-mix(
+    in srgb,
+    var(--nova-base) 70%,
+    var(--color-base-dark)
+  );
+  --nova-bg-strong: color-mix(
+    in srgb,
+    var(--nova-base) 55%,
+    var(--color-surface-dark)
+  );
+  --nova-bg-light: color-mix(
+    in srgb,
+    var(--nova-base) 30%,
+    var(--color-surface-dark)
+  );
+  --nova-bg-tint: color-mix(
+    in srgb,
+    var(--nova-base) 14%,
+    var(--color-surface-dark)
+  );
+  --nova-bg-tint-quiz: color-mix(
+    in srgb,
+    var(--nova-base) 10%,
+    var(--color-surface-dark)
+  );
+}
+
+/* Headings / table header / code: text from the palette, not fixed. */
+.dark .lecture-content,
+.dark .nova-tiptap-content {
+  h1,
+  h2,
+  h6 {
+    color: var(--color-ink-dark) !important;
+  }
+
+  table th {
+    background-color: var(--nova-bg-strong);
+  }
+  table th p {
+    color: var(--color-ink-dark);
+  }
+
+  code {
+    background-color: color-mix(
+      in srgb,
+      var(--color-ink-dark) 10%,
+      transparent
+    );
+  }
+}
+
+/* Fixed colors stored in a lecture get a dark counterpart (see lib/darkColors.ts).
+   --dk-bg / --dk-fg are set per element at render time; active under .dark only. */
+.dark .lecture-content [data-dk-bg],
+.dark .nova-tiptap-content [data-dk-bg] {
+  background-color: var(--dk-bg) !important;
+}
+.dark .lecture-content [data-dk-fg],
+.dark .nova-tiptap-content [data-dk-fg] {
+  color: var(--dk-fg) !important;
+}
+
+/* Diagrams (Pele): colors come from the palette tokens + the section hues
+   (--pele-base-*, set inline by mermaid-renderer / diagram-renderer).
+   Live: no re-render needed when the theme changes. Print / A4 (.pele-print)
+   are never matched and always keep the light values. */
+
+/* Light mode: explicit values (transparent bg = sits on the page / card). */
+.lecture-content .pele:not(.pele-print),
+.nova-tiptap-content .pele:not(.pele-print) {
+  --pele-bg: #ffffff;
+  --pele-fg: #0f172a;
+  --pele-muted: #64748b;
+  --pele-line: #475569;
+  --pele-surface: #ffffff;
+  --pele-surface-alt: #f1f5f9;
+  --pele-border: #cbd5e1;
+}
+
+/* Dark mode: transparent bg (was white = light text on white, unreadable),
+   dark surfaces, and series hues kept vivid instead of washed-out pastel. */
+.dark .lecture-content .pele:not(.pele-print),
+.dark .nova-tiptap-content .pele:not(.pele-print) {
+  --pele-bg: transparent !important;
+  --pele-fg: var(--color-ink-dark) !important;
+  --pele-muted: var(--color-ink-muted-dark) !important;
+  --pele-line: var(--color-ink-soft-dark) !important;
+  --pele-surface: var(--color-surface-dark) !important;
+  --pele-surface-alt: var(--color-lighter-dark-2) !important;
+  --pele-border: var(--color-line-dark) !important;
+  --pele-accent: color-mix(
+    in srgb,
+    var(--pele-base-accent) 88%,
+    white
+  ) !important;
+  --pele-series-1: color-mix(in srgb, var(--pele-base-1) 88%, white) !important;
+  --pele-series-2: color-mix(in srgb, var(--pele-base-2) 88%, white) !important;
+  --pele-series-3: color-mix(in srgb, var(--pele-base-3) 88%, white) !important;
+  --pele-series-4: color-mix(in srgb, var(--pele-base-4) 88%, white) !important;
+  --pele-series-5: color-mix(in srgb, var(--pele-base-5) 88%, white) !important;
+  --pele-series-6: color-mix(in srgb, var(--pele-base-6) 88%, white) !important;
+  --pele-series-7: color-mix(in srgb, var(--pele-base-7) 88%, white) !important;
+  --pele-series-8: color-mix(in srgb, var(--pele-base-8) 88%, white) !important;
+}
+
+/* ---------- headings — dark background / white text (confirmed direction) ---------- */
+.pagedjs_pages {
+  h1 {
+    font-size: 16pt;
+  }
+
+  h2 {
+    font-size: 14pt;
+  }
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-size: 14pt;
+  }
+}
+
+/* الطباعة + معاينة A4 (Paged.js): الجدول يبقى جدولاً حقيقياً (display: table)
+   بعرض 100% وتوزيع الأعمدة من <colgroup> فقط.
+   ملاحظة: يبقى style="width: X%" المضمّن (tableWidth) فعالاً. */
+.print-area table,
+.pagedjs_page table,
+.lecture-body table {
+  display: table;
+  border-collapse: collapse;
+  table-layout: fixed;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0.5rem 0;
+  break-inside: auto;
+}
+
+/* تتغلب على حد الأعمدة المضمّن في HTML، دون تغيير عرض الجداول على الشاشة. */
+.print-area table,
+.pagedjs_page table {
+  min-width: 0 !important;
+}
+
+.print-area table tbody,
+.pagedjs_page table tbody {
+  width: 100%;
+}
+
+.lecture-content table td,
+.lecture-content table th,
+.nova-tiptap-content table td,
+.nova-tiptap-content table th,
+.lecture-body table td,
+.lecture-body table th,
+.print-area table td,
+.print-area table th {
+  border: 1px solid #000;
+  padding: 6px 10px;
+  vertical-align: middle;
+  box-sizing: border-box;
+  white-space: normal;
+}
+
+.lecture-body,
+.tiptap,
+.lecture-content,
+.pagedjs_page {
+  table {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    border-collapse: collapse;
+  }
+
+  table td,
+  table th {
+    border: 1px solid var(--nova-color);
+    padding: 6px 10px;
+    vertical-align: middle;
+    box-sizing: border-box;
+    position: relative;
+    text-align: center;
+  }
+
+  table th {
+    background-color: var(--nova-color);
+    font-weight: 600;
+    text-align: center;
+    p {
+      color: #fff;
+      font-family: "OoredooArabic-Heavy", sans-serif;
+    }
+  }
+
+  .selectedCell:after {
+    background: var(--gray-2);
+    content: "";
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    pointer-events: none;
+    position: absolute;
+    z-index: 2;
+  }
+
+  .column-resize-handle {
+    background-color: var(--purple);
+    bottom: -2px;
+    pointer-events: none;
+    position: absolute;
+    right: -2px;
+    top: 0;
+    width: 4px;
+  }
+}
+.pagedjs_pages,
+.tiptap {
+  font-family:
+    "Hacen Tunisia", "Inter", "OoredooArabic-Heavy", "NovaHeading", sans-serif;
+}
+
+/* Override Tailwind @layer base font-family without blocking font inheritance
+   from inline TextStyle spans (e.g. <span style="font-family: ..."><strong>). */
+.pagedjs_pages :not(:where(.katex, .katex *, code, pre, pre *)),
+.tiptap :not(:where(.katex, .katex *, code, pre, pre *)) {
+  font-family: inherit;
+}
+.dark .lecture-content blockquote,
+.dark tiptap blockquote p,
+.dark .nova-tiptap-content blockquote {
+  background: color-mix(
+    in srgb,
+    var(--nova-base, var(--color-main, #b118d7)) 14%,
+    var(--color-surface-dark, #1b243a)
+  );
+  color: white;
+  box-shadow: inset 0 0 0 1px
+    color-mix(
+      in srgb,
+      var(--nova-color, var(--color-main, #b118d7)) 22%,
+      transparent
+    );
+}
+
+.tiptap,
+.lecture-content {
+  h1 {
+    font-size: 1.5em;
+    font-weight: 700;
+    text-align: center;
+  }
+  h2 {
+    font-size: 1.3em;
+    font-weight: 700;
+    border-left: none;
+    border-right: none;
+    text-align: center;
+  }
+  h3 {
+    font-size: 1.1em;
+    font-weight: 600;
+    border-top: none;
+    border-right: none;
+    border-left: none;
+    text-align: center;
+    color: var(--nova-color);
+    background: var(--nova-bg-light);
+  }
+  h4,
+  h5,
+  h6 {
+    font-size: 1em;
+    font-weight: 600;
+    opacity: 0.9;
+    background: var(--nova-bg-light);
+  }
+}
+
+.pagedjs_pages,
+.tiptap,
+.lecture-content {
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    text-align: right;
+    font-family: "NovaHeading";
+    padding: 0.3em;
+    color: #000;
+    border: 5px solid var(--nova-bg-strong);
+    background-color: var(--nova-bg-light);
+    margin-top: 0.7em;
+    margin-bottom: 0.1em;
+    break-after: avoid;
+  }
+  h1 {
+    font-weight: 700;
+    text-align: center;
+  }
+  h2 {
+    font-weight: 700;
+    border-left: none;
+    border-right: none;
+    text-align: center;
+  }
+  h3 {
+    font-weight: 600;
+    border-top: none;
+    border-right: none;
+    border-left: none;
+    text-align: center;
+    color: var(--nova-color);
+    background: var(--nova-bg-light);
+  }
+  h4,
+  h5,
+  h6 {
+    font-weight: 600;
+    opacity: 0.9;
+    background: var(--nova-bg-light);
+    padding: 0.1em;
+  }
+
+  h4 {
+    border-top: none;
+    border-bottom: none;
+    color: var(--nova-color) !important;
+    text-align: center;
+  }
+  h5 {
+    border-top: none;
+    border-bottom: none;
+    border-left: none;
+    color: var(--nova-color) !important;
+  }
+  h6 {
+    border-top: none;
+    border-bottom: none;
+    border-left: none;
+    border-right-width: 2px;
+    color: black !important;
+  }
+
+  /* ---------- الاقتباسات ---------- */
+  blockquote {
+    border-right: 4px solid var(--nova-color, #999);
+    padding-right: 1em;
+    margin-right: 0;
+    direction: rtl;
+    color: var(--nova-ink, #1a1a1a);
+    line-height: 1.8;
+    box-shadow: inset 0 0 0 1px
+      color-mix(in srgb, var(--nova-color, #8b5cf6) 12%, transparent);
+  }
+
+  blockquote p {
+    margin-block: 0.25rem;
+  }
+
+  blockquote p:first-child {
+    margin-block-start: 0;
+  }
+
+  blockquote p:last-child {
+    margin-block-end: 0;
+  }
+
+  /* ---------- الكود ---------- */
+  code {
+    font-family: "Fira Code", "Cascadia Code", monospace;
+    direction: ltr;
+    unicode-bidi: embed;
+    background-color: rgba(0, 0, 0, 0.05);
+    border-radius: 4px;
+    padding: 0.1em 0.4em;
+  }
+  .highlight {
+    padding: 0.1em 0.4em;
+    border-radius: 4px;
+    box-decoration-break: clone;
+    background-color: var(--nova-bg-light, #fef08a);
+    color: inherit;
+  }
+
+  .mermaid-rendered {
+    text-align: center;
+    width: 100%;
+    display: flex;
+    justify-content: center;
+    /* HTML labels */
+    .label-container,
+    .node label,
+    .node-0 {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      text-align: center !important;
+    }
+
+    /* SVG text inside nodes */
+    svg text {
+      text-anchor: middle;
+      dominant-baseline: middle;
+    }
+
+    /* بعض إصدارات Mermaid تستخدم foreignObject */
+    foreignObject {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+    }
+  }
+
+  /* Prevent large images from overflowing the page.
+     IMPORTANT: do NOT set `width: auto` here. Tiptap's resize stores the
+     size as width/height HTML attributes on <img>; any author CSS `width`
+     (even `auto`) overrides those attributes, which is why resizing
+     worked in the editor but was ignored in the Paged.js preview.
+     `height: auto` is also avoided for the same reason - it would fight
+     the height attribute. max-width/max-height only clamp oversize images. */
+  .lecture-body img,
+  .pagedjs_page img {
+    max-width: 100%;
+    max-height: 23cm; /* Leaves room for headers & footers */
+    object-fit: contain; /* لتجنّب تشويه أو إعادة تحجيم ثقيلة للصور عند الطباعة */
+  }
+
+  .lecture-body svg {
+    max-height: 23cm !important;
+  }
+
+  pre {
+    border-right: 4px solid var(--nova-color, #999);
+    border-radius: 6px;
+    direction: ltr;
+    text-align: left;
+  }
+
+  /* ---------- القوائم ---------- */
+  ul li::marker,
+  ol li::marker {
+    color: var(--nova-color);
+  }
+
+  /* Table Kit styling — driven by the active --color-main / --color-* theme */
+  .tableWrapper {
+    width: 100%;
+    overflow-x: auto;
+  }
+
+  ul,
+  ol {
+    padding-inline-start: 1.5rem;
+    margin: 0.25rem 0;
+  }
+
+  ul {
+    list-style-type: disc;
+  }
+
+  ol {
+    list-style-type: decimal;
+  }
+
+  li {
+    margin: 0.15rem 0;
+  }
+
+  li p {
+    margin: 0;
+  }
+
+  /* Nested lists (via the indent/outdent toolbar buttons) cycle marker
+   style per depth, same convention Word/Google Docs use so levels stay
+   visually distinguishable from one another. */
+  ul ul {
+    list-style-type: circle;
+  }
+
+  ul ul ul {
+    list-style-type: square;
+  }
+
+  ol ol {
+    list-style-type: lower-alpha;
+  }
+
+  ol ol ol {
+    list-style-type: lower-roman;
+  }
+
+  &.resize-cursor {
+    cursor: ew-resize;
+    cursor: col-resize;
+  }
+
+  img {
+    display: block;
+  }
+
+  .image-caption {
+    text-align: center;
+    font-size: 0.9em;
+    color: var(--nova-color) !important;
+    margin-top: 0.5em;
+    width: 100%;
+  }
+
+  .image-with-caption {
+    width: fit-content;
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    align-self: center;
+  }
+
+  [data-resize-container] {
+    flex-direction: column;
+  }
+
+  [data-resize-handle] {
+    position: absolute;
+    background: rgba(0, 0, 0, 0.5);
+    border: 1px solid rgba(255, 255, 255, 0.8);
+    border-radius: 2px;
+    z-index: 10;
+
+    &:hover {
+      background: rgba(0, 0, 0, 0.8);
+    }
+
+    /* Corner handles */
+    &[data-resize-handle="top-left"],
+    &[data-resize-handle="top-right"],
+    &[data-resize-handle="bottom-left"],
+    &[data-resize-handle="bottom-right"] {
+      width: 8px;
+      height: 8px;
+    }
+
+    &[data-resize-handle="top-left"] {
+      top: -4px;
+      left: -4px;
+      cursor: nwse-resize;
+    }
+
+    &[data-resize-handle="top-right"] {
+      top: -4px;
+      right: -4px;
+      cursor: nesw-resize;
+    }
+
+    &[data-resize-handle="bottom-left"] {
+      bottom: -4px;
+      left: -4px;
+      cursor: nesw-resize;
+    }
+
+    &[data-resize-handle="bottom-right"] {
+      bottom: -4px;
+      right: -4px;
+      cursor: nwse-resize;
+    }
+
+    /* Edge handles */
+    &[data-resize-handle="top"],
+    &[data-resize-handle="bottom"] {
+      height: 6px;
+      left: 8px;
+      right: 8px;
+    }
+
+    &[data-resize-handle="top"] {
+      top: -3px;
+      cursor: ns-resize;
+    }
+
+    &[data-resize-handle="bottom"] {
+      bottom: -3px;
+      cursor: ns-resize;
+    }
+
+    &[data-resize-handle="left"],
+    &[data-resize-handle="right"] {
+      width: 6px;
+      top: 8px;
+      bottom: 8px;
+    }
+
+    &[data-resize-handle="left"] {
+      left: -3px;
+      cursor: ew-resize;
+    }
+
+    &[data-resize-handle="right"] {
+      right: -3px;
+      cursor: ew-resize;
+    }
+  }
+
+  [data-resize-state="true"] [data-resize-wrapper] {
+    outline: 1px solid rgba(0, 0, 0, 0.25);
+    border-radius: 0.125rem;
+  }
+
+  /* ---------- Image gallery ----------
+     The gallery only ARRANGES its images (wrap, centre, gap). It never sizes
+     them: each image keeps its own width, set in the editor as a % of the
+     gallery's width (`widthPct`). Images with no width yet get the default
+     below, so a freshly added image is never "huge".
+     Children: editor node view (.nova-img), plain <img>, captioned wrapper. */
+  .nova-image-gallery {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-evenly;
+    align-items: center;
+    gap: 12px;
+    margin: 8px 0;
+  }
+  .nova-image-gallery > .nova-img,
+  .nova-image-gallery > img,
+  .nova-image-gallery > .image-with-caption {
+    flex: 0 0 auto;
+    box-sizing: border-box;
+    max-width: 100%;
+    margin: 0 !important; /* left/right/centre margins are meaningless in a flex row */
+  }
+  /* default size when the image has no width of its own (!important: it must
+     also beat the old pixel size and the inline "fit-content" of an aligned image) */
+  .nova-image-gallery > .nova-img:not([data-width-pct]),
+  .nova-image-gallery > img:not([data-width-pct]),
+  .nova-image-gallery > .image-with-caption:not([data-width-pct]) {
+    width: 32% !important;
+  }
+  /* the image fills its own box (the box carries the width) */
+  .nova-image-gallery > .nova-img > img,
+  .nova-image-gallery > .image-with-caption img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  .nova-image-gallery > img {
+    display: block;
+    height: auto;
+  }
+}
+
+.tiptap {
+  .nova-image-gallery {
+    background: #ddd;
+  }
+}
+
+/* ---------- placeholder الكويز خارج نطاق .callout (NovaQuiz atom node) ---------- */
+.nova-quiz-placeholder[data-color] {
+  border: 2px dashed var(--nova-color);
+  color: var(--nova-color);
+  border-radius: 4px;
+  padding: 0.75em 1em;
+  margin: 0.75em 0;
+  font-weight: bold;
+  text-align: center;
+}
+
+/* Admonitions — Design 3 (Minimal Editorial + rounded corners + soft tint) */
+.nova-note {
+  --callout-color: #64748b;
+  --callout-bg: #f1f5f9;
+
+  break-inside: avoid;
+  position: relative;
+  margin: 1rem 0;
+  padding: 0.9rem 1.2rem 0.9rem 1.1rem;
+  border-radius: 0.65rem;
+  border: 0;
+  border-right: 4px solid var(--callout-color);
+  background-color: var(--callout-bg);
+  ul li::marker,
+  ol li::marker {
+    color: var(--callout-color);
+  }
+}
+
+/* Header */
+.nova-note-header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.45rem;
+  font-weight: 700;
+  font-size: 0.95rem;
+  letter-spacing: 0.01em;
+  color: var(--callout-color);
+  user-select: none;
+  line-height: 1.3;
+}
+
+.nova-note-title {
+  text-transform: capitalize;
+  font-family: "OoredooArabic-Heavy", sans-serif;
+}
+
+/* Icon — direct background-image (fast & reliable in print and iOS) */
+.nova-note-icon {
+  flex-shrink: 0;
+  width: 1.1rem;
+  height: 1.1rem;
+  display: inline-block;
+  background-color: transparent;
+  background-image: var(--icon-url);
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: contain;
+}
+
+/* Content cleanup */
+.nova-note p:last-child {
+  margin-bottom: 0;
+}
+.nova-note > :first-child {
+  margin-top: 0;
+}
+
+/* ========== Static tint color mapping (Paged.js & print friendly) ========== */
+
+/* Note — يتبع لون القسم الحالي تلقائياً */
+.nova-note[data-type="note"] {
+  --callout-color: var(--nova-color, #64748b);
+  --callout-bg: var(--nova-bg-tint, #f1f5f9);
+}
+.nova-note[data-type="note"] .nova-note-icon {
+  --icon-url: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23475569' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z'/%3E%3Cpath d='m15 5 4 4'/%3E%3C/svg%3E");
+}
+.nova-note[data-type="note"][data-color="rose"] .nova-note-icon,
+[data-color="rose"] .nova-note[data-type="note"] .nova-note-icon {
+  --icon-url: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23d00054' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z'/%3E%3Cpath d='m15 5 4 4'/%3E%3C/svg%3E");
+}
+.nova-note[data-type="note"][data-color="orange"] .nova-note-icon,
+[data-color="orange"] .nova-note[data-type="note"] .nova-note-icon {
+  --icon-url: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ff9933' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z'/%3E%3Cpath d='m15 5 4 4'/%3E%3C/svg%3E");
+}
+.nova-note[data-type="note"][data-color="blue"] .nova-note-icon,
+[data-color="blue"] .nova-note[data-type="note"] .nova-note-icon {
+  --icon-url: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%233399ff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z'/%3E%3Cpath d='m15 5 4 4'/%3E%3C/svg%3E");
+}
+.nova-note[data-type="note"][data-color="green"] .nova-note-icon,
+[data-color="green"] .nova-note[data-type="note"] .nova-note-icon {
+  --icon-url: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2300b050' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z'/%3E%3Cpath d='m15 5 4 4'/%3E%3C/svg%3E");
+}
+.nova-note[data-type="note"][data-color="yellow"] .nova-note-icon,
+[data-color="yellow"] .nova-note[data-type="note"] .nova-note-icon {
+  --icon-url: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23bf8f00' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z'/%3E%3Cpath d='m15 5 4 4'/%3E%3C/svg%3E");
+}
+.nova-note[data-type="note"][data-color="purple"] .nova-note-icon,
+[data-color="purple"] .nova-note[data-type="note"] .nova-note-icon {
+  --icon-url: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23cc00ff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z'/%3E%3Cpath d='m15 5 4 4'/%3E%3C/svg%3E");
+}
+.nova-note[data-type="note"][data-color="pink"] .nova-note-icon,
+[data-color="pink"] .nova-note[data-type="note"] .nova-note-icon {
+  --icon-url: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ff3bff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z'/%3E%3Cpath d='m15 5 4 4'/%3E%3C/svg%3E");
+}
+
+/* Tip → Green */
+.nova-note[data-type="tip"] {
+  --callout-color: #16a34a;
+  --callout-bg: #eefbf3;
+}
+.nova-note[data-type="tip"] .nova-note-icon {
+  --icon-url: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2316a34a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 14c.2-1 .7-1.7 1.5-2.5 1-1 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5'/%3E%3Cpath d='M9 18h6'/%3E%3Cpath d='M10 22h4'/%3E%3C/svg%3E");
+}
+
+/* Warning → Orange / Amber */
+.nova-note[data-type="warning"] {
+  --callout-color: #d97706;
+  --callout-bg: #fff8eb;
+}
+.nova-note[data-type="warning"] .nova-note-icon {
+  --icon-url: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23d97706' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z'/%3E%3Cpath d='M12 9v4'/%3E%3Cpath d='M12 17h.01'/%3E%3C/svg%3E");
+}
+
+/* Danger → Red */
+.nova-note[data-type="danger"] {
+  --callout-color: #dc2626;
+  --callout-bg: #fef2f2;
+}
+.nova-note[data-type="danger"] .nova-note-icon {
+  --icon-url: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23dc2626' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='m15 9-6 6'/%3E%3Cpath d='m9 9 6 6'/%3E%3C/svg%3E");
+}
+
+/* Info → Cyan / Sky */
+.nova-note[data-type="info"] {
+  --callout-color: #0891b2;
+  --callout-bg: #ecfeff;
+}
+.nova-note[data-type="info"] .nova-note-icon {
+  --icon-url: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230891b2' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M12 16v-4'/%3E%3Cpath d='M12 8h.01'/%3E%3C/svg%3E");
+}
+
+/* Important → Violet / Purple */
+.nova-note[data-type="important"] {
+  --callout-color: #9333ea;
+  --callout-bg: #f6f0ff;
+}
+.nova-note[data-type="important"] .nova-note-icon {
+  --icon-url: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239333ea' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolygon points='12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2'/%3E%3C/svg%3E");
+}
+
+/* Dark mode adjustments */
+.dark {
+  .nova-note[data-type="note"] {
+    --callout-bg: var(--nova-bg-tint, #1f2937);
+  }
+  .nova-note[data-type="tip"] {
+    --callout-bg: rgba(34, 197, 94, 0.14);
+  }
+  .nova-note[data-type="warning"] {
+    --callout-bg: rgba(245, 158, 11, 0.14);
+  }
+  .nova-note[data-type="danger"] {
+    --callout-bg: rgba(239, 68, 68, 0.14);
+  }
+  .nova-note[data-type="info"] {
+    --callout-bg: rgba(6, 182, 212, 0.14);
+  }
+  .nova-note[data-type="important"] {
+    --callout-bg: rgba(168, 85, 247, 0.14);
+  }
+}
+
+/* أضف هذا لملف الستايلات الخاص بالمحرر (نفس مكان .nova-note,
+   .nova-image-gallery إلخ — على الأغلب lectureView.css أو ستايل
+   TiptapReviewEditor). */
+
+/* Base — تنطبق بكل مكان (المحرر، المعاينة، المطبوع): مجرد reset بسيط،
+   الشكل الفعلي (خلفية، padding...) كله جاي من inline style الصندوق
+   نفسه. */
+.nova-box {
+  display: block; /* يتلغى تلقائياً إذا الصندوق نفسه display:flex عبر inline style */
+  border-radius: 0.65rem;
+  break-inside: avoid;
+}
+
+/* ---------- Mermaid in print ----------
+   The generic ".lecture-body svg { width: auto }" rule above overrides
+   Mermaid's own width="100%", which can collapse diagrams to a tiny default
+   size. Restore full width; Mermaid's inline max-width still stops a diagram
+   from being scaled UP beyond its natural size. */
+.lecture-body .mermaid-rendered svg {
+  width: 100% !important;
+  height: auto !important;
+  max-height: 23cm !important;
+}
+
+.lecture-body .mermaid-rendered {
+  break-inside: avoid;
+}
+
+img[data-align="center"],
+.image-with-caption[data-align="center"] {
+  margin-left: auto;
+  margin-right: auto;
+}
+
+img[data-align="left"],
+.image-with-caption[data-align="left"] {
+  margin-left: 0;
+  margin-right: auto;
+}
+
+img[data-align="right"],
+.image-with-caption[data-align="right"] {
+  margin-left: auto;
+  margin-right: 0;
+}
+
+.image-with-caption {
+  display: flex;
+  width: fit-content;
+  flex-direction: column;
+  align-items: center;
+}
+
+[data-resize-container][data-align="center"] {
+  justify-content: center;
+}
+[data-resize-container][data-align="left"] {
+  justify-content: flex-start;
+}
+[data-resize-container][data-align="right"] {
+  justify-content: flex-end;
+}
+
+.tiptap td ul,
+.tiptap td ol,
+.tiptap th ul,
+.tiptap th ol,
+.lecture-body td ul,
+.lecture-body td ol,
+.lecture-body th ul,
+.lecture-body th ol,
+.lecture-content td ul,
+.lecture-content td ol,
+.lecture-content th ul,
+.lecture-content th ol,
+.pagedjs_page td ul,
+.pagedjs_page td ol,
+.pagedjs_page th ul,
+.pagedjs_page th ol {
+  list-style-position: inside;
+  padding-inline-start: 0;
+}
+
+.tiptap td li > p,
+.lecture-body td li > p,
+.lecture-body th li > p,
+.lecture-content td li > p,
+.lecture-content th li > p,
+.pagedjs_page td li > p,
+.pagedjs_page th li > p {
+  display: inline;
+  width: 100%;
+}
+/* ---------- Table pagination ----------
+   A long table may continue on the next page, but only BETWEEN rows:
+   a row (and its cells) is never cut in half.
+   Paged.js cannot fragment content inside an element whose overflow is not
+   visible, so the horizontal-scroll wrapper (needed only on screen) is
+   neutralised inside the paged output. */
+.pagedjs_pages .tableWrapper,
+.pagedjs_page .tableWrapper,
+.lecture-body .tableWrapper {
+  overflow: visible !important;
+  break-inside: auto;
+}
+
+.pagedjs_pages table,
+.pagedjs_page table,
+.lecture-body table {
+  break-inside: auto;
+}
+
+.pagedjs_pages tr,
+.pagedjs_pages td,
+.pagedjs_pages th,
+.pagedjs_page tr,
+.pagedjs_page td,
+.pagedjs_page th,
+.lecture-body tr,
+.lecture-body td,
+.lecture-body th {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+/* =========================================================
+   Nova shapes: cards   (:::cards cols=N Title)
+   ---------------------------------------------------------
+   The document stores only meaning (title, cols, a bullet list).
+   Everything below is looks, so a theme can change it without
+   touching any lecture.
+
+   Colors: reuses the per-section tokens defined above on
+   [data-color] (--nova-color, --nova-border, --nova-bg-light,
+   --nova-bg-tint). Static hex only, no color-mix(), because
+   Paged.js does not resolve it during pagination.
+
+   Themes: set data-shape-theme on <html> (or any ancestor):
+     (none)  circle badge        — default
+     bignum  large number, white card, strong border
+     square  sharp corners, side bar, light shadow
+   ========================================================= */
+
+.nova-cards {
+  --cards-cols: 2;
+  /* Fallback slate palette for content before the first H1, which
+     has no data-color yet. */
+  --shape-accent: var(--nova-color, #64748b);
+  --shape-bar: var(--nova-border, #475569);
+  --shape-tint: var(--nova-bg-tint, #f1f5f9);
+  --shape-edge: var(--nova-bg-light, #cbd5e1);
+  /* The two values that dark mode / print / themes swap: */
+  --shape-card-bg: var(--shape-tint);
+  --shape-ink: inherit;
+  margin: 1.25rem 0;
+  text-align: center;
+}
+.nova-cards[data-cols="1"] {
+  --cards-cols: 1;
+}
+.nova-cards[data-cols="2"] {
+  --cards-cols: 2;
+}
+.nova-cards[data-cols="3"] {
+  --cards-cols: 3;
+}
+
+/* Title bar: drawn from the data-title attribute, so no extra element
+   exists in the document. */
+.nova-cards::before {
+  content: attr(data-title);
+  display: block;
+  padding: 0.45rem 0.9rem;
+  border-radius: 0.4rem;
+  background: var(--shape-bar);
+  color: #fff;
+  font-family: "OoredooArabic-Heavy", sans-serif;
+  font-size: 0.95rem;
+  line-height: 1.4;
+  break-after: avoid;
+}
+.nova-cards:not([data-title])::before {
+  display: none;
+}
+
+/* `div.nova-cards > ul` is deliberately more specific than the
+   `.tiptap ul` rules in editor.css, so the list loses its bullets and
+   indent here regardless of stylesheet order. */
+div.nova-cards > ul {
+  display: grid;
+  grid-template-columns: repeat(var(--cards-cols), minmax(0, 1fr));
+  gap: 0.95rem 0.7rem; /* a little extra row gap for the badge */
+  margin: 0.95rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+div.nova-cards:not([data-cols="1"]):not([data-cols="3"])
+  > ul
+  > li:last-child:nth-child(odd),
+div.nova-cards[data-cols="3"] > ul > li:last-child:nth-child(3n + 1) {
+  grid-column: 1 / -1;
+}
+
+div.nova-cards > ul > li {
+  position: relative;
+  display: flex;
+  flex: 1 1 calc((100% - (var(--cards-cols) - 1) * 0.7rem) / var(--cards-cols));
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  min-height: 3rem;
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--shape-edge);
+  border-radius: 0.7rem;
+  background: var(--shape-card-bg);
+  color: var(--shape-ink);
+  break-inside: avoid;
+}
+div.nova-cards > ul > li > p {
+  margin: 0;
+}
+
+/* Number badge. inset-inline-start = the RIGHT corner in RTL, which
+   matches the Word samples. */
+div.nova-cards > ul > li::before {
+  content: attr(data-card-number);
+  position: absolute;
+  inset-block-start: -0.55rem;
+  inset-inline-start: -0.45rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  background: var(--shape-accent);
+  color: #fff;
+  font: 700 0.8rem/1 sans-serif;
+}
+
+/* The live editor renders directly from ProseMirror and has no stamped
+   attributes. Generated lecture/Paged.js HTML uses data-card-number. */
+.tiptap div.nova-cards > ul {
+  counter-reset: nova-card;
+}
+.tiptap div.nova-cards > ul > li {
+  counter-increment: nova-card;
+}
+.tiptap div.nova-cards > ul > li::before {
+  content: counter(nova-card);
+}
+
+div.nova-cards > ul > li::marker {
+  content: "";
+  font-size: 0;
+}
+
+/* ---------- theme: bignum ---------- */
+[data-shape-theme="bignum"] .nova-cards,
+[data-shape-theme="cycle"] .nova-cards[data-shape-variant="bignum"] {
+  --shape-card-bg: #fff;
+}
+[data-shape-theme="bignum"] div.nova-cards > ul > li,
+[data-shape-theme="cycle"]
+  div.nova-cards[data-shape-variant="bignum"]
+  > ul
+  > li {
+  border: 1px solid var(--shape-edge);
+  border-top: 3px solid var(--shape-accent);
+  border-radius: 0.75rem;
+  padding-inline-start: 2.8rem;
+  padding-inline-end: 1rem;
+  overflow: hidden;
+}
+[data-shape-theme="bignum"] div.nova-cards > ul > li::before,
+[data-shape-theme="cycle"]
+  div.nova-cards[data-shape-variant="bignum"]
+  > ul
+  > li::before {
+  inset-block-start: 50%;
+  inset-inline-start: 0.7rem;
+  transform: translateY(-50%);
+  width: auto;
+  height: auto;
+  border-radius: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--shape-accent);
+  font-size: 2.2rem;
+  font-weight: 800;
+  line-height: 1;
+  pointer-events: none;
+  font-family: "Rubik";
+}
+
+/* ---------- theme: square ---------- */
+[data-shape-theme="square"] .nova-cards,
+[data-shape-theme="cycle"] .nova-cards[data-shape-variant="square"] {
+  --shape-card-bg: #f7f7f8;
+}
+[data-shape-theme="square"] div.nova-cards > ul > li,
+[data-shape-theme="cycle"]
+  div.nova-cards[data-shape-variant="square"]
+  > ul
+  > li {
+  border: 0;
+  border-inline-start: 3px solid var(--shape-accent);
+  border-radius: 0;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+}
+[data-shape-theme="square"] div.nova-cards > ul > li::before,
+[data-shape-theme="cycle"]
+  div.nova-cards[data-shape-variant="square"]
+  > ul
+  > li::before {
+  border-radius: 0.25rem;
+}
+
+/* Reading view on a phone: one column. Scoped to .lecture-content on
+   purpose, so the A4 preview and the print output keep their columns
+   even when the phone's screen is narrow. */
+@media (max-width: 520px) {
+  .lecture-content .nova-cards {
+    --cards-cols: 1;
+  }
+}
+
+/* Dark mode (reader + live editor). Only swaps two variables. */
+.dark .lecture-content .nova-cards,
+.dark .nova-tiptap-content .nova-cards {
+  --shape-card-bg: var(--color-lighter-dark-1, #1f2937);
+  --shape-ink: var(--color-main-light, #f1f5f9);
+}
+
+/* Print and A4 preview always sit on white paper, even in dark mode.
+   These must stay AFTER the dark block above (same specificity, the
+   later rule wins), and each theme re-states its own card color. */
+.lecture-body .nova-cards,
+.pagedjs_pages .nova-cards {
+  --shape-card-bg: var(--shape-tint);
+  --shape-ink: #1a1a1a;
+}
+[data-shape-theme="bignum"] .lecture-body .nova-cards,
+[data-shape-theme="bignum"] .pagedjs_pages .nova-cards,
+[data-shape-theme="cycle"]
+  .lecture-body
+  .nova-cards[data-shape-variant="bignum"],
+[data-shape-theme="cycle"]
+  .pagedjs_pages
+  .nova-cards[data-shape-variant="bignum"] {
+  --shape-card-bg: #fff;
+}
+[data-shape-theme="square"] .lecture-body .nova-cards,
+[data-shape-theme="square"] .pagedjs_pages .nova-cards,
+[data-shape-theme="cycle"]
+  .lecture-body
+  .nova-cards[data-shape-variant="square"],
+[data-shape-theme="cycle"]
+  .pagedjs_pages
+  .nova-cards[data-shape-variant="square"] {
+  --shape-card-bg: #f7f7f8;
+}
+
+/* ---------- Nova shape blocks ---------- */
+.nova-steps,
+.nova-compare,
+.nova-chips,
+.nova-case,
+.nova-summary {
+  --shape-accent: var(--nova-color, #64748b);
+  --shape-tint: var(--nova-bg-tint, #f8fafc);
+  --shape-ink: var(--nova-ink, #1a1a1a);
+  color: var(--shape-ink);
+  margin: 1.25rem 0;
+  break-inside: avoid;
+}
+
+.nova-steps,
+.nova-compare,
+.nova-case,
+.nova-summary {
+  border: 1px solid var(--shape-accent);
+  border-radius: 0.65rem;
+  padding: 1rem 1.15rem;
+  background: var(--shape-card-bg, #fff);
+}
+
+.nova-steps::before,
+.nova-compare::before,
+.nova-chips::before,
+.nova-case::before,
+.nova-summary::before {
+  display: block;
+  color: var(--shape-accent);
+  font-family: "OoredooArabic-Heavy", sans-serif;
+  font-weight: 700;
+  margin-bottom: 0.3rem;
+}
+
+.nova-steps[data-title]::before {
+  content: attr(data-title);
+}
+.nova-compare[data-title]::before {
+  content: attr(data-title);
+}
+.nova-chips[data-title]::before {
+  content: attr(data-title);
+}
+.nova-case[data-title]::before {
+  content: attr(data-title);
+}
+.nova-summary[data-title]::before {
+  content: attr(data-title);
+}
+
+/* Steps: Claude may write "- " or "1." lines, so both <ul> and <ol> are
+   styled. The numbers always come from the CSS counter, never from the text. */
+.nova-steps > ul,
+.nova-steps > ol {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.nova-steps > ul > li,
+.nova-steps > ol > li {
+  position: relative;
+  margin: 0 0 0.45rem;
+  padding: 0.2rem 0 0.2rem 0;
+  padding-inline-start: 2.3rem;
+  min-height: 1.7rem;
+}
+.nova-steps > ul > li::before,
+.nova-steps > ol > li::before {
+  content: attr(data-step-number);
+  position: absolute;
+  inset-inline-start: 0;
+  top: 0.15rem;
+  width: 1.6rem;
+  height: 1.6rem;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--shape-accent);
+  color: #fff;
+  font-weight: 700;
+  font-size: 0.85rem;
+}
+
+/* The live editor renders directly from ProseMirror and has no stamped
+   attributes. Generated lecture/Paged.js HTML uses data-step-number. */
+.tiptap .nova-steps > ul,
+.tiptap .nova-steps > ol {
+  counter-reset: nova-step;
+}
+.tiptap .nova-steps > ul > li,
+.tiptap .nova-steps > ol > li {
+  counter-increment: nova-step;
+}
+.tiptap .nova-steps > ul > li::before,
+.tiptap .nova-steps > ol > li::before {
+  content: counter(nova-step);
+}
+
+/* The circle badge is the only marker for a step. Explicitly suppress the
+   native list marker as well; Android Chrome can otherwise paint both. */
+.nova-steps > ul > li::marker,
+.nova-steps > ol > li::marker {
+  content: "";
+  font-size: 0;
+}
+
+/* Compare: its table is wrapped in div.tableWrapper by NovaTable, so the table
+   keeps the app's normal table styling (header in the section color). Only the
+   frame and title above are drawn by .nova-compare itself. */
+
+.nova-chips > ul,
+.nova-chips > ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  justify-content: space-between;
+}
+.nova-chips > ul > li,
+.nova-chips > ol > li {
+  border: 1px solid var(--shape-accent);
+  border-radius: 999px;
+  padding: 0.25rem 0.7rem;
+  background: linear-gradient(
+    45deg,
+    var(--nova-bg-light, #fff),
+    #fff,
+    var(--nova-bg-light, #fff)
+  );
+  flex: 1;
+  text-align: center;
+  vertical-align: middle;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: fit-content;
+}
+
+.nova-case {
+  border-inline-start: 5px solid var(--shape-accent);
+}
+.nova-summary {
+  background: var(--shape-tint, #f8fafc);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+
+.dark .lecture-content .nova-steps,
+.dark .lecture-content .nova-compare,
+.dark .lecture-content .nova-chips,
+.dark .lecture-content .nova-case,
+.dark .lecture-content .nova-summary,
+.dark .nova-tiptap-content .nova-steps,
+.dark .nova-tiptap-content .nova-compare,
+.dark .nova-tiptap-content .nova-chips,
+.dark .nova-tiptap-content .nova-case,
+.dark .nova-tiptap-content .nova-summary {
+  --shape-card-bg: var(--color-lighter-dark-1, #1f2937);
+  --shape-tint: var(--color-lighter-dark-2, #273449);
+  --shape-ink: var(--color-main-light, #f1f5f9);
+}
+
+.lecture-body .nova-steps,
+.lecture-body .nova-compare,
+.lecture-body .nova-chips,
+.lecture-body .nova-case,
+.lecture-body .nova-summary,
+.pagedjs_pages .nova-steps,
+.pagedjs_pages .nova-compare,
+.pagedjs_pages .nova-chips,
+.pagedjs_pages .nova-case,
+.pagedjs_pages .nova-summary {
+  --shape-card-bg: #fff;
+  --shape-tint: var(--nova-bg-tint, #f8fafc);
+  --shape-ink: #1a1a1a;
+}
+
+/* ---------- Shape themes for steps / chips / compare / case / summary ----------
+   Same three themes as cards (set data-shape-theme on <html>; the Settings
+   page does it via useShapeTheme.ts):
+     (none)  circle — default, defined above
+     bignum  large colored numbers, stronger outlines
+     square  sharp corners and a light shadow
+   They only change shape, weight and corners. Colors keep coming from the
+   section tokens, so every theme works in every section color, in dark mode,
+   and on print paper. */
+
+/* bignum */
+[data-shape-theme="bignum"] .nova-steps > ul > li,
+[data-shape-theme="bignum"] .nova-steps > ol > li,
+[data-shape-theme="cycle"] .nova-steps[data-shape-variant="bignum"] > ul > li,
+[data-shape-theme="cycle"] .nova-steps[data-shape-variant="bignum"] > ol > li {
+  padding-inline-start: 2.5rem;
+  min-height: 2rem;
+}
+[data-shape-theme="bignum"] .nova-steps > ul > li::before,
+[data-shape-theme="bignum"] .nova-steps > ol > li::before,
+[data-shape-theme="cycle"]
+  .nova-steps[data-shape-variant="bignum"]
+  > ul
+  > li::before,
+[data-shape-theme="cycle"]
+  .nova-steps[data-shape-variant="bignum"]
+  > ol
+  > li::before {
+  top: -0.15rem;
+  width: auto;
+  height: auto;
+  border-radius: 0;
+  background: none;
+  color: var(--shape-accent);
+  font-size: 1.9rem;
+  line-height: 1;
+}
+[data-shape-theme="bignum"] .nova-steps,
+[data-shape-theme="bignum"] .nova-compare,
+[data-shape-theme="bignum"] .nova-summary,
+[data-shape-theme="bignum"] .nova-chips > ul > li,
+[data-shape-theme="bignum"] .nova-chips > ol > li,
+[data-shape-theme="cycle"] .nova-steps[data-shape-variant="bignum"],
+[data-shape-theme="cycle"] .nova-compare[data-shape-variant="bignum"],
+[data-shape-theme="cycle"] .nova-summary[data-shape-variant="bignum"],
+[data-shape-theme="cycle"] .nova-chips[data-shape-variant="bignum"] > ul > li,
+[data-shape-theme="cycle"] .nova-chips[data-shape-variant="bignum"] > ol > li {
+  border-width: 1.5px;
+}
+/* .nova-case keeps its thick start edge, so only the other three sides change */
+[data-shape-theme="bignum"] .nova-case,
+[data-shape-theme="cycle"] .nova-case[data-shape-variant="bignum"] {
+  border-block-width: 1.5px;
+  border-inline-end-width: 1.5px;
+}
+[data-shape-theme="bignum"] .nova-chips > ul > li,
+[data-shape-theme="bignum"] .nova-chips > ol > li,
+[data-shape-theme="cycle"] .nova-chips[data-shape-variant="bignum"] > ul > li,
+[data-shape-theme="cycle"] .nova-chips[data-shape-variant="bignum"] > ol > li {
+  font-weight: 700;
+}
+
+/* square */
+[data-shape-theme="square"] .nova-steps,
+[data-shape-theme="square"] .nova-compare,
+[data-shape-theme="square"] .nova-case,
+[data-shape-theme="square"] .nova-summary,
+[data-shape-theme="cycle"] .nova-steps[data-shape-variant="square"],
+[data-shape-theme="cycle"] .nova-compare[data-shape-variant="square"],
+[data-shape-theme="cycle"] .nova-case[data-shape-variant="square"],
+[data-shape-theme="cycle"] .nova-summary[data-shape-variant="square"] {
+  border-radius: 0;
+}
+[data-shape-theme="square"] .nova-case,
+[data-shape-theme="cycle"] .nova-case[data-shape-variant="square"] {
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+}
+[data-shape-theme="square"] .nova-steps > ul > li::before,
+[data-shape-theme="square"] .nova-steps > ol > li::before,
+[data-shape-theme="square"] .nova-chips > ul > li,
+[data-shape-theme="square"] .nova-chips > ol > li,
+[data-shape-theme="cycle"]
+  .nova-steps[data-shape-variant="square"]
+  > ul
+  > li::before,
+[data-shape-theme="cycle"]
+  .nova-steps[data-shape-variant="square"]
+  > ol
+  > li::before,
+[data-shape-theme="cycle"] .nova-chips[data-shape-variant="square"] > ul > li,
+[data-shape-theme="cycle"] .nova-chips[data-shape-variant="square"] > ol > li {
+  border-radius: 0.25rem;
+}
+
+/* ---------- تبديل اتجاه النص (RTL / LTR) ---------- */
+.pagedjs_pages [dir="ltr"],
+.tiptap [dir="ltr"],
+.lecture-content [dir="ltr"] {
+  direction: ltr;
+}
+
+.pagedjs_pages [dir="rtl"],
+.tiptap [dir="rtl"],
+.lecture-content [dir="rtl"] {
+  direction: rtl;
+}
+
+.pagedjs_pages p[dir="ltr"],
+.pagedjs_pages ul[dir="ltr"],
+.pagedjs_pages ol[dir="ltr"],
+.tiptap p[dir="ltr"],
+.tiptap ul[dir="ltr"],
+.tiptap ol[dir="ltr"],
+.lecture-content p[dir="ltr"],
+.lecture-content ul[dir="ltr"],
+.lecture-content ol[dir="ltr"] {
+  text-align: left;
+}
+
+.pagedjs_pages p[dir="rtl"],
+.pagedjs_pages ul[dir="rtl"],
+.pagedjs_pages ol[dir="rtl"],
+.tiptap p[dir="rtl"],
+.tiptap ul[dir="rtl"],
+.tiptap ol[dir="rtl"],
+.lecture-content p[dir="rtl"],
+.lecture-content ul[dir="rtl"],
+.lecture-content ol[dir="rtl"] {
+  text-align: right;
+}
+
+.pagedjs_pages blockquote[dir="ltr"],
+.tiptap blockquote[dir="ltr"],
+.lecture-content blockquote[dir="ltr"] {
+  direction: ltr;
+  text-align: left;
+  border-right: none;
+  border-left: 4px solid var(--nova-color, #999);
+  padding-right: 0;
+  padding-left: 1em;
+  margin-left: 0;
+}
+
+.pagedjs_pages .nova-note[dir="ltr"],
+.tiptap .nova-note[dir="ltr"],
+.lecture-content .nova-note[dir="ltr"] {
+  direction: ltr;
+  text-align: left;
+  border-right: none;
+  border-left: 4px solid var(--callout-color);
+  padding: 1rem 1.15rem 1rem 1.25rem;
+}
+
+.pagedjs_pages h5[dir="ltr"],
+.pagedjs_pages h6[dir="ltr"],
+.tiptap h5[dir="ltr"],
+.tiptap h6[dir="ltr"],
+.lecture-content h5[dir="ltr"],
+.lecture-content h6[dir="ltr"] {
+  text-align: left;
+  border-right: none;
+  border-left: 5px solid var(--nova-bg-strong);
+}
+
+.pagedjs_pages h6[dir="ltr"],
+.tiptap h6[dir="ltr"],
+.lecture-content h6[dir="ltr"] {
+  border-left-width: 2px;
+}
+
+.pagedjs_pages td[dir="ltr"],
+.pagedjs_pages th[dir="ltr"],
+.tiptap td[dir="ltr"],
+.tiptap th[dir="ltr"],
+.lecture-content td[dir="ltr"],
+.lecture-content th[dir="ltr"],
+.pagedjs_pages h1[dir="ltr"],
+.pagedjs_pages h2[dir="ltr"],
+.pagedjs_pages h3[dir="ltr"],
+.pagedjs_pages h4[dir="ltr"],
+.tiptap h1[dir="ltr"],
+.tiptap h2[dir="ltr"],
+.tiptap h3[dir="ltr"],
+.tiptap h4[dir="ltr"],
+.lecture-content h1[dir="ltr"],
+.lecture-content h2[dir="ltr"],
+.lecture-content h3[dir="ltr"],
+.lecture-content h4[dir="ltr"] {
+  direction: ltr;
+}
+
+/* ---------- التحكم بحجم المخطط (عرض + أقصى ارتفاع) ---------- */
+[data-type="diagram"] .pele svg,
+.nova-diagram .pele svg {
+  width: 100%;
+  height: auto;
+  max-height: var(--diagram-max-h, 23cm) !important;
+}
+
