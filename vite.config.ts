@@ -35,7 +35,6 @@ const pwaOptions: Partial<VitePWAOptions> = {
     globPatterns: [
       "**/*.{js,css,html,woff2,svg,ico}",
       "icons/*.png",
-      "subjectsIcons/*.{webp,jpg,jpeg}",
     ],
     globIgnores: [
       // Heavy, rarely used chunks → cached on first use (runtimeCaching below).
@@ -47,6 +46,8 @@ const pwaOptions: Partial<VitePWAOptions> = {
       "**/paged-print-*",
       // Print-only fonts are fetched & cached on demand via runtimeCaching below.
       "print/fonts/**",
+      // Math fonts are cached on first use when a lecture contains formulas.
+      "**/KaTeX_*.woff2",
       "**/src-*.js",
       "**/dist-*.js",
       // Unused font subsets (keep arabic + latin only).
@@ -64,6 +65,18 @@ const pwaOptions: Partial<VitePWAOptions> = {
         options: {
           cacheName: "lazy-chunks",
           expiration: { maxEntries: 80, maxAgeSeconds: 60 * 24 * 60 * 60 },
+          cacheableResponse: { statuses: [0, 200] },
+        },
+      },
+      {
+        // KaTeX math fonts: cached on first use instead of bloating first-visit precache.
+        urlPattern: ({ url }) =>
+          url.pathname.startsWith("/assets/KaTeX_") &&
+          /\.woff2$/.test(url.pathname),
+        handler: "CacheFirst",
+        options: {
+          cacheName: "katex-fonts",
+          expiration: { maxEntries: 30, maxAgeSeconds: 90 * 24 * 60 * 60 },
           cacheableResponse: { statuses: [0, 200] },
         },
       },
