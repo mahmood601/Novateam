@@ -3,13 +3,18 @@
    A4 + Cover + TOC + Running Header/Footer
    ========================================= */
 
-.paged-output * {
+.paged-output {
   box-sizing: border-box;
-  margin: 0;
-  padding: 0;
   print-color-adjust: exact;
   -webkit-print-color-adjust: exact;
   orphans: 2;
+}
+
+.paged-output .cover,
+.paged-output .toc,
+.paged-output .lecture-body {
+  margin: 0;
+  padding: 0;
 }
 
 .pagedjs_pagebox {
@@ -402,6 +407,7 @@
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
+  z-index: 2;
   font-family: "OoredooArabic-Heavy";
   font-size: 14pt;
   color: #000;

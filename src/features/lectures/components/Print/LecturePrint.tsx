@@ -558,7 +558,7 @@ function buildDocument(
 
     <div class="running-footer">
         <div class="footer-flex-content">
-      <div class="number"></div>
+      <div class="number"><div class="number-art" aria-hidden="true"><div class="ring-outer"></div><div class="ring-inner"></div><div class="ring-dot d-bottom"></div><div class="ring-dot d-top-left"></div><div class="ring-dot d-mid-left"></div><div class="ring-dot d-top-right"></div></div></div>
       <div class="info-bar" dir="rtl">
         ${escapeHtml(data.lectureNumber || "")}. ${escapeHtml(data.lectureTitle)} - د. ${escapeHtml(doctorName)} – السنة ${escapeHtml(data.year)}ة الفصل ${escapeHtml(data.semester)}
       </div>

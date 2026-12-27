@@ -262,8 +262,6 @@
 .lecture-content,
 .pagedjs_page {
   table {
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
     border-collapse: collapse;
   }
 
@@ -309,6 +307,17 @@
     width: 4px;
   }
 }
+.lecture-content table,
+.tiptap table {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.lecture-body table,
+.pagedjs_page table {
+  overflow: visible;
+}
+
 .pagedjs_pages,
 .tiptap {
   font-family:
