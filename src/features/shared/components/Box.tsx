@@ -60,7 +60,7 @@ export default function Box(props: {
     },
   );
 
-  const handleDownload = (e: MouseEvent) => {
+  const handleDownload = async (e: MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
 
@@ -68,15 +68,15 @@ export default function Box(props: {
     if (!subject || downloadStatus() === "pending") return;
 
     setDownloadStatus("pending");
-    const task = addQuestionsToFirstDB(subject, true, true)
-      .then(() => refresh(stats))
-      .finally(() => setDownloadStatus(""));
-
-    toast.promise(task, {
-      loading: "جار التحميل ...",
-      success: "تم التحميل",
-      error: (err) => String(err ?? "حدث خطأ أثناء التحميل"),
-    });
+    try {
+      await addQuestionsToFirstDB(subject, true, true);
+      await refresh(stats);
+      toast.success(`تم تحميل ${props.info}`);
+    } catch (err) {
+      toast.error(String(err ?? "حدث خطأ أثناء التحميل"));
+    } finally {
+      setDownloadStatus("");
+    }
   };
 
   return (
@@ -143,7 +143,13 @@ export default function Box(props: {
           >
             <LoaderCircle class="size-3.5 animate-spin" />
           </Show>
-          <span>{counts() ? "تحديث الأسئلة" : "تحميل الأسئلة"}</span>
+          <span>
+            {downloadStatus() === "pending"
+              ? "جار التحميل..."
+              : counts()
+                ? "تحديث الأسئلة"
+                : "تحميل الأسئلة"}
+          </span>
         </button>
       </div>
     </a>
