@@ -514,10 +514,5 @@
     margin: 0 !important;
   }
 
-  /* تعطيل الـ zoom نهائياً أثناء الطباعة في حال تأخر حدث beforeprint */
-  .pagedjs_pages {
-    zoom: 1 !important;
-    transform: none !important;
-    margin-bottom: 0 !important;
-  }
+
 }
