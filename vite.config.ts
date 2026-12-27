@@ -12,7 +12,7 @@ import path from "path";
 // prints a build warning. Skipped chunks aren't cached → lazy pages that need
 // them (mermaid, docx, tiptap...) fail offline. Tune it after checking your
 // real chunk sizes in the build output.
-const MAX_PRECACHE_BYTES = 6 * 1024 * 1024;
+const MAX_PRECACHE_BYTES = 2.5 * 1024 * 1024;
 
 const pwaOptions: Partial<VitePWAOptions> = {
   // (removed `mode: "development"` — it made production builds use the
@@ -45,6 +45,8 @@ const pwaOptions: Partial<VitePWAOptions> = {
       "**/QuizEditor-*.js",
       "**/PrintPage-*.js",
       "**/paged-print-*",
+      // Print-only fonts are fetched & cached on demand via runtimeCaching below.
+      "print/fonts/**",
       "**/src-*.js",
       "**/dist-*.js",
       // Unused font subsets (keep arabic + latin only).
@@ -62,6 +64,16 @@ const pwaOptions: Partial<VitePWAOptions> = {
         options: {
           cacheName: "lazy-chunks",
           expiration: { maxEntries: 80, maxAgeSeconds: 60 * 24 * 60 * 60 },
+          cacheableResponse: { statuses: [0, 200] },
+        },
+      },
+      {
+        // Print-only fonts: cached on first use instead of bloating first-visit precache.
+        urlPattern: ({ url }) => url.pathname.startsWith("/print/fonts/"),
+        handler: "CacheFirst",
+        options: {
+          cacheName: "print-fonts",
+          expiration: { maxEntries: 20, maxAgeSeconds: 90 * 24 * 60 * 60 },
           cacheableResponse: { statuses: [0, 200] },
         },
       },

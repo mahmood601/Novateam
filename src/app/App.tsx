@@ -2,7 +2,6 @@ import "@/styles/index.css";
 import { Router } from "./AppRoutes";
 import Layout from "../features/shared/components/Layout";
 import "@fontsource-variable/readex-pro/wght.css";
-import "@fontsource/cairo";
 import { UserProvider } from "../features/shared/context/user";
 import { Toaster } from "solid-sonner";
 // import "solid-devtools";

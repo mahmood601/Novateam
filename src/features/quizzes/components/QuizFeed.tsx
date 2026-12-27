@@ -116,15 +116,31 @@ function FeedAxis(props: QuizFeedProps & { axis: QuizDisplayMode }) {
     const len = props.questions.length;
     if (!container || len === 0) return;
 
-    const center = container.scrollLeft + container.clientWidth / 2;
+    const containerWidth = container.clientWidth || 1;
+    const containerLeft = container.offsetLeft;
+    const center = container.scrollLeft + containerWidth / 2;
+
+    // Estimate index in O(1) and inspect only a small window around both
+    // the estimated slide and lastReportedIdx instead of measuring all slides.
+    const estimated = Math.max(
+      0,
+      Math.min(len - 1, Math.round(Math.abs(container.scrollLeft) / containerWidth)),
+    );
+    const radius = 3;
+    const candidates = new Set<number>();
+    for (const anchor of [lastReportedIdx, estimated]) {
+      const start = Math.max(0, anchor - radius);
+      const end = Math.min(len - 1, anchor + radius);
+      for (let i = start; i <= end; i++) candidates.add(i);
+    }
+
     let closestIdx = lastReportedIdx;
     let bestDist = Number.POSITIVE_INFINITY;
 
-    for (let i = 0; i < len; i++) {
+    for (const i of candidates) {
       const slide = slideEls[i];
       if (!slide) continue;
-      const slideCenter =
-        slide.offsetLeft - container.offsetLeft + slide.offsetWidth / 2;
+      const slideCenter = slide.offsetLeft - containerLeft + slide.offsetWidth / 2;
       const dist = Math.abs(slideCenter - center);
       if (dist < bestDist) {
         bestDist = dist;

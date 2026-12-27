@@ -109,9 +109,30 @@ export async function renderDiagramToSvg(
   }
 }
 
-// Shared SVG & dimension caches across editor A4 breaks, A4 preview, and print.
+// Shared bounded LRU caches across editor A4 breaks, A4 preview, and print
+// so long editing sessions don't accumulate unlimited SVG strings in RAM.
+const MAX_SVG_CACHE_ENTRIES = 60;
+const MAX_SIZE_CACHE_ENTRIES = 120;
 const svgCache = new Map<string, string>();
 const sizeCache = new Map<string, { w: number; h: number }>();
+
+function lruGet<V>(cache: Map<string, V>, key: string): V | undefined {
+  const hit = cache.get(key);
+  if (hit === undefined) return undefined;
+  cache.delete(key);
+  cache.set(key, hit);
+  return hit;
+}
+
+function lruSet<V>(cache: Map<string, V>, key: string, value: V, maxEntries: number): void {
+  if (cache.has(key)) {
+    cache.delete(key);
+  } else if (cache.size >= maxEntries) {
+    const oldest = cache.keys().next().value;
+    if (oldest !== undefined) cache.delete(oldest);
+  }
+  cache.set(key, value);
+}
 
 function cacheKey(code: string, forPrint: boolean, accent?: NovaColor | null): string {
   return `${forPrint ? "p" : "s"}|${accent ?? ""}|${code.trim()}`;
@@ -145,12 +166,12 @@ export async function renderDiagramToSvgCached(
   accent?: NovaColor | null,
 ): Promise<string> {
   const key = cacheKey(code, forPrint, accent);
-  const hit = svgCache.get(key);
+  const hit = lruGet(svgCache, key);
   if (hit !== undefined) return hit;
   const html = await renderDiagramToSvg(code, forPrint, accent);
-  svgCache.set(key, html);
+  lruSet(svgCache, key, html, MAX_SVG_CACHE_ENTRIES);
   const sz = extractSvgSize(html);
-  if (sz) sizeCache.set(key, sz);
+  if (sz) lruSet(sizeCache, key, sz, MAX_SIZE_CACHE_ENTRIES);
   return html;
 }
 
@@ -165,10 +186,10 @@ export async function renderDiagramPlaceholder(
   maxHeightPx?: number | null,
 ): Promise<string> {
   const key = cacheKey(code, forPrint, accent);
-  let sz = sizeCache.get(key);
+  let sz = lruGet(sizeCache, key);
   if (!sz) {
     const html = await renderDiagramToSvgCached(code, forPrint, accent);
-    sz = sizeCache.get(key) ?? extractSvgSize(html) ?? { w: 600, h: 260 };
+    sz = lruGet(sizeCache, key) ?? extractSvgSize(html) ?? { w: 600, h: 260 };
   }
   const aspect = `${sz.w} / ${sz.h}`;
   const maxH = maxHeightPx && Number.isFinite(maxHeightPx) && maxHeightPx > 0
