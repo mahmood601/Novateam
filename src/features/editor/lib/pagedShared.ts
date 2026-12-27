@@ -10,8 +10,13 @@ export const PAGE_BREAK_CSS = `.nova-page-break {
   border: 0;
 }`;
 
-/** Same stylesheet the print page uses. */
+import lectureSharedCss from "@/styles/lecture-shared.css?raw";
+
+/** Same stylesheet the print page uses (@page, cover, TOC, running header/footer). */
 export const PAGED_PRINT_CSS_URL = new URL("/print/paged-print.css", import.meta.url).href;
+
+/** Shared lecture content styles passed to Paged.js so it paginates & styles them identically. */
+export const LECTURE_SHARED_CSS = lectureSharedCss;
 
 /**
  * Paged.js only starts a new page on the element carrying

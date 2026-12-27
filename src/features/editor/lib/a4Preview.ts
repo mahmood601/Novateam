@@ -16,6 +16,7 @@ import type { CoverData } from "./printFrontMatter";
 import {
   PAGE_BREAK_CSS,
   PAGED_PRINT_CSS_URL,
+  LECTURE_SHARED_CSS,
   restoreSplitTableColgroups,
   stampPageBreaks,
 } from "./pagedShared";
@@ -178,7 +179,11 @@ export async function renderA4Pages(
   try {
     const flow = await paged.preview(
       fragment,
-      [PAGED_PRINT_CSS_URL, { "nova-page-break.css": PAGE_BREAK_CSS } as any],
+      [
+        PAGED_PRINT_CSS_URL,
+        { "nova-lecture-shared.css": LECTURE_SHARED_CSS } as any,
+        { "nova-page-break.css": PAGE_BREAK_CSS } as any,
+      ],
       host,
     );
     restoreSplitTableColgroups(host);

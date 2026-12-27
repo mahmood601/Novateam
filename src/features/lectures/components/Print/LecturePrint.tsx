@@ -13,6 +13,7 @@ import {
   PAGE_BREAK_CSS,
   NOVA_PRINT_FIXES_CSS,
   PAGED_PRINT_CSS_URL,
+  LECTURE_SHARED_CSS,
   RELAXED_BREAKS_CSS,
   SUMMARY_COVER_CSS,
   restoreSplitTableColgroups,
@@ -24,7 +25,6 @@ import {
   type CoverKind,
 } from "@/features/editor/lib/printFrontMatter";
 import { escapeHtml, sanitizeHtml } from "@/features/shared/lib/sanitizeHtml";
-import "@/styles/lecture-shared.css";
 
 interface Props {
   subjectName: string;
@@ -231,6 +231,7 @@ export default function LecturePrint(props: Props) {
           frag,
           [
             PAGED_PRINT_CSS_URL,
+            { "nova-lecture-shared.css": LECTURE_SHARED_CSS } as any,
             { "nova-page-break.css": PAGE_BREAK_CSS } as any,
             {
               "nova-print-fixes.css":
