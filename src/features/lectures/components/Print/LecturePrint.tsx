@@ -87,6 +87,7 @@ export default function LecturePrint(props: Props) {
   const [buildError, setBuildError] = createSignal<string | null>(null);
   // عدد الصفحات المعروضة إن لم نجد نهاية المحاضرة بعد التصفيح (اقتصاص محتمل)
   const [truncatedAt, setTruncatedAt] = createSignal<number | null>(null);
+  const [printing, setPrinting] = createSignal(false);
 
   let outputEl: HTMLDivElement | undefined;
   let pagedInstance: any = null; // last Previewer, so we can clean up its styles
@@ -314,15 +315,41 @@ export default function LecturePrint(props: Props) {
   let printMql: MediaQueryList | undefined;
   function onPrintMediaChange(e: MediaQueryListEvent) {
     if (e.matches) resetScaleForPrint();
-    else applyResponsiveScale();
+    else {
+      document.body.classList.remove("is-printing");
+      setPrinting(false);
+      applyResponsiveScale();
+    }
+  }
+
+  function handleAfterPrint() {
+    document.body.classList.remove("is-printing");
+    setPrinting(false);
+    applyResponsiveScale();
   }
 
   function resetScaleForPrint() {
+    document.body.classList.add("is-printing");
     const pagesEl = outputEl?.querySelector<HTMLElement>(".pagedjs_pages");
     if (!pagesEl) return;
     pagesEl.style.transform = "none";
     pagesEl.style.marginBottom = "0";
     pagesEl.style.zoom = "1";
+  }
+
+  function handlePrint() {
+    if (printing()) return;
+    setPrinting(true);
+    // إزالة التصغير بشكل متزامن قبل فتح نافذة الطباعة حتى لا يعيد المتصفح
+    // تخطيط الصفحات أثناء بدء التصدير إلى PDF.
+    resetScaleForPrint();
+    requestAnimationFrame(() => {
+      window.print();
+      setTimeout(() => {
+        document.body.classList.remove("is-printing");
+        setPrinting(false);
+      }, 800);
+    });
   }
 
   onSettled(() => {
@@ -355,7 +382,7 @@ export default function LecturePrint(props: Props) {
 
         window.addEventListener("resize", applyResponsiveScale);
         window.addEventListener("beforeprint", resetScaleForPrint);
-        window.addEventListener("afterprint", applyResponsiveScale);
+        window.addEventListener("afterprint", handleAfterPrint);
         // Android Chrome often skips beforeprint/afterprint; the media query
         // change is the reliable signal.
         printMql = window.matchMedia("print");
@@ -375,7 +402,7 @@ export default function LecturePrint(props: Props) {
       cancelled = true;
       window.removeEventListener("resize", applyResponsiveScale);
       window.removeEventListener("beforeprint", resetScaleForPrint);
-      window.removeEventListener("afterprint", applyResponsiveScale);
+      window.removeEventListener("afterprint", handleAfterPrint);
       printMql?.removeEventListener("change", onPrintMediaChange);
     };
   });
@@ -401,11 +428,12 @@ export default function LecturePrint(props: Props) {
       <Show when={ready() && !props.embedded}>
         <div class="fixed top-4 left-4 z-50 flex gap-3 print:hidden">
           <button
-            onClick={() => window.print()}
+            onClick={handlePrint}
+            disabled={printing()}
             dir="rtl"
-            class="rounded-xl px-5 py-2.5 font-bold shadow-lg transition hover:opacity-90 bg-main text-main-light"
+            class="rounded-xl px-5 py-2.5 font-bold shadow-lg transition hover:opacity-90 disabled:opacity-60 bg-main text-main-light"
           >
-            طباعة / حفظ PDF
+            {printing() ? "جارٍ تجهيز الطباعة..." : "طباعة / حفظ PDF"}
           </button>
         </div>
       </Show>
