@@ -1,5 +1,4 @@
 import "@/styles/index.css";
-import "@/styles/rainbow.css";
 import { Router } from "./AppRoutes";
 import Layout from "../features/shared/components/Layout";
 import "@fontsource-variable/readex-pro/wght.css";
@@ -15,7 +14,6 @@ import { createSignal, flush, onSettled } from "solid-js";
 import { checkAndMigrateIfNeeded } from "../features/quizzes/services/local/indexeddb/sync";
 import { applyStoredFont } from "../features/shared/services/local/customFont";
 import UpdatePanel from "../features/shared/components/updates/UpdatePanel";
-import { Snowfall } from "../features/shared/components/Snow/Snowfall";
 // import MaintenanceGate from "../features/shared/components/MaintenanceGate";
 
 import { inject } from "@vercel/analytics";
@@ -59,9 +57,6 @@ export default function App() {
   return (
     <AppErrorBoundary>
       <UserProvider>
-        {/* ثلوج متساقطة على كامل الشاشة في فترة الكريسماس */}
-        <Snowfall count={25} />
-
         {/* <MaintenanceGate> */}
         <Toaster
           theme={theme()}

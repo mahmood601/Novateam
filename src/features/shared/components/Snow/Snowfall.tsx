@@ -1,50 +1,50 @@
-import { createMemo, For, Show } from "solid-js";
+import { createMemo, onSettled, Show } from "solid-js";
 import {
   isChristmasActive,
   type SeasonEventId,
 } from "../../lib/seasonalEvents";
 import "./SnowStyle.css";
 
-interface FlakeConfig {
-  x: string;
-  size: string;
-  dur: string;
-  delay: string;
-  drift: string;
-  opacity: string;
+interface CanvasFlake {
+  x: number;
+  y: number;
+  r: number;
+  speedY: number;
+  driftAmp: number;
+  driftPhase: number;
+  driftSpeed: number;
+  opacity: number;
 }
 
-// توزيع حتمي متوازن لتفادي أي تذبذب عند إعادة الرسم
-function buildFlakes(count: number): FlakeConfig[] {
-  const flakes: FlakeConfig[] = [];
+function buildCanvasFlakes(
+  count: number,
+  width: number,
+  height: number,
+): CanvasFlake[] {
+  const flakes: CanvasFlake[] = [];
   for (let i = 0; i < count; i++) {
     const seed = (i * 37 + 13) % 100;
     const seed2 = (i * 53 + 7) % 100;
     const seed3 = (i * 29 + 19) % 100;
     const isForeground = i % 3 === 0;
 
-    const x = ((i * 100) / count + (seed % 7) - 3.5 + 100) % 100;
-    const size = isForeground ? 5 + (seed % 3.5) : 2.5 + (seed2 % 2.2);
-    const dur = isForeground ? 7 + (seed2 % 4.5) : 10.5 + (seed3 % 5.5);
-    const delay = -((i * 1.13 + (seed % 5) * 0.4) % dur);
-    const drift = (i % 2 === 0 ? 1 : -1) * (10 + (seed3 % 18));
-    const opacity = isForeground ? 0.85 : 0.48 + (seed % 25) / 100;
-
     flakes.push({
-      x: `${x.toFixed(1)}%`,
-      size: `${size.toFixed(1)}px`,
-      dur: `${dur.toFixed(2)}s`,
-      delay: `${delay.toFixed(2)}s`,
-      drift: `${drift.toFixed(0)}px`,
-      opacity: opacity.toFixed(2),
+      x: (((i * 100) / count + (seed % 7) - 3.5 + 100) % 100) * (width / 100),
+      y: (seed2 / 100) * height,
+      r: isForeground ? 2.4 + (seed % 1.4) : 1.2 + (seed2 % 1.1),
+      speedY: isForeground ? 38 + (seed2 % 20) : 20 + (seed3 % 16),
+      driftAmp: isForeground ? 16 + (seed3 % 12) : 10 + (seed % 10),
+      driftPhase: (i * 1.37) % (Math.PI * 2),
+      driftSpeed: 0.65 + (seed % 5) * 0.14,
+      opacity: isForeground ? 0.85 : 0.45 + (seed % 25) / 100,
     });
   }
   return flakes;
 }
 
 /**
- * ثلوج متساقطة ناعمة على كامل الشاشة الرئيسية في فترة الكريسماس.
- * تتطابق تماماً مع نفس منطق المناسبات المستخدم في AppName.
+ * ثلوج متساقطة عبر عنصر <canvas> واحد خفيف بدلاً من 25 طبقة DOM/GPU منفصلة.
+ * يتوقف تلقائياً عند تقليل الحركة، إخفاء التبويب، أو الخروج من الصفحات المسموحة.
  */
 export function Snowfall(props: {
   count?: number;
@@ -52,29 +52,119 @@ export function Snowfall(props: {
   forceEvent?: SeasonEventId | null;
 }) {
   const show = createMemo(() => isChristmasActive(props.forceEvent));
-  const flakes = createMemo(() => buildFlakes(props.count ?? 36));
 
   return (
     <Show when={show()}>
-      <div class="nova-snowfall" aria-hidden="true">
-        <For each={flakes()}>
-          {(f) => (
-            <span
-              class="nova-snowflake"
-              style={{
-                "--x": f.x,
-                "--size": f.size,
-                "--dur": f.dur,
-                "--delay": f.delay,
-                "--drift": f.drift,
-                "--opacity": f.opacity,
-              }}
-            />
-          )}
-        </For>
-      </div>
+      <SnowfallCanvas count={props.count ?? 25} />
     </Show>
   );
+}
+
+function SnowfallCanvas(props: { count: number }) {
+  let canvasRef: HTMLCanvasElement | undefined;
+
+  onSettled(() => {
+    const canvas = canvasRef;
+    if (!canvas) return;
+
+    const motionQuery = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+    if (motionQuery?.matches) return;
+
+    const ctx = canvas.getContext("2d", { alpha: true });
+    if (!ctx) return;
+
+    let width = window.innerWidth;
+    let height = window.innerHeight;
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    const resize = () => {
+      width = window.innerWidth;
+      height = window.innerHeight;
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.max(1, Math.floor(width * dpr));
+      canvas.height = Math.max(1, Math.floor(height * dpr));
+      canvas.style.width = `${width}px`;
+      canvas.style.height = `${height}px`;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+
+    resize();
+    const flakes = buildCanvasFlakes(props.count, width, height);
+
+    let rafId = 0;
+    let lastTime = performance.now();
+    let elapsed = 0;
+    let isDark = document.documentElement.classList.contains("dark");
+
+    // تحديث حالة الوضع الداكن دون قراءة DOM في كل إطار
+    const themeObserver = new MutationObserver(() => {
+      isDark = document.documentElement.classList.contains("dark");
+    });
+    themeObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["class"],
+    });
+
+    const renderFrame = (now: number) => {
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+      elapsed += dt;
+
+      ctx.clearRect(0, 0, width, height);
+
+      for (let i = 0; i < flakes.length; i++) {
+        const f = flakes[i];
+        f.y += f.speedY * dt;
+        if (f.y - f.r > height) {
+          f.y = -f.r;
+          f.x = ((f.x + width * 0.37) % width);
+        }
+
+        const drawX = f.x + Math.sin(elapsed * f.driftSpeed + f.driftPhase) * f.driftAmp;
+
+        ctx.beginPath();
+        ctx.arc(drawX, f.y, f.r, 0, Math.PI * 2);
+        if (isDark) {
+          ctx.fillStyle = `rgba(240, 248, 255, ${f.opacity})`;
+        } else {
+          ctx.fillStyle = `rgba(186, 214, 245, ${Math.min(1, f.opacity + 0.1)})`;
+        }
+        ctx.fill();
+      }
+
+      rafId = requestAnimationFrame(renderFrame);
+    };
+
+    const start = () => {
+      if (rafId || document.visibilityState === "hidden") return;
+      lastTime = performance.now();
+      rafId = requestAnimationFrame(renderFrame);
+    };
+
+    const stop = () => {
+      if (!rafId) return;
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === "hidden") stop();
+      else start();
+    };
+
+    window.addEventListener("resize", resize, { passive: true });
+    document.addEventListener("visibilitychange", handleVisibility);
+    start();
+
+    return () => {
+      stop();
+      themeObserver.disconnect();
+      window.removeEventListener("resize", resize);
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
+  });
+
+  return <canvas ref={canvasRef} class="nova-snowfall" aria-hidden="true" />;
 }
 
 // أشكال متعددة لتراكم الثلج حتى لا تتشابه كل الصناديق تماماً
@@ -93,17 +183,17 @@ function hashString(input: string): number {
 }
 
 /**
- * طبقة ثلج متراكمة فوق الحافة العلوية لصندوق المادة (Box).
+ * طبقة ثلج ثابتة وخفيفة فوق الحافة العلوية لصندوق المادة (Box)
+ * بدون <linearGradient> مكرر أو drop-shadow أو أنيميشن مستمر.
  */
 export function BoxSnowCap(props: {
   seed?: string;
   forceEvent?: SeasonEventId | null;
 }) {
   const show = createMemo(() => isChristmasActive(props.forceEvent));
-  const variant = createMemo(() =>
-    hashString(props.seed ?? "nova") % SNOW_CAP_PATHS.length,
+  const variant = createMemo(
+    () => hashString(props.seed ?? "nova") % SNOW_CAP_PATHS.length,
   );
-  const gradId = createMemo(() => `nova-snow-grad-${hashString(props.seed ?? "nova")}`);
 
   return (
     <Show when={show()}>
@@ -113,23 +203,15 @@ export function BoxSnowCap(props: {
           viewBox="0 0 320 20"
           preserveAspectRatio="none"
         >
-          <defs>
-            <linearGradient id={gradId()} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="#ffffff" />
-              <stop offset="68%" stop-color="#f2f8ff" />
-              <stop offset="100%" stop-color="#d9ebff" />
-            </linearGradient>
-          </defs>
           <path
             d={SNOW_CAP_PATHS[variant()]}
-            fill={`url(#${gradId()})`}
+            class="nova-box-snow-path"
             stroke="rgba(186, 214, 245, 0.55)"
             stroke-width="0.6"
           />
-          {/* لمعة ناعمة أعلى كومة الثلج */}
           <path
             d="M 18 4 C 46 2, 76 3, 108 2 M 160 3 C 194 2, 224 3, 258 2"
-            stroke="rgba(255, 255, 255, 0.9)"
+            stroke="rgba(255, 255, 255, 0.85)"
             stroke-width="1.2"
             stroke-linecap="round"
             fill="none"

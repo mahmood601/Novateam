@@ -1,7 +1,8 @@
 // features/lectures/components/Print/LecturePrint.tsx
 
 import { onSettled, onCleanup, createSignal, createEffect, Show } from "solid-js";
-import { Editor, JSONContent } from "@tiptap/core";
+import { getSchema, type JSONContent } from "@tiptap/core";
+import { DOMSerializer } from "@tiptap/pm/model";
 
 import { renderAllDiagramsInContainer } from "@/features/editor/lib/diagram-renderer";
 import { addNovaCardNumbers } from "@/features/editor/tiptap/extensions/NovaCards";
@@ -61,22 +62,27 @@ function migrateLegacyDiagramNodes<T>(value: T): T {
 // Same source of truth as the review editor (TiptapReviewEditor.tsx):
 // this MUST use the exact same extension set, or print output can
 // silently diverge from what the team actually reviewed.
-async function jsonToPrintHtml(content: JSONContent | null): Promise<string> {
-  const printExts = extensionsArr.slice(0, -1); // drop Markdown extension, not needed for print
-  const normalizedContent = content
-    ? migrateLegacyDiagramNodes(content)
-    : content;
-  const editor = new Editor({
-    extensions: [...printExts],
-    content: normalizedContent,
-    contentType: "json",
-  });
+let cachedPrintSchema: ReturnType<typeof getSchema> | null = null;
+let cachedPrintSerializer: DOMSerializer | null = null;
 
-  const html = addNovaMath(addNovaStepNumbers(addNovaCardNumbers(await editor.getHTML())));
+function getPrintSerializer() {
+  if (!cachedPrintSchema || !cachedPrintSerializer) {
+    const printExts = extensionsArr.slice(0, -1); // drop Markdown extension, not needed for print
+    cachedPrintSchema = getSchema([...printExts]);
+    cachedPrintSerializer = DOMSerializer.fromSchema(cachedPrintSchema);
+  }
+  return { schema: cachedPrintSchema, serializer: cachedPrintSerializer };
+}
 
-  editor.destroy();
+function jsonToPrintHtml(content: JSONContent | null): string {
+  if (!content) return "";
+  const { schema, serializer } = getPrintSerializer();
+  const normalizedContent = migrateLegacyDiagramNodes(content);
+  const doc = schema.nodeFromJSON(normalizedContent);
+  const container = document.createElement("div");
+  container.appendChild(serializer.serializeFragment(doc.content));
 
-  return html;
+  return addNovaMath(addNovaStepNumbers(addNovaCardNumbers(container.innerHTML)));
 }
 
 export default function LecturePrint(props: Props) {
@@ -165,11 +171,26 @@ export default function LecturePrint(props: Props) {
       // نسخة نظيفة للمحاولة الثانية (Paged.js يستهلك الـfragment الذي يُعطى له)
       const pristine = fragment.cloneNode(true) as DocumentFragment;
 
-      // بصمة نهاية المحاضرة: آخر نص في المصدر يجب أن يظهر في المعاينة
+      // بصمة نهاية المحاضرة: نفحص آخر صفحة (أو آخر صفحتين عند تقطيع الجملة عبر حد الصفحة)
+      // بدل قراءة outputEl.textContent بالكامل وتطبيق Regex على كل عقد المحاضرة.
       const norm = (t: string) => t.replace(/[\s\u200b-\u200f\u202a-\u202e\u2066-\u2069]+/g, "");
-      const srcText = norm(fragment.querySelector(".lecture-body")?.textContent ?? "");
-      const tail = srcText.length >= 12 ? srcText.slice(-25) : "";
-      const isComplete = () => !tail || norm(outputEl?.textContent ?? "").includes(tail);
+      const srcBody = fragment.querySelector(".lecture-body");
+      const rawSrcText = srcBody?.textContent ?? "";
+      const srcTailRaw = rawSrcText.length > 200 ? rawSrcText.slice(-200) : rawSrcText;
+      const srcTailNorm = norm(srcTailRaw);
+      const tail = srcTailNorm.length >= 12 ? srcTailNorm.slice(-25) : "";
+      const isComplete = () => {
+        if (!tail || !outputEl) return true;
+        const pages = outputEl.querySelectorAll(".pagedjs_page");
+        if (!pages.length) return false;
+        const lastPage = pages[pages.length - 1];
+        if (norm(lastPage.textContent ?? "").includes(tail)) return true;
+        if (pages.length >= 2) {
+          const prevPage = pages[pages.length - 2];
+          return norm((prevPage.textContent ?? "") + (lastPage.textContent ?? "")).includes(tail);
+        }
+        return false;
+      };
 
       const layout = async (frag: DocumentFragment, relaxed: boolean) => {
         destroyPagedInstance();
@@ -184,16 +205,25 @@ export default function LecturePrint(props: Props) {
         const paged = new Previewer();
         pagedInstance = paged;
 
-        // تتبّع الصفحات المبنية فعلياً أثناء عمل Paged.js (إن دعمها الإصدار الحالي)
+        // تتبّع الصفحات المبنية مع تقييد تحديثات الواجهة (أول صفحة ثم كل 5 صفحات عبر rAF)
+        // لمنع إبطاء حلقة التصفيح المتزامنة داخل Paged.js.
+        let builtCount = 0;
+        let progressRaf = 0;
+        const flushProgress = () => {
+          progressRaf = 0;
+          if (isStale()) return;
+          const next = builtCount;
+          const nextPct = Math.min(95, 65 + Math.round((next / (next + 3)) * 30));
+          setPagesBuilt(next);
+          setProgress((p) => Math.max(p, nextPct));
+          setStatusText(`تصفيح الصفحات... (تم بناء ${next} صفحة)`);
+        };
         paged.chunker?.on?.("page", () => {
           if (isStale()) return;
-          setPagesBuilt((n) => {
-            const next = n + 1;
-            const nextPct = Math.min(95, 65 + Math.round((next / (next + 3)) * 30));
-            setProgress((p) => Math.max(p, nextPct));
-            setStatusText(`تصفيح الصفحات... (تم بناء ${next} صفحة)`);
-            return next;
-          });
+          builtCount += 1;
+          if ((builtCount === 1 || builtCount % 5 === 0) && !progressRaf) {
+            progressRaf = requestAnimationFrame(flushProgress);
+          }
         });
 
         const result = await paged.preview(
@@ -213,6 +243,11 @@ export default function LecturePrint(props: Props) {
           outputEl,
         );
 
+        if (progressRaf) {
+          cancelAnimationFrame(progressRaf);
+          progressRaf = 0;
+        }
+
         if (isStale()) {
           try {
             paged?.polisher?.destroy();
@@ -220,6 +255,8 @@ export default function LecturePrint(props: Props) {
           if (pagedInstance === paged) pagedInstance = null;
           return null;
         }
+
+        if (builtCount > 0) setPagesBuilt(builtCount);
 
         return result;
       };
@@ -361,7 +398,7 @@ export default function LecturePrint(props: Props) {
         setStage(10, "تحويل المحتوى...");
 
         // 1. تحويل المحتوى عبر نفس محرك Tiptap يلي بمحرر المراجعة
-        const rawHtml = sanitizeHtml(await jsonToPrintHtml(props.content));
+        const rawHtml = sanitizeHtml(jsonToPrintHtml(props.content));
         if (cancelled) return;
 
         // 2. توليد جدول المحتويات + id لكل h1 — مرة واحدة فقط
