@@ -509,3 +509,20 @@ html.theme-transitioning::view-transition-new(root) {
     animation: none;
   }
 }
+
+/* ── Telegram Mini App fullscreen & safe-area support ── */
+:root {
+  --tg-top-inset: 0px;
+  --tg-bottom-inset: 0px;
+}
+
+html.is-tg-mini-app,
+html.is-tg-mini-app body {
+  min-height: var(--tg-viewport-stable-height, 100dvh);
+  overscroll-behavior-y: none;
+}
+
+html.is-tg-mini-app body {
+  padding-top: var(--tg-top-inset, var(--tg-safe-area-inset-top, 0px));
+  padding-bottom: var(--tg-bottom-inset, var(--tg-safe-area-inset-bottom, 0px));
+}

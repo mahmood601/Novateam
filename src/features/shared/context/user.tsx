@@ -180,7 +180,10 @@ async function extractFnError(error: any, fallback: string): Promise<string> {
 export function UserProvider(props: any) {
   const initialUser = readCachedUser();
   const [user, setUser] = createSignal<User | null>(initialUser);
-  const [isLoading, setIsLoading] = createSignal(false);
+  // داخل تلجرام بدون مستخدم مخبّأ: ابدأ بـ true حتى لا يومض /landing أثناء إنشاء الجلسة
+  const [isLoading, setIsLoading] = createSignal(
+    !initialUser && isTelegramMiniApp(),
+  );
   const [grants, setGrants] = createSignal<Grant[]>(
     readCachedGrants(initialUser?.id),
   );
@@ -204,6 +207,25 @@ export function UserProvider(props: any) {
       writeCachedGrants(u.id, fresh);
       setGrants(fresh);
     }
+  };
+
+  const applyFastSessionUser = (authUser: any, telegramId?: number | null) => {
+    if (!authUser?.id) return;
+    const localYear = localStorage.getItem("year") ?? null;
+    const fastUser: User = {
+      id: authUser.id,
+      email: authUser.email?.trim() ?? "",
+      name:
+        authUser.user_metadata?.full_name ?? authUser.user_metadata?.name ?? "",
+      role: "student",
+      year: localYear,
+      telegram_id: typeof telegramId === "number" ? telegramId : null,
+    };
+    writeCachedUser(fastUser);
+    setUser(fastUser);
+    setIsLoading(false);
+    // حدّث الدور/الصلاحيات/السنة في الخلفية دون تعطيل فتح الشاشة
+    setTimeout(() => void fetchUser({ silent: true }), 0);
   };
 
   const updateProfile = async (updates: {
@@ -251,6 +273,7 @@ export function UserProvider(props: any) {
     const initData = getTelegramInitData();
     if (!initData) return false;
 
+    if (!user()) setIsLoading(true);
     try {
       const { data, error } = await supabase.functions.invoke("tg-auth", {
         body: { initData, action: "login" },
@@ -258,23 +281,30 @@ export function UserProvider(props: any) {
 
       if (error || !data?.token_hash) {
         console.warn("Telegram initData login failed:", error ?? data);
+        setIsLoading(false);
         return false;
       }
 
-      const { error: otpError } = await supabase.auth.verifyOtp({
+      const { data: otpData, error: otpError } = await supabase.auth.verifyOtp({
         token_hash: data.token_hash,
         type: "magiclink",
       });
 
       if (otpError) {
         console.warn("Telegram verifyOtp failed:", otpError);
+        setIsLoading(false);
         return false;
       }
 
-      await fetchUser({ silent: false });
+      if (otpData?.user) {
+        applyFastSessionUser(otpData.user, data.telegram_id);
+      } else {
+        await fetchUser({ silent: false });
+      }
       return true;
     } catch (err) {
       console.warn("Telegram initData login error:", err);
+      setIsLoading(false);
       return false;
     }
   };
@@ -343,12 +373,14 @@ export function UserProvider(props: any) {
       return { ok: false, error: "تعذر قراءة بيانات تلجرام" };
     }
 
+    if (!user()) setIsLoading(true);
     try {
       const { data, error } = await supabase.functions.invoke("tg-auth", {
         body: { initData, code, action: "redeem_link_code" },
       });
 
       if (error) {
+        setIsLoading(false);
         return {
           ok: false,
           error: await extractFnError(error, "تعذر إتمام ربط حساب تلجرام"),
@@ -356,22 +388,32 @@ export function UserProvider(props: any) {
       }
 
       if (!data?.token_hash) {
+        setIsLoading(false);
         return { ok: false, error: data?.error ?? "تعذر إتمام ربط حساب تلجرام" };
       }
 
-      const { error: otpError } = await supabase.auth.verifyOtp({
+      const { data: otpData, error: otpError } = await supabase.auth.verifyOtp({
         token_hash: data.token_hash,
         type: "magiclink",
       });
 
       if (otpError) {
-        return { ok: false, error: "تم الربط لكن تعذر فتح الجلسة، أعد فتح التطبيق" };
+        setIsLoading(false);
+        return {
+          ok: false,
+          error: "تم الربط لكن تعذر فتح الجلسة، أعد فتح التطبيق",
+        };
       }
 
-      await fetchUser({ silent: false });
+      if (otpData?.user) {
+        applyFastSessionUser(otpData.user, data.telegram_id);
+      } else {
+        await fetchUser({ silent: false });
+      }
       return { ok: true };
     } catch (err) {
       console.error("redeemTelegramLinkCode error:", err);
+      setIsLoading(false);
       return { ok: false, error: "حدث خطأ أثناء الاتصال بالخادم" };
     }
   };
@@ -490,11 +532,10 @@ export function UserProvider(props: any) {
 
     try {
       // 1) أولوية قصوى: إذا فُتح التطبيق داخل تلجرام عبر رابط ربط (startapp=link_CODE)
-      // نربط الحساب ونسجّل الدخول إلى حساب Google القديم قبل أي دخول تلقائي!
       const linkCode = getTelegramLinkCode();
       if (linkCode && isTelegramMiniApp() && navigator.onLine && !triedTgLinkCode) {
         triedTgLinkCode = true;
-        triedTgAutoLogin = true; // لا تنشئ حساباً جديداً إذا فشل الرمز
+        triedTgAutoLogin = true;
         const res = await redeemTelegramLinkCode(linkCode);
         if (res.ok) {
           toast.success("تم ربط حسابك بتلجرام وتسجيل الدخول بنجاح ✓");
@@ -511,7 +552,7 @@ export function UserProvider(props: any) {
 
       const cacheIsUsable = !!cached && (!authUser || cached.id === authUser.id);
 
-      // 2) لا توجد جلسة سحابية ونحن داخل Telegram Mini App → حاول الدخول التلقائي مرة واحدة
+      // 2) لا توجد جلسة سحابية ونحن داخل Telegram Mini App → دخول تلقائي سريع
       if (!authUser && isTelegramMiniApp() && navigator.onLine && !triedTgAutoLogin) {
         triedTgAutoLogin = true;
         const ok = await loginWithTelegramInitData();
