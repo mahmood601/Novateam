@@ -15,6 +15,7 @@ import {
 } from "../utils/quizDisplayMode";
 import type { QuizAnswerEntry } from "../utils/quizStore";
 import type { Passage, Question } from "../services/local/indexeddb";
+import { hapticNotification } from "../../shared/lib/telegram";
 
 const AUTO_ADVANCE_DELAY = 650;
 const HORIZONTAL_WINDOW_RADIUS = 3;
@@ -296,6 +297,8 @@ function FeedAxis(props: QuizFeedProps & { axis: QuizDisplayMode }) {
     idx: number,
   ) => {
     cancelAutoAdvance();
+    const isCorrect = Number(q.correctIndex) === optIdx;
+    hapticNotification(isCorrect ? "success" : "error");
     props.onSelect(q, optIdx, content);
 
     if (autoAdvance() && idx < props.questions.length - 1) {

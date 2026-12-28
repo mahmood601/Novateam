@@ -1,9 +1,15 @@
-import { Loading, Show } from "solid-js";
+import { createEffect, Loading, onSettled, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import Header from "./Header/Header";
-import { useIsRouting, useLocation } from "@solidjs/router";
+import { useIsRouting, useLocation, useNavigate } from "@solidjs/router";
 import { Links } from "./Header/Links";
 import { Snowfall } from "./Snow/Snowfall";
+import {
+  getTelegramWebApp,
+  isTelegramMiniApp,
+  parseTelegramStartRoute,
+  setTelegramClosingConfirmation,
+} from "../lib/telegram";
 
 const SNOW_MAIN_PATHS = new Set([
   "/",
@@ -21,6 +27,10 @@ const RESERVED_SINGLE_SEGMENTS = new Set([
   "print",
   "auth",
 ]);
+
+const TG_ROOT_PATHS = new Set(["/", "/landing", "/auth/callback"]);
+
+let handledStartAppDeepLink = false;
 
 /**
  * السماح بتأثير الثلوج فقط في الصفحات الرئيسية وقوائم المواد/المحاضرات.
@@ -43,7 +53,9 @@ function isSnowAllowedPath(pathname: string): boolean {
 }
 
 export default function Layout(props: { children: JSX.Element }) {
-  const location = () => useLocation().pathname;
+  const loc = useLocation();
+  const navigate = useNavigate();
+  const location = () => loc.pathname;
   const quizMode = () =>
     location().includes("/quiz") && !location().includes("/edit-quiz");
   const isMainPages = () =>
@@ -57,6 +69,66 @@ export default function Layout(props: { children: JSX.Element }) {
   // The router keeps the old page on screen until then, so without this the
   // tap on a link looks like it did nothing.
   const isRouting = useIsRouting();
+
+  // روابط تلجرام العميقة (startapp): توجيه لمرة واحدة عند فتح التطبيق
+  onSettled(() => {
+    if (handledStartAppDeepLink || !isTelegramMiniApp()) return;
+    handledStartAppDeepLink = true;
+    const target = parseTelegramStartRoute();
+    if (target && target !== location()) {
+      navigate(target, { replace: true });
+    }
+  });
+
+  // زر الرجوع الأصلي في تلجرام (BackButton) مرتبط بـ @solidjs/router
+  onSettled(() => {
+    if (!isTelegramMiniApp()) return;
+    const backBtn = getTelegramWebApp()?.BackButton;
+    if (!backBtn) return;
+
+    const handleBack = () => {
+      if (window.history.length > 1) {
+        navigate(-1);
+      } else {
+        navigate("/", { replace: true });
+      }
+    };
+
+    backBtn.onClick(handleBack);
+    return () => {
+      backBtn.offClick(handleBack);
+      backBtn.hide();
+    };
+  });
+
+  createEffect(
+    () => {
+      const clean =
+        location().length > 1 ? location().replace(/\/+$/, "") : location();
+      return !TG_ROOT_PATHS.has(clean);
+    },
+    (shouldShow) => {
+      if (!isTelegramMiniApp()) return;
+      const backBtn = getTelegramWebApp()?.BackButton;
+      if (!backBtn) return;
+      if (shouldShow) {
+        backBtn.show();
+      } else {
+        backBtn.hide();
+      }
+    },
+  );
+
+  // حماية جلسة الاختبار برسالة تأكيد الإغلاق داخل تلجرام فقط أثناء /quiz
+  createEffect(
+    () => quizMode(),
+    (inQuiz) => {
+      setTelegramClosingConfirmation(inQuiz);
+      return () => {
+        if (inQuiz) setTelegramClosingConfirmation(false);
+      };
+    },
+  );
 
   return (
     <div class="dark:bg-main-dark bg-main-light relative max-h-screen">

@@ -7,10 +7,14 @@
 // التخطيط: الإعدادات في شريط جانبي ثابت، والسكرول داخل منطقة المعاينة فقط
 // (لا سكرول لصفحة الويب كلها). عند الطباعة يُلغى كل ذلك وتُطبع الصفحات فقط.
 import { useParams, useSearchParams } from "@solidjs/router";
-import { ChevronDown } from "@lucide/solid";
+import { ChevronDown, ExternalLink } from "@lucide/solid";
 import { createEffect, createMemo, createSignal, Loading, Show } from "solid-js";
 import { useUser } from "@/features/shared/context/user";
 import { getSubjectInfo } from "@/features/shared/services/subjects";
+import {
+  isTelegramMiniApp,
+  openExternalOrLink,
+} from "@/features/shared/lib/telegram";
 import LecturePrintPanel from "../components/LecturePrintPanel";
 import QuestionsPrintPage from "./QuestionsPrintPage";
 
@@ -105,6 +109,17 @@ export default function PrintCenter() {
               >
                 🖨️ طباعة / حفظ PDF
               </button>
+
+              <Show when={isTelegramMiniApp()}>
+                <button
+                  type="button"
+                  onClick={() => openExternalOrLink(window.location.href)}
+                  class="flex items-center justify-center gap-2 rounded-xl border border-black/15 px-4 py-2 text-sm font-bold text-ink-light transition hover:bg-black/5 dark:border-white/15 dark:text-ink-dark dark:hover:bg-white/10"
+                >
+                  <ExternalLink class="size-4" />
+                  فتح في المتصفح للطباعة
+                </button>
+              </Show>
 
               <Show when={canLecture()}>
                 <section class="flex flex-col gap-3 rounded-2xl border border-black/10 p-3">

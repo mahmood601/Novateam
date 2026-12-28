@@ -3,6 +3,12 @@ import { setInstallPromptVisible } from "../../../quizzes/stores/stores/installP
 import { useUser } from "../../context/user";
 import { toast } from "solid-sonner";
 import { Download, X } from "@lucide/solid";
+import {
+  addTelegramToHomeScreen,
+  checkTelegramHomeScreenStatus,
+  getTelegramWebApp,
+  isTelegramMiniApp,
+} from "../../lib/telegram";
 
 interface BeforeInstallPromptEvent extends Event {
   readonly platforms: string[];
@@ -39,6 +45,7 @@ export default function InstallPrompt() {
   const { user } = useUser();
   const [deferredPrompt, setDeferredPrompt] =
     createSignal<BeforeInstallPromptEvent | null>(null);
+  const [canUseTgShortcut, setCanUseTgShortcut] = createSignal(false);
   let shown = false;
 
   onSettled(() => {
@@ -47,6 +54,19 @@ export default function InstallPrompt() {
       localStorage.removeItem("want-install");
     } catch {
       /* ignore */
+    }
+
+    // Inside Telegram Mini App (Bot API 8.0+), use native addToHomeScreen shortcut.
+    if (
+      isTelegramMiniApp() &&
+      typeof getTelegramWebApp()?.addToHomeScreen === "function"
+    ) {
+      void checkTelegramHomeScreenStatus().then((status) => {
+        if (status === "missed" || status === "unknown") {
+          setCanUseTgShortcut(true);
+        }
+      });
+      return;
     }
 
     // Must be registered immediately: the browser fires this event early.
@@ -72,7 +92,7 @@ export default function InstallPrompt() {
 
   // Show the card only for a signed-in user, away from public pages, after a delay.
   createEffect(
-    () => Boolean(deferredPrompt() && user() && !shown && !isSnoozed()),
+    () => Boolean((deferredPrompt() || canUseTgShortcut()) && user() && !shown && !isSnoozed()),
     (canSchedule) => {
       if (!canSchedule) return;
 
@@ -90,6 +110,14 @@ export default function InstallPrompt() {
   );
 
   const handleInstallClick = async () => {
+    if (canUseTgShortcut()) {
+      const triggered = addTelegramToHomeScreen();
+      if (triggered) {
+        setCanUseTgShortcut(false);
+        snooze();
+      }
+      return;
+    }
     const promptEvent = deferredPrompt();
     if (!promptEvent) return;
     try {

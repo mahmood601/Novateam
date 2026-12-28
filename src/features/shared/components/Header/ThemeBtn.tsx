@@ -1,4 +1,5 @@
 import { createSignal, flush, Show } from "solid-js";
+import { syncTelegramTheme } from "../../lib/telegram";
 
 declare module "@solidjs/web" {
   namespace JSX {
@@ -24,6 +25,7 @@ const ThemeBtn = () => {
     document.documentElement.classList.toggle("dark", next === "dark");
     localStorage.setItem("theme", next);
     setTheme(next);
+    syncTelegramTheme(next);
     flush();
   };
 

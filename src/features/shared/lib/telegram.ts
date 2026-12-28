@@ -20,6 +20,27 @@ export interface TelegramBackButton {
   offClick: (callback: () => void) => void;
 }
 
+export type TelegramHapticImpactStyle =
+  | "light"
+  | "medium"
+  | "heavy"
+  | "rigid"
+  | "soft";
+
+export type TelegramHapticNotificationType = "error" | "success" | "warning";
+
+export interface TelegramHapticFeedback {
+  impactOccurred: (style: TelegramHapticImpactStyle) => void;
+  notificationOccurred: (type: TelegramHapticNotificationType) => void;
+  selectionChanged: () => void;
+}
+
+export type TelegramHomeScreenStatus =
+  | "unsupported"
+  | "unknown"
+  | "added"
+  | "missed";
+
 export interface TelegramWebApp {
   initData: string;
   initDataUnsafe?: TelegramInitDataUnsafe;
@@ -28,16 +49,26 @@ export interface TelegramWebApp {
   colorScheme?: "light" | "dark";
   isExpanded?: boolean;
   isFullscreen?: boolean;
+  isClosingConfirmationEnabled?: boolean;
   BackButton?: TelegramBackButton;
+  HapticFeedback?: TelegramHapticFeedback;
   ready: () => void;
   expand: () => void;
   close: () => void;
   exitFullscreen?: () => void;
   disableVerticalSwipes?: () => void;
   enableVerticalSwipes?: () => void;
+  enableClosingConfirmation?: () => void;
+  disableClosingConfirmation?: () => void;
   setHeaderColor?: (color: string) => void;
   setBackgroundColor?: (color: string) => void;
   openLink?: (url: string, options?: { try_instant_view?: boolean }) => void;
+  addToHomeScreen?: () => void;
+  checkHomeScreenStatus?: (
+    callback?: (status: TelegramHomeScreenStatus) => void,
+  ) => void;
+  onEvent?: (eventType: string, eventHandler: () => void) => void;
+  offEvent?: (eventType: string, eventHandler: () => void) => void;
 }
 
 declare global {
@@ -91,6 +122,55 @@ export function getTelegramLinkCode(): string | null {
 }
 
 /**
+ * يحوّل معامل startapp في تلجرام إلى مسار داخلي للتطبيق.
+ * الأمثلة المدعومة:
+ * - lec_<subject>_<season>  => /<subject>/lectures/<season>
+ * - lec_<subject>           => /<subject>/lectures
+ * - quiz_<subject>_<section> => /<subject>/<section>
+ * - quiz_<subject>          => /<subject>/quiz
+ * - sub_<subject>           => /<subject>
+ */
+export function parseTelegramStartRoute(
+  rawParam?: string | null,
+): string | null {
+  const param = (rawParam ?? getTelegramStartParam())?.trim();
+  if (!param || param.startsWith("link_")) return null;
+
+  const firstSep = param.indexOf("_");
+  if (firstSep <= 0) return null;
+
+  const prefix = param.slice(0, firstSep);
+  const rest = param.slice(firstSep + 1).trim();
+  if (!rest) return null;
+
+  if (prefix === "lec") {
+    const splitIdx = rest.lastIndexOf("_");
+    if (splitIdx > 0 && splitIdx < rest.length - 1) {
+      const subject = rest.slice(0, splitIdx);
+      const season = rest.slice(splitIdx + 1);
+      return `/${encodeURIComponent(subject)}/lectures/${encodeURIComponent(season)}`;
+    }
+    return `/${encodeURIComponent(rest)}/lectures`;
+  }
+
+  if (prefix === "quiz") {
+    const splitIdx = rest.lastIndexOf("_");
+    if (splitIdx > 0 && splitIdx < rest.length - 1) {
+      const subject = rest.slice(0, splitIdx);
+      const section = rest.slice(splitIdx + 1);
+      return `/${encodeURIComponent(subject)}/${encodeURIComponent(section)}`;
+    }
+    return `/${encodeURIComponent(rest)}/quiz`;
+  }
+
+  if (prefix === "sub") {
+    return `/${encodeURIComponent(rest)}`;
+  }
+
+  return null;
+}
+
+/**
  * يرجع رابط صورة تلجرام مباشرة من WebApp دون رفعها أو حفظها على Supabase.
  * يخزّن الرابط محلياً فقط في localStorage لتجنب وميض الاختفاء أثناء التصفح.
  */
@@ -122,6 +202,87 @@ export function syncTelegramTheme(theme?: "light" | "dark"): void {
 
   wa.setHeaderColor?.(color);
   wa.setBackgroundColor?.(color);
+}
+
+export function hapticImpact(
+  style: TelegramHapticImpactStyle = "light",
+): void {
+  if (!isTelegramMiniApp()) return;
+  try {
+    getTelegramWebApp()?.HapticFeedback?.impactOccurred(style);
+  } catch {
+    // unsupported client
+  }
+}
+
+export function hapticNotification(
+  type: TelegramHapticNotificationType,
+): void {
+  if (!isTelegramMiniApp()) return;
+  try {
+    getTelegramWebApp()?.HapticFeedback?.notificationOccurred(type);
+  } catch {
+    // unsupported client
+  }
+}
+
+export function hapticSelection(): void {
+  if (!isTelegramMiniApp()) return;
+  try {
+    getTelegramWebApp()?.HapticFeedback?.selectionChanged();
+  } catch {
+    // unsupported client
+  }
+}
+
+export function setTelegramClosingConfirmation(enabled: boolean): void {
+  const wa = getTelegramWebApp();
+  if (!wa || !isTelegramMiniApp()) return;
+
+  try {
+    if (enabled) {
+      wa.enableClosingConfirmation?.();
+    } else {
+      wa.disableClosingConfirmation?.();
+    }
+  } catch {
+    // unsupported client
+  }
+}
+
+export function checkTelegramHomeScreenStatus(): Promise<TelegramHomeScreenStatus> {
+  const wa = getTelegramWebApp();
+  if (
+    !wa ||
+    !isTelegramMiniApp() ||
+    typeof wa.checkHomeScreenStatus !== "function"
+  ) {
+    return Promise.resolve("unsupported");
+  }
+
+  return new Promise((resolve) => {
+    try {
+      wa.checkHomeScreenStatus!((status) => {
+        resolve(status ?? "unsupported");
+      });
+    } catch {
+      resolve("unsupported");
+    }
+  });
+}
+
+export function addTelegramToHomeScreen(): boolean {
+  const wa = getTelegramWebApp();
+  if (!wa || !isTelegramMiniApp() || typeof wa.addToHomeScreen !== "function") {
+    return false;
+  }
+
+  try {
+    wa.addToHomeScreen();
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function initTelegramMiniApp(): void {
