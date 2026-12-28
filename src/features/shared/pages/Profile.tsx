@@ -8,6 +8,7 @@ import {
   Mail,
   Pencil,
   Shield,
+  Unlink,
   User,
   X,
 } from "@lucide/solid";
@@ -19,7 +20,17 @@ import {
   clearDBAfterChangeYear,
   getSubjectsOfflineFirst,
 } from "../../quizzes/services/local/indexeddb";
-import { getTelegramPhotoUrl, isTelegramMiniApp } from "../lib/telegram";
+import {
+  getTelegramPhotoUrl,
+  getTelegramUser,
+  isTelegramMiniApp,
+} from "../lib/telegram";
+
+const SYNTHETIC_TG_EMAIL_RE = /^tg_\d+@telegram\.nova\.local$/i;
+
+function isSyntheticTgEmail(email: string): boolean {
+  return SYNTHETIC_TG_EMAIL_RE.test(email.trim());
+}
 
 const ROLE_META = {
   "super-admin": {
@@ -41,7 +52,13 @@ const ROLE_META = {
 } as const;
 
 export default function Profile() {
-  const { user, updateProfile, linkTelegramAccount, logout } = useUser();
+  const {
+    user,
+    updateProfile,
+    linkTelegramAccount,
+    unlinkTelegramAccount,
+    logout,
+  } = useUser();
 
   onSettled(() => {
     document.documentElement.classList.add(
@@ -63,9 +80,11 @@ export default function Profile() {
 
   // Telegram linking & local-only avatar
   const [linkingTelegram, setLinkingTelegram] = createSignal(false);
+  const [unlinkingTelegram, setUnlinkingTelegram] = createSignal(false);
   const [tgPhotoUrl] = createSignal<string | null>(getTelegramPhotoUrl());
   const [avatarFailed, setAvatarFailed] = createSignal(false);
   const inTelegram = isTelegramMiniApp();
+  const tgUsername = getTelegramUser()?.username?.trim() ?? "";
 
   // Logout confirmation dialog
   const [confirmLogout, setConfirmLogout] = createSignal(false);
@@ -162,6 +181,18 @@ export default function Profile() {
     }
   };
 
+  const handleUnlinkTelegram = async () => {
+    if (unlinkingTelegram()) return;
+    setUnlinkingTelegram(true);
+    const res = await unlinkTelegramAccount();
+    setUnlinkingTelegram(false);
+    if (res.ok) {
+      toast.success("تم فك ربط حساب تلجرام");
+    } else {
+      toast.error(res.error ?? "تعذر فك ربط حساب تلجرام");
+    }
+  };
+
   const handleLogout = async () => {
     if (loggingOut()) return;
     setLoggingOut(true);
@@ -171,6 +202,11 @@ export default function Profile() {
       setLoggingOut(false);
       setConfirmLogout(false);
     }
+  };
+
+  const accountLabel = (email: string) => {
+    if (!isSyntheticTgEmail(email)) return email;
+    return tgUsername ? `@${tgUsername}` : "حساب تلجرام";
   };
 
   return (
@@ -280,7 +316,10 @@ export default function Profile() {
                     <span
                       class={`flex size-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br text-xl font-black text-white shadow-md ${currentRole().avatar}`}
                     >
-                      {(u().name || u().email || "؟").trim().charAt(0).toUpperCase()}
+                      {(u().name || accountLabel(u().email) || "؟")
+                        .trim()
+                        .charAt(0)
+                        .toUpperCase()}
                     </span>
                   }
                 >
@@ -382,7 +421,7 @@ export default function Profile() {
                   </Show>
                 </div>
 
-                {/* صف البريد الإلكتروني */}
+                {/* صف الحساب (يُخفي البريد الداخلي الوهمي لحسابات تلجرام) */}
                 <div class="flex items-center gap-3 p-4">
                   <span class="bg-chip-light dark:bg-chip-dark text-main flex size-9 shrink-0 items-center justify-center rounded-xl">
                     <Mail class="size-4" />
@@ -393,14 +432,18 @@ export default function Profile() {
                     </p>
                     <p
                       class="text-ink-light dark:text-ink-dark truncate text-right text-sm font-bold"
-                      dir="ltr"
+                      dir={
+                        !isSyntheticTgEmail(u().email) || tgUsername
+                          ? "ltr"
+                          : "rtl"
+                      }
                     >
-                      {u().email}
+                      {accountLabel(u().email)}
                     </p>
                   </div>
                 </div>
 
-                {/* صف ربط تلجرام للطلاب القدامى */}
+                {/* صف ربط وفك ربط تلجرام للطلاب القدامى */}
                 <div class="flex items-center justify-between gap-2 p-4">
                   <div class="flex min-w-0 items-center gap-3">
                     <span class="bg-chip-light dark:bg-chip-dark text-main flex size-9 shrink-0 items-center justify-center rounded-xl">
@@ -423,10 +466,29 @@ export default function Profile() {
                   <Show
                     when={!u().telegram_id}
                     fallback={
-                      <span class="inline-flex shrink-0 items-center gap-1 rounded-xl bg-emerald-500/10 px-3 py-1.5 text-xs font-bold text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300">
-                        <Check class="size-3.5" />
-                        <span>مرتبط</span>
-                      </span>
+                      <div class="flex shrink-0 items-center gap-1.5">
+                        <span class="inline-flex items-center gap-1 rounded-xl bg-emerald-500/10 px-2.5 py-1.5 text-xs font-bold text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300">
+                          <Check class="size-3.5" />
+                          <span>مرتبط</span>
+                        </span>
+                        {/* يظهر زر فك الربط فقط لمن يملك بريداً حقيقياً (Google) حتى لا يُغلق الطالب حسابه على نفسه */}
+                        <Show when={!isSyntheticTgEmail(u().email)}>
+                          <button
+                            type="button"
+                            disabled={unlinkingTelegram()}
+                            onClick={handleUnlinkTelegram}
+                            class="bg-chip-light dark:bg-chip-dark text-ink-soft-light dark:text-ink-soft-dark flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-bold transition-colors hover:bg-red-500/10 hover:text-red-600 disabled:opacity-50 dark:hover:text-red-400"
+                          >
+                            <Show
+                              when={unlinkingTelegram()}
+                              fallback={<Unlink class="size-3" />}
+                            >
+                              <LoaderCircle class="size-3 animate-spin" />
+                            </Show>
+                            <span>فك</span>
+                          </button>
+                        </Show>
+                      </div>
                     }
                   >
                     <Show when={inTelegram}>

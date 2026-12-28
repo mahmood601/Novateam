@@ -47,6 +47,7 @@ type UserContextType = {
   login: (provider: string) => Promise<void>;
   loginWithTelegramInitData: () => Promise<boolean>;
   linkTelegramAccount: () => Promise<LinkTelegramResult>;
+  unlinkTelegramAccount: () => Promise<LinkTelegramResult>;
   logout: () => Promise<void>;
   updateProfile: (updates: {
     name?: string;
@@ -314,6 +315,53 @@ export function UserProvider(props: any) {
     }
   };
 
+  // فك ارتباط تلجرام عن الحساب الحالي (مسموح فقط للحسابات التي تملك بريداً بديلاً مثل Google)
+  const unlinkTelegramAccount = async (): Promise<LinkTelegramResult> => {
+    if (!navigator.onLine) {
+      return { ok: false, error: "تأكد من اتصالك بالإنترنت أولاً" };
+    }
+
+    const currentUser = user();
+    if (!currentUser) {
+      return { ok: false, error: "سجّل الدخول أولاً" };
+    }
+
+    try {
+      const { data, error } = await supabase.functions.invoke("tg-auth", {
+        body: { action: "unlink" },
+      });
+
+      if (error) {
+        let message = "تعذر فك ربط تلجرام، حاول مجدداً";
+        try {
+          const ctx = (error as any).context;
+          if (ctx && typeof ctx.json === "function") {
+            const parsed = await ctx.json();
+            if (parsed?.error) message = parsed.error;
+          }
+        } catch {
+          // ignore
+        }
+        return { ok: false, error: message };
+      }
+
+      if (!data?.unlinked) {
+        return { ok: false, error: data?.error ?? "تعذر فك ربط تلجرام" };
+      }
+
+      const updated: User = {
+        ...currentUser,
+        telegram_id: null,
+      };
+      writeCachedUser(updated);
+      setUser(updated);
+      return { ok: true };
+    } catch (err) {
+      console.error("unlinkTelegramAccount error:", err);
+      return { ok: false, error: "حدث خطأ أثناء الاتصال بالخادم" };
+    }
+  };
+
   let isManualLogout = false;
   let triedTgAutoLogin = false;
 
@@ -496,6 +544,7 @@ export function UserProvider(props: any) {
         login,
         loginWithTelegramInitData,
         linkTelegramAccount,
+        unlinkTelegramAccount,
         logout,
         updateProfile,
       }}
