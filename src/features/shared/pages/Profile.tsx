@@ -2,6 +2,8 @@ import { createEffect, createSignal, For, onSettled, Show } from "solid-js";
 import {
   Calendar,
   Check,
+  Copy,
+  ExternalLink,
   Link2,
   LoaderCircle,
   LogOut,
@@ -55,6 +57,7 @@ export default function Profile() {
   const {
     user,
     updateProfile,
+    createTelegramLinkCode,
     linkTelegramAccount,
     unlinkTelegramAccount,
     logout,
@@ -81,6 +84,8 @@ export default function Profile() {
   // Telegram linking & local-only avatar
   const [linkingTelegram, setLinkingTelegram] = createSignal(false);
   const [unlinkingTelegram, setUnlinkingTelegram] = createSignal(false);
+  const [linkDeepLink, setLinkDeepLink] = createSignal<string | null>(null);
+  const [linkStartParam, setLinkStartParam] = createSignal<string | null>(null);
   const [tgPhotoUrl] = createSignal<string | null>(getTelegramPhotoUrl());
   const [avatarFailed, setAvatarFailed] = createSignal(false);
   const inTelegram = isTelegramMiniApp();
@@ -161,7 +166,7 @@ export default function Profile() {
 
     if (previousYear && previousYear !== newYear) {
       clearDBAfterChangeYear();
-      getSubjectsOfflineFirst(newYear); // prefetch subjects for the selected year
+      getSubjectsOfflineFirst(newYear);
       toast.success("تم تحديث السنة وتحديث البيانات المحلية ✓");
     } else {
       toast.success("تم تحديث السنة ✓");
@@ -172,12 +177,44 @@ export default function Profile() {
   const handleLinkTelegram = async () => {
     if (linkingTelegram()) return;
     setLinkingTelegram(true);
-    const res = await linkTelegramAccount();
+
+    if (inTelegram) {
+      const res = await linkTelegramAccount();
+      setLinkingTelegram(false);
+      if (res.ok) {
+        toast.success("تم ربط حساب تلجرام بنجاح ✓");
+      } else {
+        toast.error(res.error ?? "تعذر ربط حساب تلجرام");
+      }
+      return;
+    }
+
+    // المتصفح العادي → أنشئ رمز ربط مؤقت وافتح رابط تلجرام
+    const res = await createTelegramLinkCode();
     setLinkingTelegram(false);
-    if (res.ok) {
-      toast.success("تم ربط حساب تلجرام بنجاح ✓");
+    if (!res.ok) {
+      toast.error(res.error ?? "تعذر إنشاء رمز الربط");
+      return;
+    }
+
+    setLinkDeepLink(res.deepLink ?? null);
+    setLinkStartParam(res.startParam ?? null);
+
+    if (res.deepLink) {
+      toast.success("جاهز! اضغط (فتح في تلجرام) لإتمام الربط");
     } else {
-      toast.error(res.error ?? "تعذر ربط حساب تلجرام");
+      toast.success("تم إنشاء رمز الربط المؤقت (أضف TELEGRAM_MINI_APP_URL للرابط المباشر)");
+    }
+  };
+
+  const copyLinkValue = async () => {
+    const value = linkDeepLink() ?? linkStartParam();
+    if (!value) return;
+    try {
+      await navigator.clipboard.writeText(value);
+      toast.success("تم النسخ ✓");
+    } catch {
+      toast.error("تعذر النسخ");
     }
   };
 
@@ -187,6 +224,8 @@ export default function Profile() {
     const res = await unlinkTelegramAccount();
     setUnlinkingTelegram(false);
     if (res.ok) {
+      setLinkDeepLink(null);
+      setLinkStartParam(null);
       toast.success("تم فك ربط حساب تلجرام");
     } else {
       toast.error(res.error ?? "تعذر فك ربط حساب تلجرام");
@@ -444,69 +483,100 @@ export default function Profile() {
                 </div>
 
                 {/* صف ربط وفك ربط تلجرام للطلاب القدامى */}
-                <div class="flex items-center justify-between gap-2 p-4">
-                  <div class="flex min-w-0 items-center gap-3">
-                    <span class="bg-chip-light dark:bg-chip-dark text-main flex size-9 shrink-0 items-center justify-center rounded-xl">
-                      <Link2 class="size-4" />
-                    </span>
-                    <div class="min-w-0">
-                      <p class="text-ink-muted-light dark:text-ink-muted-dark text-[11px] font-bold">
-                        حساب تلجرام
-                      </p>
-                      <p class="text-ink-light dark:text-ink-dark truncate text-sm font-bold">
-                        {u().telegram_id
-                          ? "مرتبط بحسابك"
-                          : inTelegram
-                            ? "غير مرتبط بعد"
-                            : "افتح من تلجرام للربط"}
-                      </p>
+                <div class="p-4">
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="flex min-w-0 items-center gap-3">
+                      <span class="bg-chip-light dark:bg-chip-dark text-main flex size-9 shrink-0 items-center justify-center rounded-xl">
+                        <Link2 class="size-4" />
+                      </span>
+                      <div class="min-w-0">
+                        <p class="text-ink-muted-light dark:text-ink-muted-dark text-[11px] font-bold">
+                          حساب تلجرام
+                        </p>
+                        <p class="text-ink-light dark:text-ink-dark truncate text-sm font-bold">
+                          {u().telegram_id ? "مرتبط بحسابك" : "غير مرتبط بعد"}
+                        </p>
+                      </div>
                     </div>
+
+                    <Show
+                      when={!u().telegram_id}
+                      fallback={
+                        <div class="flex shrink-0 items-center gap-1.5">
+                          <span class="inline-flex items-center gap-1 rounded-xl bg-emerald-500/10 px-2.5 py-1.5 text-xs font-bold text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300">
+                            <Check class="size-3.5" />
+                            <span>مرتبط</span>
+                          </span>
+                          {/* يظهر زر فك الربط فقط لمن يملك بريداً حقيقياً (Google) حتى لا يُغلق الطالب حسابه على نفسه */}
+                          <Show when={!isSyntheticTgEmail(u().email)}>
+                            <button
+                              type="button"
+                              disabled={unlinkingTelegram()}
+                              onClick={handleUnlinkTelegram}
+                              class="bg-chip-light dark:bg-chip-dark text-ink-soft-light dark:text-ink-soft-dark flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-bold transition-colors hover:bg-red-500/10 hover:text-red-600 disabled:opacity-50 dark:hover:text-red-400"
+                            >
+                              <Show
+                                when={unlinkingTelegram()}
+                                fallback={<Unlink class="size-3" />}
+                              >
+                                <LoaderCircle class="size-3 animate-spin" />
+                              </Show>
+                              <span>فك</span>
+                            </button>
+                          </Show>
+                        </div>
+                      }
+                    >
+                      <Show
+                        when={inTelegram || !isSyntheticTgEmail(u().email)}
+                      >
+                        <button
+                          type="button"
+                          disabled={linkingTelegram()}
+                          onClick={handleLinkTelegram}
+                          class="flex shrink-0 items-center gap-1.5 rounded-xl bg-sky-500 px-3 py-1.5 text-xs font-bold text-white shadow-sm transition-colors hover:bg-sky-600 disabled:opacity-50"
+                        >
+                          <Show
+                            when={linkingTelegram()}
+                            fallback={<Link2 class="size-3" />}
+                          >
+                            <LoaderCircle class="size-3 animate-spin" />
+                          </Show>
+                          <span>ربط تلجرام</span>
+                        </button>
+                      </Show>
+                    </Show>
                   </div>
 
-                  <Show
-                    when={!u().telegram_id}
-                    fallback={
-                      <div class="flex shrink-0 items-center gap-1.5">
-                        <span class="inline-flex items-center gap-1 rounded-xl bg-emerald-500/10 px-2.5 py-1.5 text-xs font-bold text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300">
-                          <Check class="size-3.5" />
-                          <span>مرتبط</span>
-                        </span>
-                        {/* يظهر زر فك الربط فقط لمن يملك بريداً حقيقياً (Google) حتى لا يُغلق الطالب حسابه على نفسه */}
-                        <Show when={!isSyntheticTgEmail(u().email)}>
-                          <button
-                            type="button"
-                            disabled={unlinkingTelegram()}
-                            onClick={handleUnlinkTelegram}
-                            class="bg-chip-light dark:bg-chip-dark text-ink-soft-light dark:text-ink-soft-dark flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-bold transition-colors hover:bg-red-500/10 hover:text-red-600 disabled:opacity-50 dark:hover:text-red-400"
+                  {/* بطاقة رابط الربط المؤقت عند الضغط من المتصفح العادي */}
+                  <Show when={!u().telegram_id && (linkDeepLink() || linkStartParam())}>
+                    <div class="border-line-light dark:border-line-dark bg-base-light dark:bg-base-dark mt-3 flex flex-col gap-2 rounded-2xl border p-3">
+                      <p class="text-ink-muted-light dark:text-ink-muted-dark text-[11px] font-medium leading-relaxed">
+                        اضغط الزر بالأسفل لفتح التطبيق داخل تلجرام وربط هذا
+                        الحساب تلقائياً (الرابط صالح لمدة 10 دقائق ولمرة واحدة).
+                      </p>
+                      <div class="flex gap-2">
+                        <Show when={linkDeepLink()}>
+                          <a
+                            href={linkDeepLink()!}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-sky-500 py-2 text-xs font-bold text-white shadow-sm transition-colors hover:bg-sky-600"
                           >
-                            <Show
-                              when={unlinkingTelegram()}
-                              fallback={<Unlink class="size-3" />}
-                            >
-                              <LoaderCircle class="size-3 animate-spin" />
-                            </Show>
-                            <span>فك</span>
-                          </button>
+                            <ExternalLink class="size-3.5" />
+                            <span>فتح في تلجرام للربط</span>
+                          </a>
                         </Show>
-                      </div>
-                    }
-                  >
-                    <Show when={inTelegram}>
-                      <button
-                        type="button"
-                        disabled={linkingTelegram()}
-                        onClick={handleLinkTelegram}
-                        class="flex shrink-0 items-center gap-1.5 rounded-xl bg-sky-500 px-3 py-1.5 text-xs font-bold text-white shadow-sm transition-colors hover:bg-sky-600 disabled:opacity-50"
-                      >
-                        <Show
-                          when={linkingTelegram()}
-                          fallback={<Link2 class="size-3" />}
+                        <button
+                          type="button"
+                          onClick={copyLinkValue}
+                          class="bg-chip-light dark:bg-chip-dark text-ink-soft-light dark:text-ink-soft-dark flex items-center justify-center gap-1 rounded-xl px-3 py-2 text-xs font-bold"
                         >
-                          <LoaderCircle class="size-3 animate-spin" />
-                        </Show>
-                        <span>ربط تلجرام</span>
-                      </button>
-                    </Show>
+                          <Copy class="size-3.5" />
+                          <span>نسخ</span>
+                        </button>
+                      </div>
+                    </div>
                   </Show>
                 </div>
 

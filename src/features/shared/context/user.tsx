@@ -17,7 +17,11 @@ import {
   type Scope,
 } from "../lib/permissions";
 import { fetchMyGrants } from "../services/grants";
-import { getTelegramInitData, isTelegramMiniApp } from "../lib/telegram";
+import {
+  getTelegramInitData,
+  getTelegramLinkCode,
+  isTelegramMiniApp,
+} from "../lib/telegram";
 import { toast } from "solid-sonner";
 
 type User = {
@@ -33,6 +37,15 @@ type FetchUserOpts = { silent?: boolean };
 
 type LinkTelegramResult = { ok: boolean; error?: string };
 
+type CreateLinkCodeResult = {
+  ok: boolean;
+  code?: string;
+  startParam?: string;
+  deepLink?: string | null;
+  expiresAt?: string;
+  error?: string;
+};
+
 type UserContextType = {
   user: Accessor<User | null>;
   setUser: Setter<User | null>;
@@ -46,6 +59,8 @@ type UserContextType = {
   fetchUser: (opts?: FetchUserOpts) => Promise<void>;
   login: (provider: string) => Promise<void>;
   loginWithTelegramInitData: () => Promise<boolean>;
+  createTelegramLinkCode: () => Promise<CreateLinkCodeResult>;
+  redeemTelegramLinkCode: (code: string) => Promise<LinkTelegramResult>;
   linkTelegramAccount: () => Promise<LinkTelegramResult>;
   unlinkTelegramAccount: () => Promise<LinkTelegramResult>;
   logout: () => Promise<void>;
@@ -62,9 +77,6 @@ export function useUser() {
 }
 
 // ─── Cached user (the offline identity) ──────────────────────────────────────
-// Rule of this file: the cache is only ever DELETED on a real sign-out
-// (logout() or the SIGNED_OUT auth event). A network failure must never
-// delete it, because it is the only identity we have while offline.
 const USER_CACHE_KEY = "user";
 
 function readCachedUser(): User | null {
@@ -72,7 +84,6 @@ function readCachedUser(): User | null {
     const raw = localStorage.getItem(USER_CACHE_KEY);
     return raw ? (JSON.parse(raw) as User) : null;
   } catch {
-    // corrupted JSON or storage blocked → behave as "no cache" instead of crashing
     return null;
   }
 }
@@ -153,6 +164,19 @@ function restoreReturnTo() {
   }
 }
 
+async function extractFnError(error: any, fallback: string): Promise<string> {
+  try {
+    const ctx = error?.context;
+    if (ctx && typeof ctx.json === "function") {
+      const parsed = await ctx.json();
+      if (parsed?.error) return parsed.error;
+    }
+  } catch {
+    // ignore
+  }
+  return fallback;
+}
+
 export function UserProvider(props: any) {
   const initialUser = readCachedUser();
   const [user, setUser] = createSignal<User | null>(initialUser);
@@ -169,7 +193,6 @@ export function UserProvider(props: any) {
   const canAny = (scope: Scope, min: Level = "contribute") =>
     hasAnyPerm(user()?.role, grants(), scope, min);
 
-  // Only plain admins have grants. A failed fetch keeps the cached copy.
   const refreshGrants = async (u: User) => {
     if (u.role !== "admin") {
       clearCachedGrants();
@@ -219,7 +242,6 @@ export function UserProvider(props: any) {
       return;
     }
 
-    // يستبدل صفحة الدخول الحالية في الـ history بدل ما يضيف فوقها
     window.location.replace(data.url);
   };
 
@@ -257,7 +279,104 @@ export function UserProvider(props: any) {
     }
   };
 
-  // ربط حساب تلجرام الحالي بحساب الطالب القديم المسجل في Supabase
+  // إنشاء رمز ربط مؤقت من المتصفح العادي (للطالب القديم المسجل بـ Google)
+  const createTelegramLinkCode = async (): Promise<CreateLinkCodeResult> => {
+    if (!navigator.onLine) {
+      return { ok: false, error: "تأكد من اتصالك بالإنترنت أولاً" };
+    }
+
+    if (!user()) {
+      return { ok: false, error: "سجّل الدخول أولاً" };
+    }
+
+    try {
+      const { data, error } = await supabase.functions.invoke("tg-auth", {
+        body: { action: "create_link_code" },
+      });
+
+      if (error) {
+        return {
+          ok: false,
+          error: await extractFnError(error, "تعذر إنشاء رمز الربط"),
+        };
+      }
+
+      if (!data?.code || !data?.start_param) {
+        return { ok: false, error: "استجابة غير متوقعة من الخادم" };
+      }
+
+      const envBaseUrl = (import.meta.env.VITE_TG_MINI_APP_URL ?? "")
+        .trim()
+        .replace(/\/+$/, "");
+      const deepLink =
+        data.deep_link ||
+        (envBaseUrl
+          ? `${envBaseUrl}?startapp=${encodeURIComponent(data.start_param)}`
+          : null);
+
+      return {
+        ok: true,
+        code: data.code,
+        startParam: data.start_param,
+        deepLink,
+        expiresAt: data.expires_at,
+      };
+    } catch (err) {
+      console.error("createTelegramLinkCode error:", err);
+      return { ok: false, error: "حدث خطأ أثناء الاتصال بالخادم" };
+    }
+  };
+
+  // استهلاك رمز الربط المؤقت داخل تلجرام (يربط telegram_id بحساب Google القديم ويسجّل الدخول إليه)
+  const redeemTelegramLinkCode = async (
+    code: string,
+  ): Promise<LinkTelegramResult> => {
+    if (!isTelegramMiniApp()) {
+      return { ok: false, error: "افتح رابط الربط من داخل تلجرام" };
+    }
+    if (!navigator.onLine) {
+      return { ok: false, error: "تأكد من اتصالك بالإنترنت أولاً" };
+    }
+
+    const initData = getTelegramInitData();
+    if (!initData) {
+      return { ok: false, error: "تعذر قراءة بيانات تلجرام" };
+    }
+
+    try {
+      const { data, error } = await supabase.functions.invoke("tg-auth", {
+        body: { initData, code, action: "redeem_link_code" },
+      });
+
+      if (error) {
+        return {
+          ok: false,
+          error: await extractFnError(error, "تعذر إتمام ربط حساب تلجرام"),
+        };
+      }
+
+      if (!data?.token_hash) {
+        return { ok: false, error: data?.error ?? "تعذر إتمام ربط حساب تلجرام" };
+      }
+
+      const { error: otpError } = await supabase.auth.verifyOtp({
+        token_hash: data.token_hash,
+        type: "magiclink",
+      });
+
+      if (otpError) {
+        return { ok: false, error: "تم الربط لكن تعذر فتح الجلسة، أعد فتح التطبيق" };
+      }
+
+      await fetchUser({ silent: false });
+      return { ok: true };
+    } catch (err) {
+      console.error("redeemTelegramLinkCode error:", err);
+      return { ok: false, error: "حدث خطأ أثناء الاتصال بالخادم" };
+    }
+  };
+
+  // ربط مباشر (إذا كان الطالب مسجلاً بحساب Google داخل تلجرام أصلاً)
   const linkTelegramAccount = async (): Promise<LinkTelegramResult> => {
     if (!isTelegramMiniApp()) {
       return {
@@ -285,17 +404,10 @@ export function UserProvider(props: any) {
       });
 
       if (error) {
-        let message = "تعذر ربط حساب تلجرام، حاول مجدداً";
-        try {
-          const ctx = (error as any).context;
-          if (ctx && typeof ctx.json === "function") {
-            const parsed = await ctx.json();
-            if (parsed?.error) message = parsed.error;
-          }
-        } catch {
-          // ignore
-        }
-        return { ok: false, error: message };
+        return {
+          ok: false,
+          error: await extractFnError(error, "تعذر ربط حساب تلجرام، حاول مجدداً"),
+        };
       }
 
       if (!data?.linked) {
@@ -332,17 +444,10 @@ export function UserProvider(props: any) {
       });
 
       if (error) {
-        let message = "تعذر فك ربط تلجرام، حاول مجدداً";
-        try {
-          const ctx = (error as any).context;
-          if (ctx && typeof ctx.json === "function") {
-            const parsed = await ctx.json();
-            if (parsed?.error) message = parsed.error;
-          }
-        } catch {
-          // ignore
-        }
-        return { ok: false, error: message };
+        return {
+          ok: false,
+          error: await extractFnError(error, "تعذر فك ربط تلجرام، حاول مجدداً"),
+        };
       }
 
       if (!data?.unlinked) {
@@ -364,6 +469,7 @@ export function UserProvider(props: any) {
 
   let isManualLogout = false;
   let triedTgAutoLogin = false;
+  let triedTgLinkCode = false;
 
   const logout = async () => {
     isManualLogout = true;
@@ -383,17 +489,29 @@ export function UserProvider(props: any) {
     if (!silent) setIsLoading(true);
 
     try {
+      // 1) أولوية قصوى: إذا فُتح التطبيق داخل تلجرام عبر رابط ربط (startapp=link_CODE)
+      // نربط الحساب ونسجّل الدخول إلى حساب Google القديم قبل أي دخول تلقائي!
+      const linkCode = getTelegramLinkCode();
+      if (linkCode && isTelegramMiniApp() && navigator.onLine && !triedTgLinkCode) {
+        triedTgLinkCode = true;
+        triedTgAutoLogin = true; // لا تنشئ حساباً جديداً إذا فشل الرمز
+        const res = await redeemTelegramLinkCode(linkCode);
+        if (res.ok) {
+          toast.success("تم ربط حسابك بتلجرام وتسجيل الدخول بنجاح ✓");
+          return;
+        }
+        toast.error(res.error ?? "تعذر إتمام الربط بالرمز");
+      }
+
       const {
         data: { session },
       } = await supabase.auth.getSession();
       const authUser = session?.user ?? null;
       const cached = readCachedUser();
 
-      // A cache is only trustworthy if it belongs to the account that is
-      // actually signed in (guards against switching accounts on one device).
       const cacheIsUsable = !!cached && (!authUser || cached.id === authUser.id);
 
-      // لا توجد جلسة سحابية ونحن داخل Telegram Mini App → حاول الدخول التلقائي مرة واحدة
+      // 2) لا توجد جلسة سحابية ونحن داخل Telegram Mini App → حاول الدخول التلقائي مرة واحدة
       if (!authUser && isTelegramMiniApp() && navigator.onLine && !triedTgAutoLogin) {
         triedTgAutoLogin = true;
         const ok = await loginWithTelegramInitData();
@@ -412,7 +530,6 @@ export function UserProvider(props: any) {
       const authEmail = authUser.email?.trim() ?? "";
       const localYear = localStorage.getItem("year") ?? undefined;
 
-      // Best effort: failing to upsert the row must not log anyone out.
       try {
         await ensureUserExists({
           userId: authUser.id,
@@ -429,15 +546,10 @@ export function UserProvider(props: any) {
         .eq("id", authUser.id)
         .single();
 
-      // navigator.onLine can be true while the network is useless (weak signal,
-      // captive portal). If the profile didn't load, keep what we had instead of
-      // overwriting it with blanks (which silently demoted admins to "student").
       if (error || !userData) {
         if (cacheIsUsable) {
           setUser(cached);
         } else {
-          // First-ever login and profile unreachable: let them in as a student,
-          // but DON'T persist this guess. The next successful fetch fixes it.
           setUser({
             id: authUser.id,
             email: authEmail,
@@ -450,7 +562,6 @@ export function UserProvider(props: any) {
         return;
       }
 
-      // Sync year from Supabase into localStorage if present
       const remoteYear =
         typeof userData.year === "string" && userData.year.length > 0
           ? userData.year
@@ -476,7 +587,6 @@ export function UserProvider(props: any) {
       await refreshGrants(userInfo);
     } catch (err) {
       console.error("Auth error:", err);
-      // Unexpected failure (almost always network). Do NOT clear the cache.
       setUser(readCachedUser());
     } finally {
       setIsLoading(false);
@@ -495,8 +605,6 @@ export function UserProvider(props: any) {
           setGrants([]);
           return;
         }
-        // Automatic SIGNED_OUT (e.g. refresh_token rotation race, wake-up blip, or offline).
-        // Preserve the cached offline identity so the user isn't booted mid-study.
         const cached = readCachedUser();
         if (cached) {
           console.warn("Ignoring automatic SIGNED_OUT; preserving offline user cache.");
@@ -522,8 +630,6 @@ export function UserProvider(props: any) {
       if (event === "TOKEN_REFRESHED" || event === "INITIAL_SESSION") return;
 
       if (session?.user) {
-        // supabase-js docs: don't call other supabase methods synchronously
-        // inside this callback (can deadlock) — defer to the next tick.
         setTimeout(() => fetchUser({ silent: true }), 0);
       }
     });
@@ -543,6 +649,8 @@ export function UserProvider(props: any) {
         fetchUser,
         login,
         loginWithTelegramInitData,
+        createTelegramLinkCode,
+        redeemTelegramLinkCode,
         linkTelegramAccount,
         unlinkTelegramAccount,
         logout,

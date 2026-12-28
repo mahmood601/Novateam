@@ -65,6 +65,27 @@ export function getTelegramUser(): TelegramUser | null {
   return getTelegramWebApp()?.initDataUnsafe?.user ?? null;
 }
 
+export function getTelegramStartParam(): string | null {
+  const fromInit = getTelegramWebApp()?.initDataUnsafe?.start_param?.trim();
+  if (fromInit) return fromInit;
+
+  if (typeof window !== "undefined") {
+    const fromQuery = new URLSearchParams(window.location.search)
+      .get("tgWebAppStartParam")
+      ?.trim();
+    if (fromQuery) return fromQuery;
+  }
+
+  return null;
+}
+
+export function getTelegramLinkCode(): string | null {
+  const param = getTelegramStartParam();
+  if (!param || !param.startsWith("link_")) return null;
+  const code = param.slice("link_".length).trim();
+  return code.length > 0 ? code : null;
+}
+
 /**
  * يرجع رابط صورة تلجرام مباشرة من WebApp دون رفعها أو حفظها على Supabase.
  * يخزّن الرابط محلياً فقط في localStorage لتجنب وميض الاختفاء أثناء التصفح.
