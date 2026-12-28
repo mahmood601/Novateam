@@ -1,6 +1,8 @@
 import { createEffect, createSignal, For, onSettled, Show } from "solid-js";
 import {
   Calendar,
+  Check,
+  Link2,
   LoaderCircle,
   LogOut,
   Mail,
@@ -17,6 +19,7 @@ import {
   clearDBAfterChangeYear,
   getSubjectsOfflineFirst,
 } from "../../quizzes/services/local/indexeddb";
+import { getTelegramPhotoUrl, isTelegramMiniApp } from "../lib/telegram";
 
 const ROLE_META = {
   "super-admin": {
@@ -38,7 +41,7 @@ const ROLE_META = {
 } as const;
 
 export default function Profile() {
-  const { user, updateProfile, logout } = useUser();
+  const { user, updateProfile, linkTelegramAccount, logout } = useUser();
 
   onSettled(() => {
     document.documentElement.classList.add(
@@ -57,6 +60,12 @@ export default function Profile() {
     localStorage.getItem("year") ?? "",
   );
   const [savingYear, setSavingYear] = createSignal(false);
+
+  // Telegram linking & local-only avatar
+  const [linkingTelegram, setLinkingTelegram] = createSignal(false);
+  const [tgPhotoUrl] = createSignal<string | null>(getTelegramPhotoUrl());
+  const [avatarFailed, setAvatarFailed] = createSignal(false);
+  const inTelegram = isTelegramMiniApp();
 
   // Logout confirmation dialog
   const [confirmLogout, setConfirmLogout] = createSignal(false);
@@ -139,6 +148,18 @@ export default function Profile() {
       toast.success("تم تحديث السنة ✓");
     }
     setEditingYear(false);
+  };
+
+  const handleLinkTelegram = async () => {
+    if (linkingTelegram()) return;
+    setLinkingTelegram(true);
+    const res = await linkTelegramAccount();
+    setLinkingTelegram(false);
+    if (res.ok) {
+      toast.success("تم ربط حساب تلجرام بنجاح ✓");
+    } else {
+      toast.error(res.error ?? "تعذر ربط حساب تلجرام");
+    }
   };
 
   const handleLogout = async () => {
@@ -253,11 +274,24 @@ export default function Profile() {
             <>
               {/* بطاقة الهوية */}
               <section class="bg-surface-light dark:bg-surface-dark border-line-light dark:border-line-dark flex items-center gap-3.5 rounded-3xl border p-4 shadow-sm">
-                <span
-                  class={`flex size-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br text-xl font-black text-white shadow-md ${currentRole().avatar}`}
+                <Show
+                  when={tgPhotoUrl() && !avatarFailed()}
+                  fallback={
+                    <span
+                      class={`flex size-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br text-xl font-black text-white shadow-md ${currentRole().avatar}`}
+                    >
+                      {(u().name || u().email || "؟").trim().charAt(0).toUpperCase()}
+                    </span>
+                  }
                 >
-                  {(u().name || u().email || "؟").trim().charAt(0).toUpperCase()}
-                </span>
+                  <img
+                    src={tgPhotoUrl()!}
+                    alt={u().name || "صورة الحساب"}
+                    referrerpolicy="no-referrer"
+                    onError={() => setAvatarFailed(true)}
+                    class="size-14 shrink-0 rounded-2xl object-cover shadow-md"
+                  />
+                </Show>
 
                 <div class="min-w-0 flex-1">
                   <div class="flex items-center gap-2">
@@ -364,6 +398,54 @@ export default function Profile() {
                       {u().email}
                     </p>
                   </div>
+                </div>
+
+                {/* صف ربط تلجرام للطلاب القدامى */}
+                <div class="flex items-center justify-between gap-2 p-4">
+                  <div class="flex min-w-0 items-center gap-3">
+                    <span class="bg-chip-light dark:bg-chip-dark text-main flex size-9 shrink-0 items-center justify-center rounded-xl">
+                      <Link2 class="size-4" />
+                    </span>
+                    <div class="min-w-0">
+                      <p class="text-ink-muted-light dark:text-ink-muted-dark text-[11px] font-bold">
+                        حساب تلجرام
+                      </p>
+                      <p class="text-ink-light dark:text-ink-dark truncate text-sm font-bold">
+                        {u().telegram_id
+                          ? "مرتبط بحسابك"
+                          : inTelegram
+                            ? "غير مرتبط بعد"
+                            : "افتح من تلجرام للربط"}
+                      </p>
+                    </div>
+                  </div>
+
+                  <Show
+                    when={!u().telegram_id}
+                    fallback={
+                      <span class="inline-flex shrink-0 items-center gap-1 rounded-xl bg-emerald-500/10 px-3 py-1.5 text-xs font-bold text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300">
+                        <Check class="size-3.5" />
+                        <span>مرتبط</span>
+                      </span>
+                    }
+                  >
+                    <Show when={inTelegram}>
+                      <button
+                        type="button"
+                        disabled={linkingTelegram()}
+                        onClick={handleLinkTelegram}
+                        class="flex shrink-0 items-center gap-1.5 rounded-xl bg-sky-500 px-3 py-1.5 text-xs font-bold text-white shadow-sm transition-colors hover:bg-sky-600 disabled:opacity-50"
+                      >
+                        <Show
+                          when={linkingTelegram()}
+                          fallback={<Link2 class="size-3" />}
+                        >
+                          <LoaderCircle class="size-3 animate-spin" />
+                        </Show>
+                        <span>ربط تلجرام</span>
+                      </button>
+                    </Show>
+                  </Show>
                 </div>
 
                 {/* صف السنة الدراسية */}

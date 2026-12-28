@@ -1,6 +1,7 @@
 import { createSignal, onSettled, Show } from "solid-js";
 import InstallPrompt from "./pwa/InstallPrompt";
 import ReloadPrompt from "./pwa/ReloadPrompt";
+import { isTelegramMiniApp } from "../lib/telegram";
 
 // Public pages where first-load speed matters most: no service worker work here.
 const PUBLIC_PATHS = ["/landing", "/login", "/privacy"];
@@ -50,8 +51,10 @@ export default function PWAProvider() {
 
   return (
     <>
-      {/* Always mounted: it must catch `beforeinstallprompt`, which fires early. It decides itself when to show. */}
-      <InstallPrompt />
+      {/* Always mounted outside Telegram: it must catch `beforeinstallprompt`, which fires early. */}
+      <Show when={!isTelegramMiniApp()}>
+        <InstallPrompt />
+      </Show>
       <Show when={swAllowed()}>
         <ReloadPrompt />
       </Show>

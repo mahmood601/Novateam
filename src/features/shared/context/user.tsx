@@ -17,6 +17,7 @@ import {
   type Scope,
 } from "../lib/permissions";
 import { fetchMyGrants } from "../services/grants";
+import { getTelegramInitData, isTelegramMiniApp } from "../lib/telegram";
 import { toast } from "solid-sonner";
 
 type User = {
@@ -25,9 +26,12 @@ type User = {
   name: string;
   role: Role;
   year?: string | null;
+  telegram_id?: number | null;
 };
 
 type FetchUserOpts = { silent?: boolean };
+
+type LinkTelegramResult = { ok: boolean; error?: string };
 
 type UserContextType = {
   user: Accessor<User | null>;
@@ -41,6 +45,8 @@ type UserContextType = {
   canAny: (scope: Scope, min?: Level) => boolean;
   fetchUser: (opts?: FetchUserOpts) => Promise<void>;
   login: (provider: string) => Promise<void>;
+  loginWithTelegramInitData: () => Promise<boolean>;
+  linkTelegramAccount: () => Promise<LinkTelegramResult>;
   logout: () => Promise<void>;
   updateProfile: (updates: {
     name?: string;
@@ -195,29 +201,121 @@ export function UserProvider(props: any) {
     return true;
   };
 
-const login = async (provider: string) => {
-  saveReturnTo();
+  const login = async (provider: string) => {
+    saveReturnTo();
 
-  const { data, error } = await supabase.auth.signInWithOAuth({
-    provider: provider as any,
-    options: {
-      redirectTo: `${location.origin}/`,
-      ...(provider === "google" ? { scopes: "email profile openid" } : {}),
-      skipBrowserRedirect: true,
-    },
-  });
+    const { data, error } = await supabase.auth.signInWithOAuth({
+      provider: provider as any,
+      options: {
+        redirectTo: `${location.origin}/`,
+        ...(provider === "google" ? { scopes: "email profile openid" } : {}),
+        skipBrowserRedirect: true,
+      },
+    });
 
-  if (error || !data.url) {
-    console.error("login failed:", provider, error);
-    return;
-  }
+    if (error || !data.url) {
+      console.error("login failed:", provider, error);
+      return;
+    }
 
-  // يستبدل صفحة الدخول الحالية في الـ history بدل ما يضيف فوقها
-  window.location.replace(data.url);
-};
+    // يستبدل صفحة الدخول الحالية في الـ history بدل ما يضيف فوقها
+    window.location.replace(data.url);
+  };
 
+  // تسجيل الدخول التلقائي الصامت داخل Telegram Mini App عبر Edge Function: tg-auth
+  const loginWithTelegramInitData = async (): Promise<boolean> => {
+    if (!isTelegramMiniApp() || !navigator.onLine) return false;
+    const initData = getTelegramInitData();
+    if (!initData) return false;
+
+    try {
+      const { data, error } = await supabase.functions.invoke("tg-auth", {
+        body: { initData, action: "login" },
+      });
+
+      if (error || !data?.token_hash) {
+        console.warn("Telegram initData login failed:", error ?? data);
+        return false;
+      }
+
+      const { error: otpError } = await supabase.auth.verifyOtp({
+        token_hash: data.token_hash,
+        type: "magiclink",
+      });
+
+      if (otpError) {
+        console.warn("Telegram verifyOtp failed:", otpError);
+        return false;
+      }
+
+      await fetchUser({ silent: false });
+      return true;
+    } catch (err) {
+      console.warn("Telegram initData login error:", err);
+      return false;
+    }
+  };
+
+  // ربط حساب تلجرام الحالي بحساب الطالب القديم المسجل في Supabase
+  const linkTelegramAccount = async (): Promise<LinkTelegramResult> => {
+    if (!isTelegramMiniApp()) {
+      return {
+        ok: false,
+        error: "افتح التطبيق من داخل بوت تلجرام لإتمام الربط",
+      };
+    }
+    if (!navigator.onLine) {
+      return { ok: false, error: "تأكد من اتصالك بالإنترنت أولاً" };
+    }
+
+    const currentUser = user();
+    if (!currentUser) {
+      return { ok: false, error: "سجّل الدخول أولاً" };
+    }
+
+    const initData = getTelegramInitData();
+    if (!initData) {
+      return { ok: false, error: "تعذر قراءة بيانات تلجرام" };
+    }
+
+    try {
+      const { data, error } = await supabase.functions.invoke("tg-auth", {
+        body: { initData, action: "link" },
+      });
+
+      if (error) {
+        let message = "تعذر ربط حساب تلجرام، حاول مجدداً";
+        try {
+          const ctx = (error as any).context;
+          if (ctx && typeof ctx.json === "function") {
+            const parsed = await ctx.json();
+            if (parsed?.error) message = parsed.error;
+          }
+        } catch {
+          // ignore
+        }
+        return { ok: false, error: message };
+      }
+
+      if (!data?.linked) {
+        return { ok: false, error: data?.error ?? "تعذر ربط حساب تلجرام" };
+      }
+
+      const updated: User = {
+        ...currentUser,
+        telegram_id: data.telegram_id ?? null,
+      };
+      writeCachedUser(updated);
+      setUser(updated);
+      return { ok: true };
+    } catch (err) {
+      console.error("linkTelegramAccount error:", err);
+      return { ok: false, error: "حدث خطأ أثناء الاتصال بالخادم" };
+    }
+  };
 
   let isManualLogout = false;
+  let triedTgAutoLogin = false;
 
   const logout = async () => {
     isManualLogout = true;
@@ -247,6 +345,13 @@ const login = async (provider: string) => {
       // actually signed in (guards against switching accounts on one device).
       const cacheIsUsable = !!cached && (!authUser || cached.id === authUser.id);
 
+      // لا توجد جلسة سحابية ونحن داخل Telegram Mini App → حاول الدخول التلقائي مرة واحدة
+      if (!authUser && isTelegramMiniApp() && navigator.onLine && !triedTgAutoLogin) {
+        triedTgAutoLogin = true;
+        const ok = await loginWithTelegramInitData();
+        if (ok) return;
+      }
+
       // ── Offline / no session → fall back to the cache ──
       if (!authUser || !navigator.onLine) {
         setUser(cacheIsUsable ? cached : null);
@@ -272,7 +377,7 @@ const login = async (provider: string) => {
 
       const { data: userData, error } = await supabase
         .from("users")
-        .select("name, role, year")
+        .select("name, role, year, telegram_id")
         .eq("id", authUser.id)
         .single();
 
@@ -291,6 +396,7 @@ const login = async (provider: string) => {
             name,
             role: "student",
             year: localYear ?? null,
+            telegram_id: null,
           });
         }
         return;
@@ -311,6 +417,10 @@ const login = async (provider: string) => {
         name: userData.name ?? "",
         role: parseRole(userData.role),
         year: remoteYear ?? localYear ?? null,
+        telegram_id:
+          typeof userData.telegram_id === "number"
+            ? userData.telegram_id
+            : null,
       };
 
       writeCachedUser(userInfo);
@@ -384,6 +494,8 @@ const login = async (provider: string) => {
         canAny,
         fetchUser,
         login,
+        loginWithTelegramInitData,
+        linkTelegramAccount,
         logout,
         updateProfile,
       }}

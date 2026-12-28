@@ -12,6 +12,7 @@ import AppErrorBoundary from "../features/shared/components/ErrorBoundary";
 import { createSignal, flush, onSettled } from "solid-js";
 import { checkAndMigrateIfNeeded } from "../features/quizzes/services/local/indexeddb/sync";
 import { applyStoredFont } from "../features/shared/services/local/customFont";
+import { initTelegramMiniApp } from "../features/shared/lib/telegram";
 import UpdatePanel from "../features/shared/components/updates/UpdatePanel";
 // import MaintenanceGate from "../features/shared/components/MaintenanceGate";
 
@@ -42,6 +43,7 @@ export default function App() {
   };
 
   onSettled(() => {
+    initTelegramMiniApp(); // يهيّئ Telegram Mini App عند التشغيل داخل تلجرام فقط
     initShapeTheme(); // يطبّق شكل أشكال المحاضرات المحفوظ
     applyStoredFont(); // يطبّق خط التطبيق المخصص إن وُجد (لا يوقف باقي الإقلاع)
     void checkAndMigrateIfNeeded();
