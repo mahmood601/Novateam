@@ -331,10 +331,15 @@ export function applyTelegramSafeAreaInsets(): void {
   const topInset = isFs ? safeTop + contentTop : contentTop;
   const bottomInset = isFs ? safeBottom + contentBottom : contentBottom;
 
+  // إزالة الفراغ المضاعف: الصفحات تحتوي أصلاً على pt-20 (بما يغطي هيدر المتصفح 60px + 20px فراغ)
+  // لذلك نعوّض الفرق فقط ليطابق تلجرام شكل المتصفح تماماً دون تغيير أي شيء في المتصفح
+  const pageTopDelta = Math.max(0, Math.round((isFs ? safeTop : 0) + headerHeight - 60));
+
   root.style.setProperty("--tg-safe-top", `${Math.round(safeTop)}px`);
   root.style.setProperty("--tg-content-top", `${Math.round(contentTop)}px`);
   root.style.setProperty("--tg-header-height", `${headerHeight}px`);
   root.style.setProperty("--tg-top-inset", `${Math.round(topInset)}px`);
+  root.style.setProperty("--tg-page-top", `${pageTopDelta}px`);
   root.style.setProperty("--tg-bottom-inset", `${Math.round(bottomInset)}px`);
 
   // مسافة أفقية في وضع ملء الشاشة على الهواتف ليجلس الهيدر بين أزرار تلجرام العائمة

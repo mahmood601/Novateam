@@ -536,6 +536,12 @@ html.is-tg-fullscreen .tg-safe-header {
 }
 
 html.is-tg-mini-app .tg-page-offset {
+  padding-top: var(--tg-page-top, 0px);
+  padding-bottom: var(--tg-bottom-inset, 0px);
+  box-sizing: border-box;
+}
+
+html.is-tg-mini-app .tg-page-offset-bare {
   padding-top: var(--tg-top-inset, 0px);
   padding-bottom: var(--tg-bottom-inset, 0px);
   box-sizing: border-box;

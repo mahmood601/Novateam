@@ -130,8 +130,20 @@ export default function Layout(props: { children: JSX.Element }) {
     },
   );
 
+  const hideChrome = () =>
+    quizMode() ||
+    location().includes("/search") ||
+    location().includes("/status") ||
+    location().includes("/weak") ||
+    location().includes("/landing") ||
+    location().includes("/editor") ||
+    location().includes("/print") ||
+    location().includes("/favorite");
+
   return (
-    <div class="tg-page-offset dark:bg-main-dark bg-main-light relative min-h-dvh">
+    <div
+      class={`${hideChrome() ? "tg-page-offset-bare" : "tg-page-offset"} dark:bg-main-dark bg-main-light relative min-h-dvh`}
+    >
       <Show when={showSnow()}>
         <Snowfall count={25} />
       </Show>
@@ -142,14 +154,7 @@ export default function Layout(props: { children: JSX.Element }) {
           aria-label="جاري التحميل"
         />
       </Show>
-      {quizMode() ||
-      location().includes("/search") ||
-      location().includes("/status") ||
-      location().includes("/weak") ||
-      location().includes("/landing") ||
-      location().includes("/editor") ||
-      location().includes("/print") ||
-      location().includes("/favorite") ? null : (
+      {hideChrome() ? null : (
         <>
           <Header />
           {location() === "/" || isMainPages() ? <Links /> : null}
