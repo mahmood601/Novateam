@@ -12,13 +12,6 @@ export interface TelegramInitDataUnsafe {
   start_param?: string;
 }
 
-export interface TelegramSafeAreaInset {
-  top: number;
-  bottom: number;
-  left: number;
-  right: number;
-}
-
 export interface TelegramBackButton {
   isVisible: boolean;
   show: () => void;
@@ -35,20 +28,16 @@ export interface TelegramWebApp {
   colorScheme?: "light" | "dark";
   isExpanded?: boolean;
   isFullscreen?: boolean;
-  safeAreaInset?: TelegramSafeAreaInset;
-  contentSafeAreaInset?: TelegramSafeAreaInset;
   BackButton?: TelegramBackButton;
   ready: () => void;
   expand: () => void;
   close: () => void;
-  requestFullscreen?: () => void;
+  exitFullscreen?: () => void;
   disableVerticalSwipes?: () => void;
   enableVerticalSwipes?: () => void;
   setHeaderColor?: (color: string) => void;
   setBackgroundColor?: (color: string) => void;
   openLink?: (url: string, options?: { try_instant_view?: boolean }) => void;
-  onEvent?: (eventType: string, eventHandler: () => void) => void;
-  offEvent?: (eventType: string, eventHandler: () => void) => void;
 }
 
 declare global {
@@ -60,7 +49,6 @@ declare global {
 }
 
 const TG_PHOTO_CACHE_KEY = "tg_photo_url";
-let listenersAttached = false;
 
 export function getTelegramWebApp(): TelegramWebApp | null {
   if (typeof window === "undefined") return null;
@@ -107,7 +95,7 @@ export function getTelegramLinkCode(): string | null {
  * يخزّن الرابط محلياً فقط في localStorage لتجنب وميض الاختفاء أثناء التصفح.
  */
 export function getTelegramPhotoUrl(): string | null {
-  const freshUrl = getTelegramUser()?.photo_url;
+  const freshUrl = getTelegramUser()?.photo_url?.trim();
   if (freshUrl) {
     try {
       localStorage.setItem(TG_PHOTO_CACHE_KEY, freshUrl);
@@ -136,51 +124,33 @@ export function syncTelegramTheme(theme?: "light" | "dark"): void {
   wa.setBackgroundColor?.(color);
 }
 
-export function applyTelegramSafeArea(): void {
-  const wa = getTelegramWebApp();
-  if (!wa || !isTelegramMiniApp()) return;
-
-  const safeTop = wa.safeAreaInset?.top ?? 0;
-  const contentTop = wa.contentSafeAreaInset?.top ?? 0;
-  const safeBottom = wa.safeAreaInset?.bottom ?? 0;
-  const contentBottom = wa.contentSafeAreaInset?.bottom ?? 0;
-
-  const root = document.documentElement;
-  root.style.setProperty("--tg-top-inset", `${safeTop + contentTop}px`);
-  root.style.setProperty("--tg-bottom-inset", `${safeBottom + contentBottom}px`);
-}
-
 export function initTelegramMiniApp(): void {
   if (!isTelegramMiniApp()) return;
   const wa = getTelegramWebApp();
   if (!wa) return;
 
   wa.ready();
+  // نستخدم expand() بدلاً من requestFullscreen() حتى لا تطفو أزرار تلجرام فوق هيدر التطبيق
+  if (wa.isFullscreen) {
+    try {
+      wa.exitFullscreen?.();
+    } catch {
+      // ignore
+    }
+  }
   wa.expand();
   syncTelegramTheme();
 
-  // تفعيل ملء الشاشة (Bot API 8.0+) ومنع إغلاق التطبيق بالخطأ أثناء التمرير
   try {
     wa.disableVerticalSwipes?.();
   } catch {
     // unsupported client
   }
 
-  try {
-    wa.requestFullscreen?.();
-  } catch {
-    // unsupported client / platform
-  }
-
-  document.documentElement.classList.add("is-tg-mini-app");
-  applyTelegramSafeArea();
-
-  if (!listenersAttached && wa.onEvent) {
-    listenersAttached = true;
-    wa.onEvent("safeAreaChanged", applyTelegramSafeArea);
-    wa.onEvent("contentSafeAreaChanged", applyTelegramSafeArea);
-    wa.onEvent("fullscreenChanged", applyTelegramSafeArea);
-  }
+  const root = document.documentElement;
+  root.classList.add("is-tg-mini-app");
+  root.style.setProperty("--tg-top-inset", "0px");
+  root.style.setProperty("--tg-bottom-inset", "0px");
 
   // حدّث الكاش المحلي لرابط الصورة فقط (لا يُرسل إلى Supabase)
   getTelegramPhotoUrl();

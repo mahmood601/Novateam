@@ -63,12 +63,6 @@ export default function Profile() {
     logout,
   } = useUser();
 
-  onSettled(() => {
-    document.documentElement.classList.add(
-      localStorage.getItem("theme") || "light",
-    );
-  });
-
   // Name editing
   const [editingName, setEditingName] = createSignal(false);
   const [nameValue, setNameValue] = createSignal("");
@@ -86,10 +80,30 @@ export default function Profile() {
   const [unlinkingTelegram, setUnlinkingTelegram] = createSignal(false);
   const [linkDeepLink, setLinkDeepLink] = createSignal<string | null>(null);
   const [linkStartParam, setLinkStartParam] = createSignal<string | null>(null);
-  const [tgPhotoUrl] = createSignal<string | null>(getTelegramPhotoUrl());
+  const [tgPhotoUrl, setTgPhotoUrl] = createSignal<string | null>(
+    getTelegramPhotoUrl(),
+  );
   const [avatarFailed, setAvatarFailed] = createSignal(false);
   const inTelegram = isTelegramMiniApp();
   const tgUsername = getTelegramUser()?.username?.trim() ?? "";
+
+  onSettled(() => {
+    document.documentElement.classList.add(
+      localStorage.getItem("theme") || "light",
+    );
+    // أعد قراءة رابط صورة تلجرام بعد استقرار WebApp
+    const latestPhoto = getTelegramPhotoUrl();
+    if (latestPhoto && latestPhoto !== tgPhotoUrl()) {
+      setAvatarFailed(false);
+      setTgPhotoUrl(latestPhoto);
+    }
+  });
+
+  // أعرض صورة تلجرام أولاً، وإن لم تتوفر أو حُجبت خصوصيةً، استخدم صورة Google من الجلسة
+  const resolvedAvatarUrl = () => {
+    if (avatarFailed()) return null;
+    return tgPhotoUrl() || user()?.avatar_url || null;
+  };
 
   // Logout confirmation dialog
   const [confirmLogout, setConfirmLogout] = createSignal(false);
@@ -189,7 +203,6 @@ export default function Profile() {
       return;
     }
 
-    // المتصفح العادي → أنشئ رمز ربط مؤقت وافتح رابط تلجرام
     const res = await createTelegramLinkCode();
     setLinkingTelegram(false);
     if (!res.ok) {
@@ -203,7 +216,9 @@ export default function Profile() {
     if (res.deepLink) {
       toast.success("جاهز! اضغط (فتح في تلجرام) لإتمام الربط");
     } else {
-      toast.success("تم إنشاء رمز الربط المؤقت (أضف TELEGRAM_MINI_APP_URL للرابط المباشر)");
+      toast.success(
+        "تم إنشاء رمز الربط المؤقت (أضف TELEGRAM_MINI_APP_URL للرابط المباشر)",
+      );
     }
   };
 
@@ -350,7 +365,7 @@ export default function Profile() {
               {/* بطاقة الهوية */}
               <section class="bg-surface-light dark:bg-surface-dark border-line-light dark:border-line-dark flex items-center gap-3.5 rounded-3xl border p-4 shadow-sm">
                 <Show
-                  when={tgPhotoUrl() && !avatarFailed()}
+                  when={resolvedAvatarUrl()}
                   fallback={
                     <span
                       class={`flex size-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br text-xl font-black text-white shadow-md ${currentRole().avatar}`}
@@ -363,10 +378,16 @@ export default function Profile() {
                   }
                 >
                   <img
-                    src={tgPhotoUrl()!}
+                    src={resolvedAvatarUrl()!}
                     alt={u().name || "صورة الحساب"}
                     referrerpolicy="no-referrer"
-                    onError={() => setAvatarFailed(true)}
+                    onError={() => {
+                      if (tgPhotoUrl()) {
+                        setTgPhotoUrl(null);
+                      } else {
+                        setAvatarFailed(true);
+                      }
+                    }}
                     class="size-14 shrink-0 rounded-2xl object-cover shadow-md"
                   />
                 </Show>
@@ -507,7 +528,6 @@ export default function Profile() {
                             <Check class="size-3.5" />
                             <span>مرتبط</span>
                           </span>
-                          {/* يظهر زر فك الربط فقط لمن يملك بريداً حقيقياً (Google) حتى لا يُغلق الطالب حسابه على نفسه */}
                           <Show when={!isSyntheticTgEmail(u().email)}>
                             <button
                               type="button"
@@ -548,7 +568,6 @@ export default function Profile() {
                     </Show>
                   </div>
 
-                  {/* بطاقة رابط الربط المؤقت عند الضغط من المتصفح العادي */}
                   <Show when={!u().telegram_id && (linkDeepLink() || linkStartParam())}>
                     <div class="border-line-light dark:border-line-dark bg-base-light dark:bg-base-dark mt-3 flex flex-col gap-2 rounded-2xl border p-3">
                       <p class="text-ink-muted-light dark:text-ink-muted-dark text-[11px] font-medium leading-relaxed">

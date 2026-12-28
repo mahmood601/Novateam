@@ -31,6 +31,7 @@ type User = {
   role: Role;
   year?: string | null;
   telegram_id?: number | null;
+  avatar_url?: string | null;
 };
 
 type FetchUserOpts = { silent?: boolean };
@@ -177,6 +178,14 @@ async function extractFnError(error: any, fallback: string): Promise<string> {
   return fallback;
 }
 
+function getAuthAvatarUrl(authUser: any): string | null {
+  const url =
+    authUser?.user_metadata?.avatar_url ??
+    authUser?.user_metadata?.picture ??
+    null;
+  return typeof url === "string" && url.trim().length > 0 ? url.trim() : null;
+}
+
 export function UserProvider(props: any) {
   const initialUser = readCachedUser();
   const [user, setUser] = createSignal<User | null>(initialUser);
@@ -220,11 +229,11 @@ export function UserProvider(props: any) {
       role: "student",
       year: localYear,
       telegram_id: typeof telegramId === "number" ? telegramId : null,
+      avatar_url: getAuthAvatarUrl(authUser),
     };
     writeCachedUser(fastUser);
     setUser(fastUser);
     setIsLoading(false);
-    // حدّث الدور/الصلاحيات/السنة في الخلفية دون تعطيل فتح الشاشة
     setTimeout(() => void fetchUser({ silent: true }), 0);
   };
 
@@ -267,7 +276,6 @@ export function UserProvider(props: any) {
     window.location.replace(data.url);
   };
 
-  // تسجيل الدخول التلقائي الصامت داخل Telegram Mini App عبر Edge Function: tg-auth
   const loginWithTelegramInitData = async (): Promise<boolean> => {
     if (!isTelegramMiniApp() || !navigator.onLine) return false;
     const initData = getTelegramInitData();
@@ -309,7 +317,6 @@ export function UserProvider(props: any) {
     }
   };
 
-  // إنشاء رمز ربط مؤقت من المتصفح العادي (للطالب القديم المسجل بـ Google)
   const createTelegramLinkCode = async (): Promise<CreateLinkCodeResult> => {
     if (!navigator.onLine) {
       return { ok: false, error: "تأكد من اتصالك بالإنترنت أولاً" };
@@ -357,7 +364,6 @@ export function UserProvider(props: any) {
     }
   };
 
-  // استهلاك رمز الربط المؤقت داخل تلجرام (يربط telegram_id بحساب Google القديم ويسجّل الدخول إليه)
   const redeemTelegramLinkCode = async (
     code: string,
   ): Promise<LinkTelegramResult> => {
@@ -418,7 +424,6 @@ export function UserProvider(props: any) {
     }
   };
 
-  // ربط مباشر (إذا كان الطالب مسجلاً بحساب Google داخل تلجرام أصلاً)
   const linkTelegramAccount = async (): Promise<LinkTelegramResult> => {
     if (!isTelegramMiniApp()) {
       return {
@@ -469,7 +474,6 @@ export function UserProvider(props: any) {
     }
   };
 
-  // فك ارتباط تلجرام عن الحساب الحالي (مسموح فقط للحسابات التي تملك بريداً بديلاً مثل Google)
   const unlinkTelegramAccount = async (): Promise<LinkTelegramResult> => {
     if (!navigator.onLine) {
       return { ok: false, error: "تأكد من اتصالك بالإنترنت أولاً" };
@@ -531,7 +535,6 @@ export function UserProvider(props: any) {
     if (!silent) setIsLoading(true);
 
     try {
-      // 1) أولوية قصوى: إذا فُتح التطبيق داخل تلجرام عبر رابط ربط (startapp=link_CODE)
       const linkCode = getTelegramLinkCode();
       if (linkCode && isTelegramMiniApp() && navigator.onLine && !triedTgLinkCode) {
         triedTgLinkCode = true;
@@ -552,23 +555,21 @@ export function UserProvider(props: any) {
 
       const cacheIsUsable = !!cached && (!authUser || cached.id === authUser.id);
 
-      // 2) لا توجد جلسة سحابية ونحن داخل Telegram Mini App → دخول تلقائي سريع
       if (!authUser && isTelegramMiniApp() && navigator.onLine && !triedTgAutoLogin) {
         triedTgAutoLogin = true;
         const ok = await loginWithTelegramInitData();
         if (ok) return;
       }
 
-      // ── Offline / no session → fall back to the cache ──
       if (!authUser || !navigator.onLine) {
         setUser(cacheIsUsable ? cached : null);
         return;
       }
 
-      // ── Online with a session → refresh the profile ──
       const name =
         authUser.user_metadata?.full_name ?? authUser.user_metadata?.name ?? "";
       const authEmail = authUser.email?.trim() ?? "";
+      const avatarUrl = getAuthAvatarUrl(authUser);
       const localYear = localStorage.getItem("year") ?? undefined;
 
       try {
@@ -589,7 +590,7 @@ export function UserProvider(props: any) {
 
       if (error || !userData) {
         if (cacheIsUsable) {
-          setUser(cached);
+          setUser({ ...cached, avatar_url: cached.avatar_url ?? avatarUrl });
         } else {
           setUser({
             id: authUser.id,
@@ -598,6 +599,7 @@ export function UserProvider(props: any) {
             role: "student",
             year: localYear ?? null,
             telegram_id: null,
+            avatar_url: avatarUrl,
           });
         }
         return;
@@ -621,6 +623,7 @@ export function UserProvider(props: any) {
           typeof userData.telegram_id === "number"
             ? userData.telegram_id
             : null,
+        avatar_url: avatarUrl,
       };
 
       writeCachedUser(userInfo);
