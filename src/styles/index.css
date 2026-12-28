@@ -522,7 +522,21 @@ html.is-tg-mini-app body {
   overscroll-behavior-y: none;
 }
 
-html.is-tg-mini-app body {
-  padding-top: var(--tg-top-inset, var(--tg-safe-area-inset-top, 0px));
-  padding-bottom: var(--tg-bottom-inset, var(--tg-safe-area-inset-bottom, 0px));
+html.is-tg-mini-app .tg-safe-header {
+  padding-top: var(--tg-safe-top, 0px);
+  padding-bottom: 0;
+  padding-left: var(--tg-header-pad-left, 1.25rem);
+  padding-right: var(--tg-header-pad-right, 1.25rem);
+  height: calc(var(--tg-safe-top, 0px) + var(--tg-header-height, 3.75rem));
+  box-sizing: border-box;
+}
+
+html.is-tg-fullscreen .tg-safe-header {
+  gap: 0.5rem;
+}
+
+html.is-tg-mini-app .tg-page-offset {
+  padding-top: var(--tg-top-inset, 0px);
+  padding-bottom: var(--tg-bottom-inset, 0px);
+  box-sizing: border-box;
 }

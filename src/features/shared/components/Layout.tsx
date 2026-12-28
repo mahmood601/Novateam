@@ -131,7 +131,7 @@ export default function Layout(props: { children: JSX.Element }) {
   );
 
   return (
-    <div class="dark:bg-main-dark bg-main-light relative max-h-screen">
+    <div class="tg-page-offset dark:bg-main-dark bg-main-light relative min-h-dvh">
       <Show when={showSnow()}>
         <Snowfall count={25} />
       </Show>

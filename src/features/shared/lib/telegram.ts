@@ -41,6 +41,13 @@ export type TelegramHomeScreenStatus =
   | "added"
   | "missed";
 
+export interface TelegramSafeAreaInset {
+  top?: number;
+  bottom?: number;
+  left?: number;
+  right?: number;
+}
+
 export interface TelegramWebApp {
   initData: string;
   initDataUnsafe?: TelegramInitDataUnsafe;
@@ -49,12 +56,16 @@ export interface TelegramWebApp {
   colorScheme?: "light" | "dark";
   isExpanded?: boolean;
   isFullscreen?: boolean;
+  viewportStableHeight?: number;
+  safeAreaInset?: TelegramSafeAreaInset;
+  contentSafeAreaInset?: TelegramSafeAreaInset;
   isClosingConfirmationEnabled?: boolean;
   BackButton?: TelegramBackButton;
   HapticFeedback?: TelegramHapticFeedback;
   ready: () => void;
   expand: () => void;
   close: () => void;
+  requestFullscreen?: () => void;
   exitFullscreen?: () => void;
   disableVerticalSwipes?: () => void;
   enableVerticalSwipes?: () => void;
@@ -285,21 +296,81 @@ export function addTelegramToHomeScreen(): boolean {
   }
 }
 
+let safeAreaListenersBound = false;
+
+const DESKTOP_PLATFORMS = new Set([
+  "tdesktop",
+  "macos",
+  "web",
+  "weba",
+  "webk",
+  "unigram",
+]);
+
+export function applyTelegramSafeAreaInsets(): void {
+  const wa = getTelegramWebApp();
+  if (!wa || !isTelegramMiniApp()) return;
+
+  const root = document.documentElement;
+  const isFs = Boolean(wa.isFullscreen);
+  const platform = (wa.platform ?? "").toLowerCase();
+  const isDesktop = DESKTOP_PLATFORMS.has(platform);
+
+  root.classList.toggle("is-tg-fullscreen", isFs);
+
+  const safeTop = Math.max(0, Number(wa.safeAreaInset?.top ?? 0));
+  const contentTop = Math.max(0, Number(wa.contentSafeAreaInset?.top ?? 0));
+  const safeBottom = Math.max(0, Number(wa.safeAreaInset?.bottom ?? 0));
+  const contentBottom = Math.max(0, Number(wa.contentSafeAreaInset?.bottom ?? 0));
+  const safeLeft = Math.max(0, Number(wa.safeAreaInset?.left ?? 0));
+  const contentLeft = Math.max(0, Number(wa.contentSafeAreaInset?.left ?? 0));
+  const safeRight = Math.max(0, Number(wa.safeAreaInset?.right ?? 0));
+  const contentRight = Math.max(0, Number(wa.contentSafeAreaInset?.right ?? 0));
+
+  const headerHeight = isFs && contentTop > 0 ? Math.round(contentTop) : 60;
+  const topInset = isFs ? safeTop + contentTop : contentTop;
+  const bottomInset = isFs ? safeBottom + contentBottom : contentBottom;
+
+  root.style.setProperty("--tg-safe-top", `${Math.round(safeTop)}px`);
+  root.style.setProperty("--tg-content-top", `${Math.round(contentTop)}px`);
+  root.style.setProperty("--tg-header-height", `${headerHeight}px`);
+  root.style.setProperty("--tg-top-inset", `${Math.round(topInset)}px`);
+  root.style.setProperty("--tg-bottom-inset", `${Math.round(bottomInset)}px`);
+
+  // مسافة أفقية في وضع ملء الشاشة على الهواتف ليجلس الهيدر بين أزرار تلجرام العائمة
+  if (isFs && !isDesktop) {
+    const padLeft = Math.max(88, Math.round(safeLeft + contentLeft));
+    const padRight = Math.max(88, Math.round(safeRight + contentRight));
+    root.style.setProperty("--tg-header-pad-left", `${padLeft}px`);
+    root.style.setProperty("--tg-header-pad-right", `${padRight}px`);
+  } else {
+    root.style.setProperty("--tg-header-pad-left", "1.25rem");
+    root.style.setProperty("--tg-header-pad-right", "1.25rem");
+  }
+
+  if (typeof wa.viewportStableHeight === "number" && wa.viewportStableHeight > 0) {
+    root.style.setProperty(
+      "--tg-viewport-stable-height",
+      `${Math.round(wa.viewportStableHeight)}px`,
+    );
+  }
+}
+
 export function initTelegramMiniApp(): void {
   if (!isTelegramMiniApp()) return;
   const wa = getTelegramWebApp();
   if (!wa) return;
 
   wa.ready();
-  // نستخدم expand() بدلاً من requestFullscreen() حتى لا تطفو أزرار تلجرام فوق هيدر التطبيق
-  if (wa.isFullscreen) {
+  wa.expand();
+  // تفعيل وضع ملء الشاشة (Bot API 8.0+) ليحل هيدر نوفا محل شريط تلجرام العلوي
+  if (!wa.isFullscreen && typeof wa.requestFullscreen === "function") {
     try {
-      wa.exitFullscreen?.();
+      wa.requestFullscreen();
     } catch {
-      // ignore
+      // unsupported client
     }
   }
-  wa.expand();
   syncTelegramTheme();
 
   try {
@@ -310,8 +381,16 @@ export function initTelegramMiniApp(): void {
 
   const root = document.documentElement;
   root.classList.add("is-tg-mini-app");
-  root.style.setProperty("--tg-top-inset", "0px");
-  root.style.setProperty("--tg-bottom-inset", "0px");
+  applyTelegramSafeAreaInsets();
+
+  if (!safeAreaListenersBound && typeof wa.onEvent === "function") {
+    safeAreaListenersBound = true;
+    const sync = () => applyTelegramSafeAreaInsets();
+    wa.onEvent("safeAreaChanged", sync);
+    wa.onEvent("contentSafeAreaChanged", sync);
+    wa.onEvent("fullscreenChanged", sync);
+    wa.onEvent("viewportChanged", sync);
+  }
 
   // حدّث الكاش المحلي لرابط الصورة فقط (لا يُرسل إلى Supabase)
   getTelegramPhotoUrl();
