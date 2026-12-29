@@ -17,12 +17,10 @@ import {
 import type { JSX } from "@solidjs/web";
 import {
   AlertTriangle,
-  ArrowRight,
   BookOpen,
   Calendar,
   Check,
   ChevronDown,
-  Copy,
   Database,
   Layers,
   ListOrdered,
@@ -32,6 +30,13 @@ import {
   X,
 } from "@lucide/solid";
 import { supabase } from "../services/supabase";
+import {
+  StatusContentSkeleton,
+  StatusOverviewSkeleton,
+  StatusTabsSkeleton,
+  StatusYearSwitcherSkeleton,
+} from "../components/PageSkeletons";
+import { toast } from "solid-sonner";
 
 type SubjectRow = { id: string; name: string; year_key?: string | null };
 type SectionRow = {
@@ -110,7 +115,12 @@ async function fetchSections(): Promise<SubjectSections[]> {
           if (!isNaN(av) && !isNaN(bv)) return bv - av; // أحدث أولاً
           return b.value.localeCompare(a.value, "ar");
         })
-        .map((year) => ({ id: year.id, value: year.value, name: year.name, questionsCount: year.questions_count ?? 0 }));
+        .map((year) => ({
+          id: year.id,
+          value: year.value,
+          name: year.name,
+          questionsCount: year.questions_count ?? 0,
+        }));
 
       const seasons = subjectSections
         .filter((s) => s.type === "season")
@@ -120,7 +130,12 @@ async function fetchSections(): Promise<SubjectSections[]> {
           if (!isNaN(av) && !isNaN(bv)) return av - bv;
           return a.name.localeCompare(b.name, "ar");
         })
-        .map((s) => ({ id: s.id, value: s.value, name: s.name, questionsCount: s.questions_count ?? 0 }));
+        .map((s) => ({
+          id: s.id,
+          value: s.value,
+          name: s.name,
+          questionsCount: s.questions_count ?? 0,
+        }));
 
       return {
         id: subject.id,
@@ -142,12 +157,10 @@ export default function SectionsPage() {
   );
   const [activeId, setActiveId] = createSignal<string | null>(null);
   const [seasonQuery, setSeasonQuery] = createSignal("");
-  const [copiedKey, setCopiedKey] = createSignal<string | null>(null);
   const [sharedOk, setSharedOk] = createSignal(false);
   const [yearsOpen, setYearsOpen] = createSignal(false);
   const [seasonsOpen, setSeasonsOpen] = createSignal(false);
 
-  let copyTimer: ReturnType<typeof setTimeout> | undefined;
   let shareTimer: ReturnType<typeof setTimeout> | undefined;
 
   const loading = () => isPending(() => data());
@@ -221,15 +234,6 @@ export default function SectionsPage() {
     setSeasonQuery("");
   };
 
-  const handleCopyValue = (key: string, value: string) => {
-    navigator.clipboard?.writeText(value).catch(() => {});
-    setCopiedKey(key);
-    if (copyTimer) clearTimeout(copyTimer);
-    copyTimer = setTimeout(() => {
-      setCopiedKey((curr) => (curr === key ? null : curr));
-    }, 1400);
-  };
-
   const handleSharePage = async () => {
     const url = window.location.href;
     if (navigator.share) {
@@ -244,6 +248,7 @@ export default function SectionsPage() {
       }
     }
     navigator.clipboard?.writeText(url).catch(() => {});
+    toast("تم نسخ رابط الصفحة");
     setSharedOk(true);
     if (shareTimer) clearTimeout(shareTimer);
     shareTimer = setTimeout(() => setSharedOk(false), 1600);
@@ -300,37 +305,15 @@ export default function SectionsPage() {
         class="bg-base-light dark:bg-base-dark text-ink-light dark:text-ink-dark min-h-dvh"
         dir="rtl"
       >
-        <div class="mx-auto flex w-full max-w-2xl flex-col gap-3 px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[calc(1.75rem+env(safe-area-inset-bottom))] sm:gap-4 sm:px-4">
-          {/* ─── Sticky Mobile-First Header ─── */}
-          <header class="bg-surface-light/92 dark:bg-surface-dark/92 border-line-light dark:border-line-dark sticky top-[max(0.5rem,env(safe-area-inset-top))] z-20 flex items-center justify-between gap-2 rounded-2xl border px-2.5 py-2 shadow-sm backdrop-blur-md sm:rounded-3xl sm:px-3.5 sm:py-3">
+        <div class="mx-auto flex w-full max-w-2xl flex-col gap-3 px-3 pt-20 pb-[calc(2rem+env(safe-area-inset-bottom))] sm:gap-4 sm:px-4">
+          {/* ─── عنوان الصفحة تحت الهيدر الأساسي ─── */}
+          <div class="flex items-center justify-between gap-2 px-1">
             <div class="flex min-w-0 items-center gap-2">
-              <a
-                href="/"
-                aria-label="العودة للرئيسية"
-                class="bg-chip-light dark:bg-chip-dark text-ink-soft-light dark:text-ink-soft-dark hover:text-main flex size-10 shrink-0 items-center justify-center rounded-xl transition active:scale-95 sm:rounded-2xl"
-              >
-                <ArrowRight class="size-4" />
-              </a>
+              <Database class="text-main size-5 shrink-0" />
               <div class="min-w-0">
-                <div class="flex items-center gap-1.5">
-                  <h1 class="truncate text-sm font-black sm:text-base">
-                    تصنيف الأقسام
-                  </h1>
-                  <span
-                    class="inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-bold sm:px-2"
-                    style={{
-                      color: "var(--color-true)",
-                      background:
-                        "color-mix(in srgb, var(--color-true) 12%, transparent)",
-                    }}
-                  >
-                    <span
-                      class="size-1.5 rounded-full"
-                      style={{ background: "var(--color-true)" }}
-                    />
-                    مباشر
-                  </span>
-                </div>
+                <h1 class="text-ink-light dark:text-ink-dark truncate text-lg leading-tight font-black">
+                  تصنيف الأقسام
+                </h1>
                 <p class="text-ink-muted-light dark:text-ink-muted-dark truncate text-[11px]">
                   {effectiveYear() === "all"
                     ? "الدورات والفصول لكل المواد"
@@ -345,7 +328,7 @@ export default function SectionsPage() {
                 onClick={handleSharePage}
                 aria-label={sharedOk() ? "تم نسخ الرابط" : "مشاركة الصفحة"}
                 title={sharedOk() ? "تم نسخ الرابط" : "مشاركة الصفحة"}
-                class="bg-chip-light dark:bg-chip-dark flex size-10 items-center justify-center rounded-xl transition active:scale-95 sm:rounded-2xl"
+                class="bg-surface-light dark:bg-surface-dark border-line-light dark:border-line-dark flex size-9 items-center justify-center rounded-xl border transition active:scale-95"
                 style={{
                   color: sharedOk() ? "var(--color-true)" : undefined,
                 }}
@@ -359,15 +342,13 @@ export default function SectionsPage() {
                   <Check class="size-4" />
                 </Show>
               </button>
-
-              <RefreshButton
-                loading={loading()}
-                onClick={() => refresh(data)}
-              />
             </div>
-          </header>
+          </div>
 
           {/* ─── Year Switcher (تصفية حسب سنة المستخدم مع إمكانية التبديل) ─── */}
+          <Show when={loading()}>
+            <StatusYearSwitcherSkeleton />
+          </Show>
           <Show when={!loading() && availableYears().length > 1}>
             <div class="flex snap-x snap-mandatory gap-1.5 overflow-x-auto pb-0.5">
               <button
@@ -405,7 +386,7 @@ export default function SectionsPage() {
           </Show>
 
           {/* ─── إحصائيات عامة ─── */}
-          <Show when={!loading()} fallback={<OverviewSkeleton />}>
+          <Show when={!loading()} fallback={<StatusOverviewSkeleton />}>
             <Show when={totals().subjects > 0}>
               <div class="grid grid-cols-3 gap-2 sm:gap-2.5">
                 <SummaryStat
@@ -431,11 +412,11 @@ export default function SectionsPage() {
           </Show>
 
           {/* ─── Tabs (المواد) ─── */}
-          <Show when={!loading()} fallback={<TabsSkeleton />}>
+          <Show when={!loading()} fallback={<StatusTabsSkeleton />}>
             <Show when={yearFiltered().length > 0}>
               <nav
                 aria-label="المواد الدراسية"
-                class="bg-surface-light dark:bg-surface-dark border-line-light dark:border-line-dark flex snap-x snap-mandatory gap-1.5 overflow-x-auto rounded-2xl border p-1.5 shadow-sm"
+                class="bg-surface-light dark:bg-surface-dark border-line-light dark:border-line-dark flex w-full snap-x snap-mandatory scroll-px-1.5 gap-1.5 overflow-x-auto rounded-2xl border px-1.5 py-1.5 shadow-sm"
               >
                 <For each={yearFiltered()}>
                   {(subject) => {
@@ -485,13 +466,12 @@ export default function SectionsPage() {
                     <h2 class="text-ink-light dark:text-ink-dark text-sm font-black sm:text-base">
                       {subject().name}
                     </h2>
-                    <p class="text-ink-muted-light dark:text-ink-muted-dark mt-0.5 text-[11px] sm:text-xs">
-                      {subject().years.reduce((sum, y) => sum + y.questionsCount, 0)}{" "}
-                      سؤال منشور · اضغط على{" "}
-                      <span class="font-mono text-[10px] sm:text-[11px]">
-                        #value
-                      </span>{" "}
-                      لنسخه
+                    <p class="text-ink-muted-light dark:text-ink-muted-dark mt-0.5 text-[11px] tabular-nums sm:text-xs">
+                      {subject().years.reduce(
+                        (sum, y) => sum + y.questionsCount,
+                        0,
+                      )}{" "}
+                      سؤال منشور
                     </p>
                   </div>
 
@@ -517,7 +497,7 @@ export default function SectionsPage() {
                         }}
                       >
                         <Layers class="size-3 sm:size-3.5" />
-                        {subject().seasons.length} فصل
+                        {subject().seasons.length}محاضرة
                       </span>
                     </Show>
                   </div>
@@ -567,38 +547,28 @@ export default function SectionsPage() {
                   <Show when={yearsOpen()}>
                     <div class="grid grid-cols-1 gap-2 p-2.5 sm:grid-cols-2 sm:p-3">
                       <For each={subject().years}>
-                        {(year) => {
-                          const copyId = `year-${year.id}`;
-                          return (
-                            <div class="bg-base-light dark:bg-base-dark border-line-light/70 dark:border-line-dark/70 hover:border-main/40 flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 transition-colors sm:rounded-2xl">
-                              <div class="flex min-w-0 items-center gap-2">
-                                <span
-                                  class="size-2 shrink-0 rounded-full"
-                                  style={{ background: "var(--color-secondary)" }}
-                                />
-                                <span class="text-ink-light dark:text-ink-dark truncate text-xs font-bold sm:text-sm">
-                                  {year.name}
-                                </span>
-                              </div>
-                              <div class="flex shrink-0 items-center gap-1.5">
-                                <span class="bg-chip-light dark:bg-chip-dark text-ink-soft-light dark:text-ink-soft-dark rounded-full px-2 py-0.5 text-[10px] font-bold tabular-nums">
-                                  {year.questionsCount} س
-                                </span>
-                                <CopyValueChip
-                                  value={year.value}
-                                  copied={copiedKey() === copyId}
-                                  onClick={() => handleCopyValue(copyId, year.value)}
-                                />
-                              </div>
+                        {(year) => (
+                          <div class="bg-base-light dark:bg-base-dark border-line-light/70 dark:border-line-dark/70 hover:border-main/40 flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 transition-colors sm:rounded-2xl">
+                            <div class="flex min-w-0 items-center gap-2">
+                              <span
+                                class="size-2 shrink-0 rounded-full"
+                                style={{ background: "var(--color-secondary)" }}
+                              />
+                              <span class="text-ink-light dark:text-ink-dark truncate text-xs font-bold sm:text-sm">
+                                {year.name}
+                              </span>
                             </div>
-                          );
-                        }}
+                            <span class="bg-chip-light dark:bg-chip-dark text-ink-soft-light dark:text-ink-soft-dark shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-bold whitespace-nowrap tabular-nums">
+                              {year.questionsCount} سؤال
+                            </span>
+                          </div>
+                        )}
                       </For>
                     </div>
                   </Show>
                 </section>
 
-                {/* الفصول — مرة واحدة للمادة كلها */}
+                {/*المحاضرات — مرة واحدة للمادة كلها */}
                 <Show
                   when={subject().seasons.length > 0}
                   fallback={
@@ -615,8 +585,6 @@ export default function SectionsPage() {
                     totalCount={subject().seasons.length}
                     query={seasonQuery()}
                     onQueryChange={setSeasonQuery}
-                    copiedKey={copiedKey()}
-                    onCopyValue={handleCopyValue}
                     open={seasonsOpen()}
                     onToggle={() => setSeasonsOpen((prev) => !prev)}
                   />
@@ -638,7 +606,7 @@ export default function SectionsPage() {
           </Show>
 
           <Show when={loading()}>
-            <ContentSkeleton />
+            <StatusContentSkeleton />
           </Show>
 
           <footer class="pt-1 text-center">
@@ -691,8 +659,6 @@ function SeasonsCard(props: {
   totalCount: number;
   query: string;
   onQueryChange: (value: string) => void;
-  copiedKey: string | null;
-  onCopyValue: (key: string, value: string) => void;
   open: boolean;
   onToggle: () => void;
 }) {
@@ -704,9 +670,7 @@ function SeasonsCard(props: {
         onClick={() => props.onToggle()}
         class={[
           "hover:bg-base-light/60 dark:hover:bg-base-dark/40 flex min-h-13 w-full items-center justify-between gap-2 px-3.5 py-3 text-right transition-colors sm:px-4",
-          props.open
-            ? "border-line-light dark:border-line-dark border-b"
-            : "",
+          props.open ? "border-line-light dark:border-line-dark border-b" : "",
         ]}
       >
         <div class="flex items-center gap-2.5">
@@ -721,7 +685,7 @@ function SeasonsCard(props: {
             <ListOrdered class="size-4" />
           </span>
           <h3 class="text-ink-light dark:text-ink-dark text-xs font-black sm:text-sm">
-            الفصول / المحاضرات
+            المحاضرات
           </h3>
         </div>
         <div class="flex items-center gap-2">
@@ -751,8 +715,8 @@ function SeasonsCard(props: {
                 type="search"
                 value={props.query}
                 onInput={(e) => props.onQueryChange(e.currentTarget.value)}
-                placeholder="ابحث باسم الفصل أو رمزه..."
-                aria-label="ابحث باسم الفصل أو رمزه"
+                placeholder="ابحث باسم الفصل..."
+                aria-label="ابحث باسم الفصل"
                 class="bg-base-light dark:bg-base-dark border-line-light dark:border-line-dark text-ink-light dark:text-ink-dark placeholder:text-ink-muted-light dark:placeholder:text-ink-muted-dark focus:border-main min-h-10 w-full rounded-xl border py-2 pr-9 pl-9 text-xs font-medium transition-colors focus:outline-none"
               />
               <Show when={props.query.length > 0}>
@@ -781,129 +745,23 @@ function SeasonsCard(props: {
         >
           <div class="divide-line-light/60 dark:divide-line-dark/60 divide-y px-2.5 py-1 sm:px-3">
             <For each={props.seasons}>
-              {(season, idx) => {
-                const copyId = `season-${season.id}`;
-                return (
-                  <div class="hover:bg-base-light/70 dark:hover:bg-base-dark/50 -mx-1 flex items-center gap-2.5 rounded-xl px-2 py-2.5 transition-colors sm:gap-3 sm:px-2.5">
-                    <span class="bg-chip-light dark:bg-chip-dark text-ink-muted-light dark:text-ink-muted-dark flex size-6 shrink-0 items-center justify-center rounded-lg text-[10px] font-bold tabular-nums">
-                      {idx() + 1}
-                    </span>
-                    <span class="text-ink-light dark:text-ink-dark flex-1 text-xs leading-relaxed font-medium sm:text-sm">
-                      {season.name}
-                    </span>
-                    <div class="flex shrink-0 items-center gap-1.5">
-                      <span class="bg-chip-light dark:bg-chip-dark text-ink-soft-light dark:text-ink-soft-dark rounded-full px-2 py-0.5 text-[10px] font-bold tabular-nums">
-                        {season.questionsCount} س
-                      </span>
-                      <CopyValueChip
-                        value={season.value}
-                        copied={props.copiedKey === copyId}
-                        onClick={() => props.onCopyValue(copyId, season.value)}
-                      />
-                    </div>
-                  </div>
-                );
-              }}
+              {(season, idx) => (
+                <div class="hover:bg-base-light/70 dark:hover:bg-base-dark/50 -mx-1 flex items-center gap-2.5 rounded-xl px-2 py-2.5 transition-colors sm:gap-3 sm:px-2.5">
+                  <span class="bg-chip-light dark:bg-chip-dark text-ink-muted-light dark:text-ink-muted-dark flex size-6 shrink-0 items-center justify-center rounded-lg text-[10px] font-bold tabular-nums">
+                    {idx() + 1}
+                  </span>
+                  <span class="text-ink-light dark:text-ink-dark flex-1 text-xs leading-relaxed font-medium sm:text-sm">
+                    {season.name}
+                  </span>
+                  <span class="bg-chip-light dark:bg-chip-dark text-ink-soft-light dark:text-ink-soft-dark shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-bold whitespace-nowrap tabular-nums">
+                    {season.questionsCount} سؤال
+                  </span>
+                </div>
+              )}
             </For>
           </div>
         </Show>
       </Show>
     </section>
-  );
-}
-
-// ─── CopyValueChip ─────────────────────────────────────────────────────────
-
-function CopyValueChip(props: {
-  value: string;
-  copied: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={() => props.onClick()}
-      title={props.copied ? "تم النسخ" : `نسخ #${props.value}`}
-      aria-label={props.copied ? "تم النسخ" : `نسخ الرمز ${props.value}`}
-      class={[
-        "inline-flex min-h-7 shrink-0 items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[10px] font-bold transition active:scale-95",
-        props.copied
-          ? ""
-          : "text-ink-soft-light dark:text-ink-soft-dark hover:text-main",
-      ]}
-      style={{
-        color: props.copied ? "var(--color-true)" : undefined,
-        background: props.copied
-          ? "color-mix(in srgb, var(--color-true) 14%, transparent)"
-          : "color-mix(in srgb, var(--color-main) 10%, transparent)",
-      }}
-    >
-      <span dir="ltr">#{props.value}</span>
-      <Show
-        when={props.copied}
-        fallback={<Copy class="size-2.5 opacity-70" />}
-      >
-        <Check class="size-2.5" />
-      </Show>
-    </button>
-  );
-}
-
-// ─── Skeletons ─────────────────────────────────────────────────────────────
-
-function OverviewSkeleton() {
-  return (
-    <div class="grid animate-pulse grid-cols-3 gap-2 sm:gap-2.5">
-      <For each={[1, 2, 3]}>
-        {() => (
-          <div class="bg-surface-light dark:bg-surface-dark border-line-light dark:border-line-dark h-[62px] rounded-2xl border p-2.5 sm:h-[68px] sm:p-3">
-            <div class="flex items-center justify-between">
-              <div class="bg-chip-light dark:bg-chip-dark h-3 w-10 rounded-full" />
-              <div class="bg-chip-light dark:bg-chip-dark size-6 rounded-lg sm:size-7 sm:rounded-xl" />
-            </div>
-            <div class="bg-chip-light dark:bg-chip-dark mt-2 h-4 w-8 rounded-full" />
-          </div>
-        )}
-      </For>
-    </div>
-  );
-}
-
-function TabsSkeleton() {
-  return (
-    <div class="bg-surface-light dark:bg-surface-dark border-line-light dark:border-line-dark flex animate-pulse gap-1.5 overflow-x-auto rounded-2xl border p-1.5">
-      <For each={[1, 2, 3, 4]}>
-        {() => (
-          <div class="bg-chip-light dark:bg-chip-dark h-10 w-24 shrink-0 rounded-xl" />
-        )}
-      </For>
-    </div>
-  );
-}
-
-function ContentSkeleton() {
-  return (
-    <div class="flex animate-pulse flex-col gap-3">
-      <div class="bg-surface-light dark:bg-surface-dark border-line-light dark:border-line-dark h-16 rounded-2xl border sm:rounded-3xl" />
-      <div class="bg-surface-light dark:bg-surface-dark border-line-light dark:border-line-dark h-32 rounded-2xl border sm:rounded-3xl" />
-      <div class="bg-surface-light dark:bg-surface-dark border-line-light dark:border-line-dark h-48 rounded-2xl border sm:rounded-3xl" />
-    </div>
-  );
-}
-
-// ─── RefreshButton ─────────────────────────────────────────────────────────
-
-function RefreshButton(props: { loading: boolean; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={() => props.onClick()}
-      disabled={props.loading}
-      class="bg-chip-light dark:bg-chip-dark text-ink-soft-light dark:text-ink-soft-dark hover:text-main flex size-10 shrink-0 items-center justify-center rounded-xl transition active:scale-95 disabled:opacity-60 sm:rounded-2xl"
-      aria-label="تحديث البيانات"
-      title="تحديث البيانات"
-    >
-      <RefreshCw class={["size-4", { "animate-spin": props.loading }]} />
-    </button>
   );
 }

@@ -5,6 +5,11 @@ import { useIsRouting, useLocation, useNavigate } from "@solidjs/router";
 import { Links } from "./Header/Links";
 import { Snowfall } from "./Snow/Snowfall";
 import {
+  PrivacyPageSkeleton,
+  SettingsPageSkeleton,
+  StatusPageSkeleton,
+} from "./PageSkeletons";
+import {
   getTelegramWebApp,
   isTelegramMiniApp,
   parseTelegramStartRoute,
@@ -133,7 +138,6 @@ export default function Layout(props: { children: JSX.Element }) {
   const hideChrome = () =>
     quizMode() ||
     location().includes("/search") ||
-    location().includes("/status") ||
     location().includes("/weak") ||
     location().includes("/landing") ||
     location().includes("/editor") ||
@@ -162,9 +166,24 @@ export default function Layout(props: { children: JSX.Element }) {
       )}
       <Loading
         fallback={
-          <div class="flex min-h-[60vh] items-center justify-center">
-            <span class="border-main h-8 w-8 animate-spin rounded-full border-2 border-t-transparent" />
-          </div>
+          <Show
+            when={!location().includes("/status")}
+            fallback={<StatusPageSkeleton />}
+          >
+            <Show
+              when={!location().includes("/settings")}
+              fallback={<SettingsPageSkeleton />}
+            >
+              <Show
+                when={!location().includes("/privacy")}
+                fallback={<PrivacyPageSkeleton />}
+              >
+                <div class="flex min-h-[60vh] items-center justify-center">
+                  <span class="border-main h-8 w-8 animate-spin rounded-full border-2 border-t-transparent" />
+                </div>
+              </Show>
+            </Show>
+          </Show>
         }
       >
         {props.children}
