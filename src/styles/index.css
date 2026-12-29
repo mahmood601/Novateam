@@ -518,7 +518,8 @@ html.theme-transitioning::view-transition-new(root) {
 
 html.is-tg-mini-app,
 html.is-tg-mini-app body {
-  min-height: var(--tg-viewport-stable-height, 100dvh);
+  height: var(--tg-viewport-stable-height, 100dvh);
+  overflow: hidden;
   overscroll-behavior-y: none;
 }
 
@@ -538,11 +539,52 @@ html.is-tg-fullscreen .tg-safe-header {
 html.is-tg-mini-app .tg-page-offset {
   padding-top: var(--tg-page-top, 0px);
   padding-bottom: var(--tg-bottom-inset, 0px);
+  height: var(--tg-viewport-stable-height, 100dvh);
+  max-height: var(--tg-viewport-stable-height, 100dvh);
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
   box-sizing: border-box;
 }
 
 html.is-tg-mini-app .tg-page-offset-bare {
   padding-top: var(--tg-top-inset, 0px);
   padding-bottom: var(--tg-bottom-inset, 0px);
+  height: var(--tg-viewport-stable-height, 100dvh);
+  max-height: var(--tg-viewport-stable-height, 100dvh);
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
   box-sizing: border-box;
+}
+
+/* منع الصفحات الداخلية ذات h-dvh من تجاوز ارتفاع الحاوية بعد خصم الـ safe-area */
+html.is-tg-mini-app .tg-page-offset > .h-dvh,
+html.is-tg-mini-app .tg-page-offset-bare > .h-dvh {
+  height: 100%;
+}
+
+/* ── PWA standalone: نفس منع السكرول الخارجي الناتج عن دمج safe-area مع h-dvh ── */
+@media (display-mode: standalone) {
+  html:not(.is-tg-mini-app),
+  html:not(.is-tg-mini-app) body {
+    height: 100dvh;
+    overflow: hidden;
+    overscroll-behavior-y: none;
+  }
+
+  html:not(.is-tg-mini-app) .tg-page-offset,
+  html:not(.is-tg-mini-app) .tg-page-offset-bare {
+    height: 100dvh;
+    max-height: 100dvh;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    box-sizing: border-box;
+  }
+
+  html:not(.is-tg-mini-app) .tg-page-offset > .h-dvh,
+  html:not(.is-tg-mini-app) .tg-page-offset-bare > .h-dvh {
+    height: 100%;
+  }
 }

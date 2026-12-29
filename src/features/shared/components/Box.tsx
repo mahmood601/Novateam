@@ -5,14 +5,14 @@ import {
   refresh,
   Show,
 } from "solid-js";
-import { Download, LoaderCircle } from "@lucide/solid";
+import { Download, LoaderCircle, RefreshCw } from "@lucide/solid";
 import { toast } from "solid-sonner";
 import {
   addQuestionsToFirstDB,
   getAnswers,
   getQuestions,
 } from "../../quizzes/services/local/indexeddb";
-import { updateStore } from "../../quizzes/stores/stores/updateStore";
+import { setUpdateStore, updateStore } from "../../quizzes/stores/stores/updateStore";
 import { BoxSnowCap } from "./Snow/Snowfall";
 import type { SeasonEventId } from "../lib/seasonalEvents";
 
@@ -50,6 +50,20 @@ export default function Box(props: {
     const s = stats();
     if (!s || !s.qLen) return null;
     return `${s.aLen} / ${s.qLen} سؤال`;
+  };
+
+  const pendingUpdate = () =>
+    props.subject
+      ? updateStore.pending.find((u) => u.subject === props.subject)
+      : undefined;
+  const pendingCount = () => pendingUpdate()?.changes.length ?? 0;
+
+  const openUpdatesPanel = (e: MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setUpdateStore((draft) => {
+      draft.panelOpen = true;
+    });
   };
 
   createEffect(
@@ -131,26 +145,43 @@ export default function Box(props: {
           فتح المادة
         </span>
 
-        <button
-          type="button"
-          disabled={downloadStatus() === "pending"}
-          onClick={handleDownload}
-          class="bg-chip-light dark:bg-chip-dark text-ink-soft-light dark:text-ink-soft-dark hover:bg-main/15 hover:text-main flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[11px] font-bold transition-all disabled:cursor-not-allowed disabled:opacity-50"
+        <Show
+          when={pendingCount() > 0 && downloadStatus() !== "pending"}
+          fallback={
+            <button
+              type="button"
+              disabled={downloadStatus() === "pending"}
+              onClick={handleDownload}
+              class="bg-chip-light dark:bg-chip-dark text-ink-soft-light dark:text-ink-soft-dark hover:bg-main/15 hover:text-main flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[11px] font-bold transition-all disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Show
+                when={downloadStatus() === "pending"}
+                fallback={<Download class="size-3.5" />}
+              >
+                <LoaderCircle class="size-3.5 animate-spin" />
+              </Show>
+              <span>
+                {downloadStatus() === "pending"
+                  ? "جار التحميل..."
+                  : counts()
+                    ? "تحديث الأسئلة"
+                    : "تحميل الأسئلة"}
+              </span>
+            </button>
+          }
         >
-          <Show
-            when={downloadStatus() === "pending"}
-            fallback={<Download class="size-3.5" />}
+          <button
+            type="button"
+            onClick={openUpdatesPanel}
+            class="bg-main flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[11px] font-bold text-white shadow-sm transition-all hover:opacity-90 active:scale-95"
           >
-            <LoaderCircle class="size-3.5 animate-spin" />
-          </Show>
-          <span>
-            {downloadStatus() === "pending"
-              ? "جار التحميل..."
-              : counts()
-                ? "تحديث الأسئلة"
-                : "تحميل الأسئلة"}
-          </span>
-        </button>
+            <RefreshCw class="size-3.5" />
+            <span>تحديث الأسئلة</span>
+            <span class="rounded-full bg-white/25 px-1.5 py-0.5 text-[10px] leading-none font-black tabular-nums">
+              {pendingCount()}
+            </span>
+          </button>
+        </Show>
       </div>
     </a>
   );

@@ -1,4 +1,3 @@
-import { UpdateBadge } from "../updates/UpdatePanel";
 import AppName from "./AppName";
 import ThemeBtn from "./ThemeBtn";
 import { Search } from "@lucide/solid";
@@ -10,7 +9,6 @@ export default function Header() {
         <AppName />
       </div>
       <div class="flex shrink-0 gap-3 sm:gap-4 items-center justify-between">
-        <UpdateBadge />
         <a
           href="/search"
           class="hover:bg-main/10 flex flex-col items-center justify-center gap-2 transition-all duration-200"
