@@ -1,7 +1,10 @@
 import { createSignal, For, onSettled, Show } from "solid-js";
 import {
+  ChevronLeft,
+  Database,
   Eye,
   EyeOff,
+  FileLock2,
   LayoutGrid,
   LifeBuoy,
   Palette,
@@ -389,9 +392,65 @@ export default function Settings() {
               </section>
             </Show>
 
-            <section>
+            <section class="flex flex-col gap-3">
               <SectionLabel icon={LifeBuoy} title="الدعم والتشخيص" />
               <CopyDiagnosticsButton />
+
+              <div class="bg-surface-light dark:bg-surface-dark border-line-light dark:border-line-dark divide-line-light dark:divide-line-dark w-full divide-y overflow-hidden rounded-2xl border shadow-sm">
+                <a
+                  href="/status"
+                  class="hover:bg-base-light dark:hover:bg-base-dark flex min-h-14 items-center justify-between gap-3 px-4 py-3 transition-colors"
+                >
+                  <div class="flex min-w-0 items-center gap-3">
+                    <span
+                      class="flex size-9 shrink-0 items-center justify-center rounded-xl"
+                      style={{
+                        color: "var(--color-main)",
+                        background:
+                          "color-mix(in srgb, var(--color-main) 12%, transparent)",
+                      }}
+                    >
+                      <Database class="size-4" />
+                    </span>
+                    <div class="min-w-0">
+                      <h3 class="text-ink-light dark:text-ink-dark text-sm font-bold">
+                        تصنيف الأقسام
+                      </h3>
+                      <p class="text-ink-muted-light dark:text-ink-muted-dark truncate text-xs">
+                        استعراض الدورات والفصول المسجّلة حسب سنتك
+                      </p>
+                    </div>
+                  </div>
+                  <ChevronLeft class="text-ink-muted-light dark:text-ink-muted-dark size-4 shrink-0" />
+                </a>
+
+                <a
+                  href="/privacy"
+                  class="hover:bg-base-light dark:hover:bg-base-dark flex min-h-14 items-center justify-between gap-3 px-4 py-3 transition-colors"
+                >
+                  <div class="flex min-w-0 items-center gap-3">
+                    <span
+                      class="flex size-9 shrink-0 items-center justify-center rounded-xl"
+                      style={{
+                        color: "var(--color-true)",
+                        background:
+                          "color-mix(in srgb, var(--color-true) 12%, transparent)",
+                      }}
+                    >
+                      <FileLock2 class="size-4" />
+                    </span>
+                    <div class="min-w-0">
+                      <h3 class="text-ink-light dark:text-ink-dark text-sm font-bold">
+                        سياسة الخصوصية
+                      </h3>
+                      <p class="text-ink-muted-light dark:text-ink-muted-dark truncate text-xs">
+                        تفاصيل حماية البيانات وخصوصية الاستخدام
+                      </p>
+                    </div>
+                  </div>
+                  <ChevronLeft class="text-ink-muted-light dark:text-ink-muted-dark size-4 shrink-0" />
+                </a>
+              </div>
             </section>
           </Show>
         </div>
