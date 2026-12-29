@@ -35,6 +35,10 @@ function flush() {
 /** يُستدعى بعد تغيير خيار إظهار الاسم كي لا يبقى الاسم القديم بالذاكرة. */
 export const clearAuthorNameCache = () => names.clear();
 
+/** قراءة فورية من الكاش لتفادي وميض الواجهة أو تغيّر ارتفاع التذييل أثناء التمرير. */
+export const peekAuthorName = (userId?: string | null): string | null | undefined =>
+  userId && names.has(userId) ? names.get(userId) : undefined;
+
 export function getAuthorName(userId?: string | null): Promise<string | null> {
   if (!userId) return Promise.resolve(null);
   if (names.has(userId)) return Promise.resolve(names.get(userId)!);

@@ -1,6 +1,6 @@
 import { createEffect, createSignal, Show } from "solid-js";
 import { Clock, UserRound } from "@lucide/solid";
-import { getAuthorName } from "../services/authors";
+import { getAuthorName, peekAuthorName } from "../services/authors";
 
 const dateFmt = new Intl.DateTimeFormat("ar-u-nu-latn", { dateStyle: "medium" });
 
@@ -34,6 +34,12 @@ export default function ContentCredit(props: Props) {
         setAuthorName(null);
         return;
       }
+      const cached = peekAuthorName(id);
+      if (cached !== undefined) {
+        setAuthorName(cached);
+        return;
+      }
+      setAuthorName(null);
       let cancelled = false;
       getAuthorName(id)
         .then((name) => {
@@ -55,6 +61,12 @@ export default function ContentCredit(props: Props) {
         setEditorName(null);
         return;
       }
+      const cached = peekAuthorName(id);
+      if (cached !== undefined) {
+        setEditorName(cached);
+        return;
+      }
+      setEditorName(null);
       let cancelled = false;
       getAuthorName(id)
         .then((name) => {
@@ -75,7 +87,7 @@ export default function ContentCredit(props: Props) {
     <Show when={authorName() || editorName() || date()}>
       <div
         dir="rtl"
-        class={`flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] opacity-60 ${props.class ?? ""}`}
+        class={`flex min-h-4 flex-wrap items-center gap-x-3 gap-y-1 text-[11px] opacity-60 ${props.class ?? ""}`}
       >
         <Show when={authorName()}>
           <span class="inline-flex items-center gap-1">

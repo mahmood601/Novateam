@@ -5,11 +5,9 @@ import {
   createProjection,
   createSignal,
   Loading,
-  onSettled,
   reconcile,
   refresh,
   Show,
-  snapshot,
   untrack,
 } from "solid-js";
 import {
@@ -236,29 +234,24 @@ export default function Quiz() {
 
   // ─── Section Names ──────────────────────────────────────────────────────────
 
-  const [sectionOverride, setSectionOverride] = createSignal<
-    CachedSection[] | undefined
-  >();
-  const sections = createMemo<CachedSection[]>(
-    () => syncAndGetSections(subject()),
-    { loadingValue: [] },
-  );
+  const [sectionData, setSectionData] = createSignal<CachedSection[]>([]);
 
+  // One call per subject: cached rows first, then the refreshed ones.
   createEffect(
     () => subject(),
     (subjectId) => {
       let cancelled = false;
-      setSectionOverride(undefined);
-      void syncAndGetSections(subjectId, (fresh) => {
-        if (!cancelled) setSectionOverride(fresh);
-      });
+      const apply = (rows: CachedSection[]) => {
+        if (!cancelled) setSectionData(rows);
+      };
+      setSectionData([]);
+      void syncAndGetSections(subjectId, apply).then(apply);
       return () => {
         cancelled = true;
       };
     },
   );
 
-  const sectionData = () => sectionOverride() ?? sections();
   const sectionNames = createMemo(
     () => new Map(sectionData().map((s) => [s.id, s.name])),
   );
@@ -386,11 +379,20 @@ export default function Quiz() {
     return Boolean(last && answeredMap[last.$id] !== undefined);
   });
 
+  // O(1) lookup map so scrolling through large quizzes never scans userAnswers linearly
+  const answerById = createMemo(() => {
+    const map = new Map<string, QuizAnswerRecord>();
+    for (const a of quizState.userAnswers) {
+      map.set(a.$id, a);
+    }
+    return map;
+  });
+
   // Match answer by question ID
   const currentUserAnswer = createMemo(() => {
     const q = currentQuestion();
     if (!q) return undefined;
-    return quizState.userAnswers.find((a) => a.$id === q.$id);
+    return answerById().get(q.$id);
   });
 
   // ─── Smart Timer (only runs an interval when actively counting down) ───────
@@ -419,7 +421,6 @@ export default function Quiz() {
         }
         setTimeLeft(next);
         if (next <= 0) {
-          void addAnswersToProgress(snapshot(quizState.userAnswers));
           setQuizState((draft) => {
             draft.showResult = true;
           });
@@ -439,22 +440,35 @@ export default function Quiz() {
 
   const isLowTime = () => timeLeft() > 0 && timeLeft() <= 60;
 
-  // Hard-stop sequential progress bar (1 DOM node, razor-sharp segments)
+  // Hard-stop sequential progress bar (1 DOM node, capped at 120 buckets for large quizzes)
   const progressGradient = createMemo(() => {
     const qs = orderedQs();
     const total = qs.length;
     if (total === 0) return "none";
 
+    const buckets = Math.min(total, 120);
     const stops: string[] = [];
-    for (let i = 0; i < total; i++) {
-      const entry = answeredMap[qs[i].$id];
-      const color = !entry
-        ? "transparent"
-        : entry.isCorrect
-          ? "var(--color-true)"
-          : "var(--color-warn)";
-      const start = ((i / total) * 100).toFixed(3);
-      const end = (((i + 1) / total) * 100).toFixed(3);
+    for (let b = 0; b < buckets; b++) {
+      const from = Math.floor((b * total) / buckets);
+      const to = Math.max(from + 1, Math.floor(((b + 1) * total) / buckets));
+
+      let correct = 0;
+      let wrong = 0;
+      for (let i = from; i < to; i++) {
+        const entry = answeredMap[qs[i].$id];
+        if (!entry) continue;
+        if (entry.isCorrect) correct++;
+        else wrong++;
+      }
+
+      const color =
+        correct === 0 && wrong === 0
+          ? "transparent"
+          : wrong > correct
+            ? "var(--color-warn)"
+            : "var(--color-true)";
+      const start = ((b / buckets) * 100).toFixed(2);
+      const end = (((b + 1) / buckets) * 100).toFixed(2);
       stops.push(`${color} ${start}% ${end}%`);
     }
 
@@ -470,29 +484,12 @@ export default function Quiz() {
 
   // ─── Persistence & Navigation guards ───────────────────────────────────────
 
-  const flushAnswers = () => {
-    const current = snapshot(quizState.userAnswers);
-    if (current.length > 0) {
-      void addAnswersToProgress(current);
-    }
-  };
-
-  onSettled(() => {
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === "hidden") flushAnswers();
-    };
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-    return () =>
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-  });
-
   useBeforeLeave(() => {
     try {
       sessionStorage.removeItem(sessionKey());
     } catch {
       // Ignore storage errors.
     }
-    flushAnswers();
   });
 
   // ─── Handlers ───────────────────────────────────────────────────────────────
@@ -597,8 +594,8 @@ export default function Quiz() {
     setQuestionOverride(updated);
   };
 
+  // Every answer is persisted when it is made, so there is nothing to flush.
   const finishQuiz = () => {
-    flushAnswers();
     setQuizState((draft) => {
       draft.showResult = true;
     });
@@ -627,7 +624,7 @@ export default function Quiz() {
           class="bg-base-light dark:bg-main-dark text-ink-light dark:text-ink-dark flex h-screen h-dvh min-h-0 flex-col overflow-hidden select-none"
         >
           {/* Sticky Frosted Header */}
-          <header class="shrink-0 border-b border-line-light bg-surface-light/90 backdrop-blur-xl dark:border-line-dark dark:bg-base-dark/90">
+          <header class="shrink-0 border-b border-line-light bg-surface-light/90 dark:border-line-dark dark:bg-base-dark/90">
             <div class="mx-auto max-w-3xl px-4 pt-3 pb-2.5">
               {/* Row 1: Back | Subject Title | Audio Toggle */}
               <div class="flex items-center justify-between">
@@ -838,7 +835,7 @@ export default function Quiz() {
           {/* Footer (only render when there is an active question) */}
           <Show when={currentQuestion()}>
             {(q) => (
-              <div class="shrink-0 border-t border-line-light/70 bg-surface-light/95 backdrop-blur-xl dark:border-line-dark/70 dark:bg-base-dark/95">
+              <div class="shrink-0 border-t border-line-light/70 bg-surface-light/95 dark:border-line-dark/70 dark:bg-base-dark/95">
                 <div class="mx-auto max-w-3xl">
                   <QuizFooter
                     currentQuestion={q()}

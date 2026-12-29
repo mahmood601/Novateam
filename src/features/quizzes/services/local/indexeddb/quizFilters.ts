@@ -86,52 +86,51 @@ async function fetchByFilterBase<
 }
 
 function sortByCreatedAt<T extends { created_at?: string }>(rows: T[]): T[] {
-  return [...rows].sort((a, b) => {
-    const aTime = a.created_at ? new Date(a.created_at).getTime() : 0;
-    const bTime = b.created_at ? new Date(b.created_at).getTime() : 0;
-    return aTime - bTime;
-  });
+  // Parse each date once, not on every comparison.
+  return rows
+    .map((row) => ({
+      row,
+      time: row.created_at ? new Date(row.created_at).getTime() : 0,
+    }))
+    .sort((a, b) => a.time - b.time)
+    .map((item) => item.row);
 }
 
-// Wrong-attempt counts per question — always computed regardless of
-// whether weakOnly is active, so the UI can show a "missed N times"
-// badge on any question the user has gotten wrong before, not only
-// while filtering by weak questions.
-async function getWeakAttemptsMap(subject: string): Promise<Map<string, number>> {
-  const wrongAnswers = (await db.answers.where("subject").equals(subject).toArray()).filter(
-    (a: Answer) => !a.answer,
-  );
-  return new Map(wrongAnswers.map((a: Answer) => [a.$id, a.attempts ?? 1]));
+async function getWeakQuestionIds(subject: string): Promise<Set<string>> {
+  const answers = await db.answers.where("subject").equals(subject).toArray();
+  return new Set(answers.filter((a: Answer) => !a.answer).map((a) => a.$id));
 }
 
 export type QuizFilterResult = {
   questions: Question[];
-  weakAttemptsMap: Map<string, number>;
 };
 
 export async function getQuestionsWithFilters(
   subject: string,
   filters: QuizFilters,
 ): Promise<QuizFilterResult> {
-  let questions = await fetchByFilterBase<Question>(
-    "questions",
-    subject,
-    filters.seasonIds,
-    filters.yearIds,
-  );
+  // Independent reads run in parallel; unused ones are skipped.
+  const [rows, favorites, weakIds] = await Promise.all([
+    fetchByFilterBase<Question>(
+      "questions",
+      subject,
+      filters.seasonIds,
+      filters.yearIds,
+    ),
+    filters.favoriteOnly ? getFavorites(subject) : null,
+    filters.weakOnly ? getWeakQuestionIds(subject) : null,
+  ]);
 
-  const weakAttemptsMap = await getWeakAttemptsMap(subject);
-
-  if (filters.favoriteOnly) {
-    const favIds = new Set((await getFavorites(subject)).map((f) => f.questionId));
+  let questions = rows;
+  if (favorites) {
+    const favIds = new Set(favorites.map((f) => f.questionId));
     questions = questions.filter((q) => favIds.has(q.$id));
   }
-
-  if (filters.weakOnly) {
-    questions = questions.filter((q) => weakAttemptsMap.has(q.$id));
+  if (weakIds) {
+    questions = questions.filter((q) => weakIds.has(q.$id));
   }
 
-  return { questions: sortByCreatedAt(questions), weakAttemptsMap };
+  return { questions: sortByCreatedAt(questions) };
 }
 
 // Persisted answers for the same filter combo — used for "continue"

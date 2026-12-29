@@ -48,16 +48,14 @@ export default function QuizFooter(props: QuizFooterProps) {
         </button>
       </Show>
 
-      {/* من أضاف السؤال + آخر تعديل.
-          keyed: كل سؤال جديد = نسخة جديدة من ContentCredit، عشان ما يبقى
-          اسم كاتب السؤال السابق ظاهر لحد ما يوصل الجديد. */}
-      <Show when={props.currentQuestion} keyed>
+      {/* من أضاف السؤال + آخر تعديل (بدون keyed لتجنّب إعادة بناء DOM مع كل تمريرة). */}
+      <Show when={props.currentQuestion}>
         {(q) => (
           <ContentCredit
             class="justify-center pb-1"
-            createdBy={(q as any).created_by ?? q.user_id}
-            updatedBy={(q as any).updated_by}
-            updatedAt={q.updated_at}
+            createdBy={(q() as any).created_by ?? q().user_id}
+            updatedBy={(q() as any).updated_by}
+            updatedAt={q().updated_at}
           />
         )}
       </Show>

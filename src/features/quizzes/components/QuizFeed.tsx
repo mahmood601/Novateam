@@ -19,6 +19,10 @@ import { hapticNotification } from "../../shared/lib/telegram";
 
 const AUTO_ADVANCE_DELAY = 650;
 const HORIZONTAL_WINDOW_RADIUS = 3;
+const VERTICAL_WINDOW_RADIUS = 10;
+const DEFAULT_VERTICAL_SLIDE_HEIGHT = 360;
+// How long scroll syncing is ignored during a programmatic smooth scroll.
+const SMOOTH_SCROLL_LOCK_MS = 700;
 
 export type QuizFeedProps = {
   questions: Question[];
@@ -45,10 +49,11 @@ function isEditableTarget(target: EventTarget | null): boolean {
 
 function FeedAxis(props: QuizFeedProps & { axis: QuizDisplayMode }) {
   let containerEl: HTMLDivElement | undefined;
-  let slideEls: (HTMLDivElement | undefined)[] = [];
-  let observer: IntersectionObserver | undefined;
+  // Keyed by question id so a filter change can't reuse another card's height.
+  const heightCache = new Map<string, number>();
   let advanceTimer: number | undefined;
   let scrollRaf: number | undefined;
+  let scrollLockUntil = 0;
   let lastReportedIdx = untrack(() => props.activeIndex);
 
   const isHorizontal = () => props.axis === "horizontal";
@@ -63,11 +68,32 @@ function FeedAxis(props: QuizFeedProps & { axis: QuizDisplayMode }) {
   const passageFor = (q: Question) =>
     q.passage_id ? (props.passageMap.get(q.passage_id) ?? null) : null;
 
+  // The DOM children are the slides, always in the current question order.
+  const slideAt = (idx: number) =>
+    containerEl?.children[idx] as HTMLElement | undefined;
+
+  // Measure the rendered window once, just before it shifts (not every frame).
+  const rememberWindowHeights = () => {
+    if (isHorizontal()) return;
+    const start = Math.max(0, lastReportedIdx - VERTICAL_WINDOW_RADIUS);
+    const end = Math.min(
+      props.questions.length - 1,
+      lastReportedIdx + VERTICAL_WINDOW_RADIUS,
+    );
+    for (let i = start; i <= end; i++) {
+      const el = slideAt(i);
+      if (!el?.firstElementChild) continue;
+      const h = el.offsetHeight;
+      if (h > 80) heightCache.set(props.questions[i].$id, h);
+    }
+  };
+
   const reportIndex = (idx: number) => {
     const len = props.questions.length;
     if (len === 0) return;
     const clamped = Math.min(len - 1, Math.max(0, idx));
     if (clamped !== lastReportedIdx) {
+      rememberWindowHeights();
       lastReportedIdx = clamped;
       props.onIndexChange(clamped);
     }
@@ -75,18 +101,23 @@ function FeedAxis(props: QuizFeedProps & { axis: QuizDisplayMode }) {
 
   const scrollToIndex = (idx: number, smooth = true) => {
     const container = containerEl;
-    const slide = slideEls[idx];
+    const slide = slideAt(idx);
     if (!container || !slide) return;
+
+    scrollLockUntil = smooth ? performance.now() + SMOOTH_SCROLL_LOCK_MS : 0;
 
     const behavior: ScrollBehavior = smooth ? "smooth" : "auto";
     if (isHorizontal()) {
+      const cRect = container.getBoundingClientRect();
+      const sRect = slide.getBoundingClientRect();
+      const targetLeft = container.scrollLeft + (sRect.left - cRect.left);
       container.scrollTo({
-        left: slide.offsetLeft - container.offsetLeft,
+        left: targetLeft,
         behavior,
       });
     } else {
       container.scrollTo({
-        top: slide.offsetTop - container.offsetTop,
+        top: slide.offsetTop,
         behavior,
       });
     }
@@ -110,22 +141,23 @@ function FeedAxis(props: QuizFeedProps & { axis: QuizDisplayMode }) {
     }
   };
 
-  // Horizontal mode: O(1) scroll math finds the centered slide reliably
-  // even across fast flicks and flex-row-reverse RTL layouts.
+  // Horizontal mode: native dir="rtl" + flex-row with getBoundingClientRect()
+  // so slide indexing and snapping behave identically on Chrome, Safari, Android, and Telegram WebView.
   const syncHorizontalIndex = () => {
     const container = containerEl;
     const len = props.questions.length;
     if (!container || len === 0) return;
 
-    const containerWidth = container.clientWidth || 1;
-    const containerLeft = container.offsetLeft;
-    const center = container.scrollLeft + containerWidth / 2;
+    const cRect = container.getBoundingClientRect();
+    const centerX = cRect.left + cRect.width / 2;
+    const containerWidth = cRect.width || 1;
 
-    // Estimate index in O(1) and inspect only a small window around both
-    // the estimated slide and lastReportedIdx instead of measuring all slides.
     const estimated = Math.max(
       0,
-      Math.min(len - 1, Math.round(Math.abs(container.scrollLeft) / containerWidth)),
+      Math.min(
+        len - 1,
+        Math.round(Math.abs(container.scrollLeft) / containerWidth),
+      ),
     );
     const radius = 3;
     const candidates = new Set<number>();
@@ -139,10 +171,11 @@ function FeedAxis(props: QuizFeedProps & { axis: QuizDisplayMode }) {
     let bestDist = Number.POSITIVE_INFINITY;
 
     for (const i of candidates) {
-      const slide = slideEls[i];
+      const slide = slideAt(i);
       if (!slide) continue;
-      const slideCenter = slide.offsetLeft - containerLeft + slide.offsetWidth / 2;
-      const dist = Math.abs(slideCenter - center);
+      const sRect = slide.getBoundingClientRect();
+      const slideCenterX = sRect.left + sRect.width / 2;
+      const dist = Math.abs(slideCenterX - centerX);
       if (dist < bestDist) {
         bestDist = dist;
         closestIdx = i;
@@ -152,51 +185,61 @@ function FeedAxis(props: QuizFeedProps & { axis: QuizDisplayMode }) {
     reportIndex(closestIdx);
   };
 
+  // Vertical mode: binary search on offsetTop keeps scrollbar drags and fast flicks
+  // instant even with 1,000+ questions while avoiding layout thrash on every frame.
+  const syncVerticalIndex = () => {
+    const container = containerEl;
+    const len = props.questions.length;
+    if (!container || len === 0) return;
+
+    const targetY = container.scrollTop + container.clientHeight * 0.25;
+    let lo = 0;
+    let hi = len - 1;
+    let best = lastReportedIdx;
+
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      const slide = slideAt(mid);
+      if (!slide) break;
+      const top = slide.offsetTop;
+      const bottom = top + slide.offsetHeight;
+
+      if (targetY < top) {
+        hi = mid - 1;
+      } else if (targetY >= bottom) {
+        lo = mid + 1;
+      } else {
+        best = mid;
+        break;
+      }
+      best = mid;
+    }
+
+    reportIndex(best);
+  };
+
   const handleScroll = () => {
-    if (!isHorizontal()) return;
     if (scrollRaf !== undefined) return;
     scrollRaf = window.requestAnimationFrame(() => {
       scrollRaf = undefined;
-      syncHorizontalIndex();
+      // Intermediate frames would flip the index back to the previous card.
+      if (performance.now() < scrollLockUntil) return;
+      if (isHorizontal()) {
+        syncHorizontalIndex();
+      } else {
+        syncVerticalIndex();
+      }
     });
   };
 
-  const setupVerticalObserver = () => {
-    observer?.disconnect();
-    observer = undefined;
-    if (isHorizontal() || !containerEl) return;
-
-    observer = new IntersectionObserver(
-      (entries) => {
-        let best: { idx: number; ratio: number } | null = null;
-        for (const entry of entries) {
-          if (!entry.isIntersecting) continue;
-          const idx = Number((entry.target as HTMLElement).dataset.idx);
-          if (!Number.isFinite(idx)) continue;
-          if (!best || entry.intersectionRatio > best.ratio) {
-            best = { idx, ratio: entry.intersectionRatio };
-          }
-        }
-        if (best) reportIndex(best.idx);
-      },
-      {
-        root: containerEl,
-        // Slightly favor the upper half of the viewport for tall cards.
-        rootMargin: "-12% 0px -35% 0px",
-        threshold: [0.15, 0.35, 0.6],
-      },
-    );
-
-    const len = props.questions.length;
-    for (let i = 0; i < len; i++) {
-      const el = slideEls[i];
-      if (el) observer.observe(el);
-    }
+  // The user taking over ends any programmatic scroll.
+  const handleUserScrollStart = () => {
+    scrollLockUntil = 0;
+    cancelAutoAdvance();
   };
 
   // Restore exact active question when mounting or switching axis mode.
   onSettled(() => {
-    if (!isHorizontal()) setupVerticalObserver();
     lastReportedIdx = props.activeIndex;
     const raf = window.requestAnimationFrame(() => {
       if (props.activeIndex > 0) scrollToIndex(props.activeIndex, false);
@@ -205,11 +248,10 @@ function FeedAxis(props: QuizFeedProps & { axis: QuizDisplayMode }) {
       window.cancelAnimationFrame(raf);
       cancelAutoAdvance();
       if (scrollRaf !== undefined) window.cancelAnimationFrame(scrollRaf);
-      observer?.disconnect();
     };
   });
 
-  // Keyboard shortcuts: arrows to navigate, 1-5 to select an option.
+  // Keyboard shortcuts: arrows to navigate, 1-9 to select an option.
   onSettled(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.altKey || e.ctrlKey || e.metaKey) return;
@@ -256,12 +298,10 @@ function FeedAxis(props: QuizFeedProps & { axis: QuizDisplayMode }) {
     return () => window.removeEventListener("keydown", onKeyDown);
   });
 
-  // Keep slideEls trimmed and re-attach vertical observer only when length changes.
+  // Keep the reported index in range when the list shrinks.
   createEffect(
     () => props.questions.length,
     (len) => {
-      slideEls.length = len;
-      if (!isHorizontal()) setupVerticalObserver();
       if (len > 0 && lastReportedIdx >= len) {
         lastReportedIdx = len - 1;
       }
@@ -286,7 +326,6 @@ function FeedAxis(props: QuizFeedProps & { axis: QuizDisplayMode }) {
 
   onCleanup(() => {
     cancelAutoAdvance();
-    observer?.disconnect();
     if (scrollRaf !== undefined) window.cancelAnimationFrame(scrollRaf);
   });
 
@@ -314,8 +353,10 @@ function FeedAxis(props: QuizFeedProps & { axis: QuizDisplayMode }) {
   };
 
   const shouldRenderCard = (idx: number) => {
-    if (!isHorizontal()) return true;
-    return Math.abs(idx - props.activeIndex) <= HORIZONTAL_WINDOW_RADIUS;
+    const radius = isHorizontal()
+      ? HORIZONTAL_WINDOW_RADIUS
+      : VERTICAL_WINDOW_RADIUS;
+    return Math.abs(idx - props.activeIndex) <= radius;
   };
 
   const canGoPrev = () => props.activeIndex > 0;
@@ -325,15 +366,17 @@ function FeedAxis(props: QuizFeedProps & { axis: QuizDisplayMode }) {
     <div class="relative flex h-full w-full flex-1 overflow-hidden">
       <div
         ref={containerEl}
-        dir="ltr"
+        dir={isHorizontal() ? "rtl" : "ltr"}
         onScroll={handleScroll}
-        onTouchStart={cancelAutoAdvance}
-        onWheel={cancelAutoAdvance}
+        onTouchStart={handleUserScrollStart}
+        onPointerDown={handleUserScrollStart}
+        onWheel={handleUserScrollStart}
+        style={{ "-webkit-overflow-scrolling": "touch" }}
         class={{
-          "flex h-full w-full overscroll-contain": true,
-          "flex-row-reverse snap-x snap-mandatory overflow-x-auto overflow-y-hidden scroll-smooth":
+          "relative flex h-full w-full overscroll-contain": true,
+          "flex-row snap-x snap-mandatory overflow-x-auto overflow-y-hidden":
             isHorizontal(),
-          "flex-col snap-y snap-proximity overflow-y-auto overflow-x-hidden":
+          "flex-col snap-y snap-proximity overflow-x-hidden overflow-y-auto":
             !isHorizontal(),
         }}
       >
@@ -341,33 +384,31 @@ function FeedAxis(props: QuizFeedProps & { axis: QuizDisplayMode }) {
           {(q, i) => {
             const answered = () => props.answeredMap[q().$id];
             const isActive = () => i() === props.activeIndex;
+            const rendered = () => shouldRenderCard(i());
             const eagerImage = () =>
               isHorizontal()
                 ? Math.abs(i() - props.activeIndex) <= 1
-                : isActive();
+                : Math.abs(i() - props.activeIndex) <= 2;
 
             return (
               <div
-                ref={(el) => {
-                  slideEls[i()] = el;
-                }}
-                data-idx={i()}
                 style={
-                  !isHorizontal()
+                  !isHorizontal() && !rendered()
                     ? {
-                        "content-visibility": "auto",
-                        "contain-intrinsic-size": "auto 360px",
+                        "min-height": `${
+                          heightCache.get(q().$id) ?? DEFAULT_VERTICAL_SLIDE_HEIGHT
+                        }px`,
                       }
                     : undefined
                 }
                 class={{
                   "w-full flex-shrink-0 snap-start pt-2 pb-10": true,
                   "min-h-fit": !isHorizontal(),
-                  "h-full overflow-y-auto overscroll-y-contain px-0.5":
+                  "h-full snap-always overflow-y-auto overscroll-y-contain px-0.5":
                     isHorizontal(),
                 }}
               >
-                <Show when={shouldRenderCard(i())}>
+                <Show when={rendered()}>
                   <QuizBox
                     question={q()}
                     index={i()}
@@ -405,7 +446,7 @@ function FeedAxis(props: QuizFeedProps & { axis: QuizDisplayMode }) {
           disabled={!canGoPrev()}
           aria-label="السؤال السابق"
           title="السؤال السابق (→)"
-          class="border-line-light bg-surface-light/90 text-ink-light hover:border-main hover:text-main dark:border-line-dark dark:bg-surface-dark/90 dark:text-ink-dark fixed right-2.5 bottom-24 z-20 hidden h-9 w-9 items-center justify-center rounded-full border shadow-md backdrop-blur-sm transition-colors disabled:opacity-30 sm:flex md:right-[max(0.75rem,calc(50%-26rem))] md:top-1/2 md:bottom-auto md:-translate-y-1/2"
+          class="border-line-light bg-surface-light/90 text-ink-light hover:border-main hover:text-main dark:border-line-dark dark:bg-surface-dark/90 dark:text-ink-dark fixed right-2.5 bottom-24 z-20 hidden h-9 w-9 items-center justify-center rounded-full border shadow-md backdrop-blur-sm transition-colors disabled:opacity-30 sm:flex md:top-1/2 md:right-[max(0.75rem,calc(50%-26rem))] md:bottom-auto md:-translate-y-1/2"
         >
           <ChevronRight class="h-5 w-5" />
         </button>
@@ -416,7 +457,7 @@ function FeedAxis(props: QuizFeedProps & { axis: QuizDisplayMode }) {
           disabled={!canGoNext()}
           aria-label="السؤال التالي"
           title="السؤال التالي (←)"
-          class="border-line-light bg-surface-light/90 text-ink-light hover:border-main hover:text-main dark:border-line-dark dark:bg-surface-dark/90 dark:text-ink-dark fixed left-2.5 bottom-24 z-20 hidden h-9 w-9 items-center justify-center rounded-full border shadow-md backdrop-blur-sm transition-colors disabled:opacity-30 sm:flex md:left-[max(0.75rem,calc(50%-26rem))] md:top-1/2 md:bottom-auto md:-translate-y-1/2"
+          class="border-line-light bg-surface-light/90 text-ink-light hover:border-main hover:text-main dark:border-line-dark dark:bg-surface-dark/90 dark:text-ink-dark fixed bottom-24 left-2.5 z-20 hidden h-9 w-9 items-center justify-center rounded-full border shadow-md backdrop-blur-sm transition-colors disabled:opacity-30 sm:flex md:top-1/2 md:bottom-auto md:left-[max(0.75rem,calc(50%-26rem))] md:-translate-y-1/2"
         >
           <ChevronLeft class="h-5 w-5" />
         </button>
