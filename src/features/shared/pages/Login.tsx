@@ -1,14 +1,10 @@
-import { createEffect, onSettled, Show } from "solid-js";
+import { createEffect, onSettled } from "solid-js";
 import { useUser } from "../context/user";
 import { useNavigate } from "@solidjs/router";
 
 export default function Login() {
   const { user } = useUser();
   const navigate = useNavigate();
-
-  // طرح تدريجي: زر تلجرام لا يظهر للطلاب حتى يكتمل اختباره. افتح /login?tg=1 لتراه.
-  // عند الجاهزية احذف هذا السطر واحذف <Show> حول الزر.
-  const showTelegram = new URLSearchParams(location.search).has("tg");
 
   onSettled(() => {
     document.body.classList.add("bg-brown/80");
@@ -35,17 +31,15 @@ export default function Login() {
             تسجيل الدخول بواسطة
           </p>
           <Oauth
+            name="Telegram"
+            provider={"custom:telegram"}
+            imageSrc="/app/telegram.svg"
+          />
+          <Oauth
             name="Google"
             provider={"google"}
             imageSrc="/app/google.svg"
           />
-          <Show when={showTelegram}>
-            <Oauth
-              name="Telegram"
-              provider={"custom:telegram"}
-              imageSrc="/app/telegram.svg"
-            />
-          </Show>
         </div>
       </div>
     </div>

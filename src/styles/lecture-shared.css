@@ -1430,7 +1430,7 @@ div.nova-cards > ul > li::marker {
   background: linear-gradient(
     45deg,
     var(--nova-bg-light, #fff),
-    #fff,
+    var(--shape-card-bg, #fff),
     var(--nova-bg-light, #fff)
   );
   flex: 1;
@@ -1441,7 +1441,6 @@ div.nova-cards > ul > li::marker {
   justify-content: center;
   min-width: fit-content;
 }
-
 .nova-case {
   border-inline-start: 5px solid var(--shape-accent);
 }

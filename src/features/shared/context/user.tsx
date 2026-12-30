@@ -47,7 +47,24 @@ type CreateLinkCodeResult = {
   error?: string;
 };
 
+type PendingLink = { code: string; name: string; email: string };
+
+const AUTH_TIMEOUT_MS = 10_000;
+
+function withTimeout<T>(promise: Promise<T>): Promise<T> {
+  return Promise.race([
+    promise,
+    new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error("auth timeout")), AUTH_TIMEOUT_MS),
+    ),
+  ]);
+}
+
 type UserContextType = {
+  signedOut: Accessor<boolean>;
+  pendingLink: Accessor<PendingLink | null>;
+  confirmLink: () => Promise<void>;
+  cancelLink: () => Promise<void>;
   user: Accessor<User | null>;
   setUser: Setter<User | null>;
   isLoading: Accessor<boolean>;
@@ -197,6 +214,10 @@ export function UserProvider(props: any) {
     readCachedGrants(initialUser?.id),
   );
 
+  const [signedOut, setSignedOut] = createSignal(false);
+  const [pendingLink, setPendingLink] = createSignal<PendingLink | null>(null);
+  let triedOAuthSync = false;
+
   const can = (
     scope: Scope,
     subjectId: string | null | undefined,
@@ -263,13 +284,14 @@ export function UserProvider(props: any) {
       provider: provider as any,
       options: {
         redirectTo: `${location.origin}/`,
-        ...(provider === "google" ? { scopes: "email profile openid" } : {}),
+        scopes: provider === "google" ? "email profile openid" : "openid profile",
         skipBrowserRedirect: true,
       },
     });
 
     if (error || !data.url) {
       console.error("login failed:", provider, error);
+      toast.error("تعذر فتح صفحة تسجيل الدخول، تأكد من اتصالك وحاول مجدداً");
       return;
     }
 
@@ -281,10 +303,12 @@ export function UserProvider(props: any) {
     const initData = getTelegramInitData();
     if (!initData) return false;
 
+    setSignedOut(false);
     if (!user()) setIsLoading(true);
     try {
       const { data, error } = await supabase.functions.invoke("tg-auth", {
         body: { initData, action: "login" },
+        timeout: AUTH_TIMEOUT_MS,
       });
 
       if (error || !data?.token_hash) {
@@ -293,10 +317,9 @@ export function UserProvider(props: any) {
         return false;
       }
 
-      const { data: otpData, error: otpError } = await supabase.auth.verifyOtp({
-        token_hash: data.token_hash,
-        type: "magiclink",
-      });
+      const { data: otpData, error: otpError } = await withTimeout(
+        supabase.auth.verifyOtp({ token_hash: data.token_hash, type: "magiclink" }),
+      );
 
       if (otpError) {
         console.warn("Telegram verifyOtp failed:", otpError);
@@ -513,12 +536,33 @@ export function UserProvider(props: any) {
     }
   };
 
+  const confirmLink = async () => {
+    const pending = pendingLink();
+    if (!pending) return;
+    setPendingLink(null);
+    setIsLoading(true);
+    const res = await redeemTelegramLinkCode(pending.code);
+    if (res.ok) {
+      toast.success("تم ربط حسابك بتلجرام وتسجيل الدخول بنجاح ✓");
+      return;
+    }
+    toast.error(res.error ?? "تعذر إتمام الربط بالرمز");
+    await fetchUser();
+  };
+
+  const cancelLink = async () => {
+    setPendingLink(null);
+    setIsLoading(true);
+    await fetchUser();
+  };
+
   let isManualLogout = false;
   let triedTgAutoLogin = false;
   let triedTgLinkCode = false;
 
   const logout = async () => {
     isManualLogout = true;
+    setSignedOut(true);
     clearCachedUser();
     clearCachedGrants();
     setUser(null);
@@ -538,13 +582,15 @@ export function UserProvider(props: any) {
       const linkCode = getTelegramLinkCode();
       if (linkCode && isTelegramMiniApp() && navigator.onLine && !triedTgLinkCode) {
         triedTgLinkCode = true;
-        triedTgAutoLogin = true;
-        const res = await redeemTelegramLinkCode(linkCode);
-        if (res.ok) {
-          toast.success("تم ربط حسابك بتلجرام وتسجيل الدخول بنجاح ✓");
+        const { data, error } = await supabase.functions.invoke("tg-auth", {
+          body: { initData: getTelegramInitData(), code: linkCode, action: "preview_link_code" },
+          timeout: AUTH_TIMEOUT_MS,
+        });
+        if (!error && data) {
+          setPendingLink({ code: linkCode, name: data.name ?? "", email: data.email ?? "" });
           return;
         }
-        toast.error(res.error ?? "تعذر إتمام الربط بالرمز");
+        toast.error(await extractFnError(error, "تعذر قراءة رمز الربط"));
       }
 
       const {
@@ -603,6 +649,28 @@ export function UserProvider(props: any) {
           });
         }
         return;
+      }
+
+      // دخول المتصفح عبر تلجرام: اربط المعرّف أو انتقل إلى حساب الطالب الموجود
+      const viaTelegram = authUser.identities?.some((i) => i.provider === "custom:telegram");
+      if (viaTelegram && !userData.telegram_id && !triedOAuthSync) {
+        triedOAuthSync = true;
+        const { data: sync, error: syncError } = await supabase.functions.invoke("tg-auth", {
+          body: { action: "sync_oauth" },
+          timeout: AUTH_TIMEOUT_MS,
+        });
+        if (syncError) {
+          console.warn("sync_oauth failed:", syncError);
+          toast.error("تعذر مطابقة حسابك في تلجرام، أعد فتح التطبيق للمحاولة");
+        } else if (sync?.token_hash) {
+          const { error: otpError } = await supabase.auth.verifyOtp({
+            token_hash: sync.token_hash,
+            type: "magiclink",
+          });
+          if (!otpError) return;
+        } else if (sync?.telegram_id) {
+          userData.telegram_id = sync.telegram_id;
+        }
       }
 
       const remoteYear =
@@ -686,6 +754,10 @@ export function UserProvider(props: any) {
       value={{
         user,
         setUser,
+        signedOut,
+        pendingLink,
+        confirmLink,
+        cancelLink,
         isLoading,
         grants,
         can,

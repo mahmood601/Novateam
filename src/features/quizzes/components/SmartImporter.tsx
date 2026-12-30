@@ -283,7 +283,7 @@ export function SmartImporter(props: {
           "@ نص المقالة هنا...\n\n# السؤال الأول\n= خيار خاطئ\n+ خيار صحيح\n! شرح اختياري\n\n@@\n\n# سؤال عادي بدون مقالة\n+ ..."
         }
         class="border-line-light bg-base-light text-ink-light placeholder:text-ink-muted-light focus:border-main dark:border-line-dark dark:bg-base-dark dark:text-ink-dark dark:placeholder:text-ink-muted-dark dark:focus:border-main h-64 w-full overflow-x-auto rounded-2xl border p-3.5 text-sm leading-relaxed transition-colors outline-none placeholder:text-right"
-        dir="auto"
+        dir="rtl"
       />
 
       <Show when={previewCount() > 0}>

@@ -59,6 +59,15 @@ function LegacyQuestionsPrintRedirect() {
   return null;
 }
 
+const LoginLazy = lazy(() => import("@/features/shared/pages/Login"));
+function LoginRoute() {
+  return (
+    <Loading fallback={null}>
+      <LoginLazy />
+    </Loading>
+  );
+}
+
 const LandingLazy = lazy(() => import("@/features/shared/pages/Landing"));
 function LandingRoute() {
   return (
@@ -114,6 +123,7 @@ const ClassifierRoute = () => (
 export const routes = defineRoutes([
   // ========== صفحات عامة (بدون تسجيل) ==========
   { path: "/landing", component: LandingRoute },
+  { path: "/login", component: LoginRoute },
   { path: "/auth/callback", component: AuthCallback },
   { path: "/privacy", component: Privacy },
 

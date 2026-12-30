@@ -173,7 +173,7 @@ export default function Landing() {
           <div class="steps">
             <div class="step">
               <h3>سجل دخولك </h3>
-              <p>سجل دخولك بواسطة google</p>
+              <p>سجل دخولك بواسطة تلجرام أو Google</p>
             </div>
             <div class="step">
               <h3>اختر سنتك </h3>
@@ -198,7 +198,9 @@ export default function Landing() {
         <div class="cta-band">
           <h2>جاهز تنظّم مذاكرتك؟</h2>
           <p>ابدأ بمحاضرة واحدة، ونوفا يرتب لك الباقي . وسجل دخولك عبر </p>
-          <Oauth />
+          <div class="flex flex-wrap justify-center gap-3">
+            <Oauth />
+          </div>
         </div>
       </section>
 
@@ -228,9 +230,15 @@ createEffect(
 
 
   return (
-    <button type="submit" onClick={() => login("google")} class="btn-primary">
+    <>
+    <button type="button" onClick={() => login("custom:telegram")} class="btn-primary">
+      Telegram
+      <img src="/app/telegram.svg" class="h-10 rounded-full bg-white" />
+    </button>
+    <button type="button" onClick={() => login("google")} class="btn-primary">
       Google
       <img src="/app/google.svg" class="h-10 rounded-full bg-white" />
     </button>
+    </>
   );
 }

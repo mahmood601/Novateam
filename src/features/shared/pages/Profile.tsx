@@ -78,6 +78,7 @@ export default function Profile() {
   // Telegram linking & local-only avatar
   const [linkingTelegram, setLinkingTelegram] = createSignal(false);
   const [unlinkingTelegram, setUnlinkingTelegram] = createSignal(false);
+  const [askUnlink, setAskUnlink] = createSignal(false);
   const [linkDeepLink, setLinkDeepLink] = createSignal<string | null>(null);
   const [linkStartParam, setLinkStartParam] = createSignal<string | null>(null);
   const [tgPhotoUrl, setTgPhotoUrl] = createSignal<string | null>(
@@ -235,6 +236,7 @@ export default function Profile() {
 
   const handleUnlinkTelegram = async () => {
     if (unlinkingTelegram()) return;
+    setAskUnlink(false);
     setUnlinkingTelegram(true);
     const res = await unlinkTelegramAccount();
     setUnlinkingTelegram(false);
@@ -532,7 +534,7 @@ export default function Profile() {
                             <button
                               type="button"
                               disabled={unlinkingTelegram()}
-                              onClick={handleUnlinkTelegram}
+                              onClick={() => setAskUnlink(true)}
                               class="bg-chip-light dark:bg-chip-dark text-ink-soft-light dark:text-ink-soft-dark flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-bold transition-colors hover:bg-red-500/10 hover:text-red-600 disabled:opacity-50 dark:hover:text-red-400"
                             >
                               <Show
@@ -567,6 +569,31 @@ export default function Profile() {
                       </Show>
                     </Show>
                   </div>
+
+                  <Show when={u().telegram_id && askUnlink()}>
+                    <div class="mt-3 flex flex-col gap-2 rounded-2xl bg-red-500/10 p-3">
+                      <p class="text-ink-light dark:text-ink-dark text-[11px] font-medium leading-relaxed">
+                        بعد الفك لن يفتح البوت هذا الحساب، وقد يدخلك إلى حساب
+                        تلجرام منفصل لا يحوي بيانات هذا الحساب.
+                      </p>
+                      <div class="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={handleUnlinkTelegram}
+                          class="flex-1 rounded-xl bg-red-600 py-2 text-xs font-bold text-white"
+                        >
+                          فك الربط
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setAskUnlink(false)}
+                          class="bg-chip-light dark:bg-chip-dark text-ink-soft-light dark:text-ink-soft-dark rounded-xl px-4 py-2 text-xs font-bold"
+                        >
+                          إلغاء
+                        </button>
+                      </div>
+                    </div>
+                  </Show>
 
                   <Show when={!u().telegram_id && (linkDeepLink() || linkStartParam())}>
                     <div class="border-line-light dark:border-line-dark bg-base-light dark:bg-base-dark mt-3 flex flex-col gap-2 rounded-2xl border p-3">

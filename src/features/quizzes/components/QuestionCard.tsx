@@ -1,10 +1,19 @@
-import { createMemo, createSignal, For, Show } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  For,
+  Loading,
+  onCleanup,
+  Show,
+} from "solid-js";
 import {
   BookOpen,
   CalendarDays,
   Check,
   ChevronDown,
   Clock,
+  Copy,
   Eye,
   EyeOff,
   FileText,
@@ -30,6 +39,19 @@ import { ManualForm } from "./ManualForm";
 import { ConfirmDialog } from "./ConfirmDialog";
 import type { QuestionUI, Section } from "../services/types";
 
+function sortByNumericValue(list: Section[], desc = false): Section[] {
+  return [...list].sort((a, b) => {
+    const na = Number(a.value);
+    const nb = Number(b.value);
+    if (!Number.isNaN(na) && !Number.isNaN(nb)) {
+      return desc ? nb - na : na - nb;
+    }
+    return desc
+      ? b.value.localeCompare(a.value, "ar", { numeric: true })
+      : a.value.localeCompare(b.value, "ar", { numeric: true });
+  });
+}
+
 export function QuestionCard(props: {
   question: QuestionUI;
   index: number;
@@ -43,10 +65,13 @@ export function QuestionCard(props: {
   selectionMode: boolean;
 }) {
   const { user, can } = useUser();
+
   const [open, setOpen] = createSignal(false);
   const [editing, setEditing] = createSignal(false);
   const [movingOpen, setMovingOpen] = createSignal(false);
   const [movingBusy, setMovingBusy] = createSignal(false);
+  const [copiedId, setCopiedId] = createSignal(false);
+
   const [targetSeasonId, setTargetSeasonId] = createSignal<number | null>(
     props.question.season_id,
   );
@@ -69,40 +94,76 @@ export function QuestionCard(props: {
   const [lightbox, setLightbox] = createSignal(false);
   const [uploadingImage, setUploadingImage] = createSignal(false);
 
-  // ── What may THIS admin do with THIS question? ──────────────────
-  // (UI only. Postgres enforces the same rules with RLS + a trigger.)
+  // Sync local image state if parent refetches after inline edit
+  createEffect(
+    () => props.question.image_url ?? null,
+    (url) => {
+      setLocalImageUrl(url);
+    },
+  );
+
+  // Sync target move selectors when the question row changes (while panel is closed)
+  createEffect(
+    () =>
+      movingOpen()
+        ? null
+        : {
+            id: props.question.$id,
+            seasonId: props.question.season_id,
+            yearId: props.question.year_id,
+          },
+    (next) => {
+      if (!next) return;
+      setTargetSeasonId(next.seasonId);
+      setTargetYearId(next.yearId);
+    },
+  );
+
+  // Close inline move panel on Escape (avoid fighting ManualForm inputs during editing)
+  createEffect(
+    () => movingOpen(),
+    (isOpen) => {
+      if (!isOpen) return;
+      const onKeyDown = (e: KeyboardEvent) => {
+        if (e.key === "Escape" && !movingBusy()) {
+          setMovingOpen(false);
+        }
+      };
+      window.addEventListener("keydown", onKeyDown);
+      onCleanup(() => window.removeEventListener("keydown", onKeyDown));
+    },
+  );
+
+  // ── Permissions (UI only; Postgres RLS + trigger enforce the same rules) ──
   const status = () => props.question.status ?? "published";
   const isOwn = () => !!user()?.id && props.question.user_id === user()?.id;
   const canPublish = () => can("quiz", props.subjectId, "publish");
   const canDelete = () => can("quiz", props.subjectId, "manage");
-  // publishers edit anything; contributors only their own unpublished questions
   const canEdit = () =>
     canPublish() ||
     (can("quiz", props.subjectId, "contribute") &&
       isOwn() &&
       status() !== "published");
+  const hasAnyAction = () => canPublish() || canDelete();
 
   const sortedSeasons = createMemo(() =>
-    props.sections
-      .filter((s) => s.type === "season")
-      .sort((a, b) => {
-        const na = Number(a.value);
-        const nb = Number(b.value);
-        if (!Number.isNaN(na) && !Number.isNaN(nb)) return na - nb;
-        return a.value.localeCompare(b.value, "ar", { numeric: true });
-      }),
+    sortByNumericValue(
+      props.sections.filter((s) => s.type === "season"),
+      false,
+    ),
   );
 
   const sortedYears = createMemo(() =>
-    props.sections
-      .filter((s) => s.type === "year")
-      .sort((a, b) => {
-        const na = Number(a.value);
-        const nb = Number(b.value);
-        if (!Number.isNaN(na) && !Number.isNaN(nb)) return nb - na;
-        return b.value.localeCompare(a.value, "ar", { numeric: true });
-      }),
+    sortByNumericValue(
+      props.sections.filter((s) => s.type === "year"),
+      true,
+    ),
   );
+
+  const seasonLabel = (id: number | null) =>
+    sortedSeasons().find((s) => s.id === id)?.name ?? "غير محدد";
+  const yearLabel = (id: number | null) =>
+    sortedYears().find((y) => y.id === id)?.name ?? "غير محدد";
 
   const moveChanged = () =>
     targetSeasonId() !== props.question.season_id ||
@@ -118,6 +179,18 @@ export function QuestionCard(props: {
       ? props.passagesMap.get(props.question.passage_id)
       : undefined;
 
+  const copyId = async (e: MouseEvent) => {
+    e.stopPropagation();
+    try {
+      await navigator.clipboard.writeText(props.question.$id);
+      setCopiedId(true);
+      toast.success("تم نسخ معرف السؤال");
+      setTimeout(() => setCopiedId(false), 1400);
+    } catch {
+      toast.error("تعذر نسخ المعرف");
+    }
+  };
+
   const openInlineEdit = (e?: MouseEvent) => {
     e?.stopPropagation();
     setMovingOpen(false);
@@ -125,27 +198,40 @@ export function QuestionCard(props: {
     setEditing(true);
   };
 
-  const openMovePanel = (e?: MouseEvent) => {
+  const toggleMovePanel = (e?: MouseEvent) => {
     e?.stopPropagation();
+    if (movingBusy()) return;
     setEditing(false);
-    setTargetSeasonId(props.question.season_id);
-    setTargetYearId(props.question.year_id);
+    if (!movingOpen()) {
+      setTargetSeasonId(props.question.season_id);
+      setTargetYearId(props.question.year_id);
+    }
     setMovingOpen((prev) => !prev);
     setOpen(true);
   };
 
   const handleMove = async () => {
-    if (!moveChanged()) return;
-    if (!targetSeasonId() && !targetYearId()) {
-      toast.error("اختر فصلاً أو سنة للنقل إليها");
+    if (movingBusy() || !moveChanged()) return;
+
+    const updates: Record<string, number | null> = {};
+    if (targetSeasonId() !== props.question.season_id) {
+      updates.season_id = targetSeasonId();
+    }
+    if (targetYearId() !== props.question.year_id) {
+      updates.year_id = targetYearId();
+    }
+
+    if (
+      "season_id" in updates &&
+      updates.season_id === null &&
+      "year_id" in updates &&
+      updates.year_id === null
+    ) {
+      toast.error("يجب اختيار فصل أو سنة على الأقل");
       return;
     }
 
     setMovingBusy(true);
-    const updates: Record<string, number> = {};
-    if (targetSeasonId()) updates.season_id = targetSeasonId()!;
-    if (targetYearId()) updates.year_id = targetYearId()!;
-
     const { data: rows, error } = await supabase
       .from("questions")
       .update(updates)
@@ -170,6 +256,7 @@ export function QuestionCard(props: {
   };
 
   const changeStatus = async (next: "published" | "pending") => {
+    if (changingStatus()) return;
     setChangingStatus(true);
     const { error } = await setQuestionStatus(props.question.$id, next);
     setChangingStatus(false);
@@ -183,6 +270,7 @@ export function QuestionCard(props: {
   };
 
   const confirmDeleteQuestion = async () => {
+    if (deleting()) return;
     setDeleting(true);
     const res = await deleteQuestion(props.subjectId, props.question.$id);
     setDeleting(false);
@@ -194,7 +282,7 @@ export function QuestionCard(props: {
 
   const confirmDeleteImg = async () => {
     const url = confirmImageDeleteUrl();
-    if (!url) return;
+    if (!url || deletingImage()) return;
     setDeletingImage(true);
     // Update the row FIRST: if RLS refuses (0 rows) we must not
     // delete the file of a question we don't own.
@@ -216,13 +304,37 @@ export function QuestionCard(props: {
     setConfirmImageDeleteUrl(null);
   };
 
+  const handleImageUpload = async (file: File) => {
+    if (uploadingImage()) return;
+    setUploadingImage(true);
+    try {
+      const uploadedUrl = await uploadQuestionImage(file);
+      const { data: rows, error } = await supabase
+        .from("questions")
+        .update({ image_url: uploadedUrl })
+        .eq("id", props.question.$id)
+        .select("id");
+      if (error || !rows || rows.length === 0) {
+        await deleteQuestionImage(uploadedUrl);
+        toast.error("لا تملك صلاحية تعديل هذا السؤال");
+        return;
+      }
+      setLocalImageUrl(uploadedUrl);
+      toast.success("تم رفع الصورة");
+    } catch {
+      toast.error("فشل رفع الصورة");
+    } finally {
+      setUploadingImage(false);
+    }
+  };
+
   const handleCardClick = () => {
     if (editing()) return;
     if (props.selectionMode) {
       props.onToggleSelect(props.question.$id);
-    } else {
-      setOpen(!open());
+      return;
     }
+    setOpen((prev) => !prev);
   };
 
   return (
@@ -232,11 +344,11 @@ export function QuestionCard(props: {
         editing()
           ? "border-main bg-surface-light ring-main/15 dark:bg-surface-dark shadow-md ring-2"
           : props.isSelected
-            ? "border-main bg-main/5 dark:bg-main/10 cursor-pointer"
+            ? "border-main bg-main/5 dark:bg-main/10 ring-main/20 cursor-pointer ring-1"
             : "border-line-light bg-surface-light hover:border-main/40 dark:border-line-dark dark:bg-surface-dark cursor-pointer hover:shadow-md"
       }`}
     >
-      {/* الرأس: الرقم + المعرف + الحالة + أزرار سريعة */}
+      {/* الرأس: الرقم + المعرّف القابل للنسخ + الشارات + أزرار سريعة غير خطرة */}
       <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div class="flex min-w-0 flex-wrap items-center gap-1.5">
           <Show
@@ -258,9 +370,18 @@ export function QuestionCard(props: {
             </span>
           </Show>
 
-          <span class="bg-chip-light text-ink-muted-light dark:bg-chip-dark dark:text-ink-muted-dark rounded-md px-1.5 py-0.5 font-mono text-[10px]">
-            #{props.question.$id.slice(0, 6)}
-          </span>
+          <button
+            type="button"
+            onClick={copyId}
+            title="نسخ معرّف السؤال"
+            aria-label="نسخ معرّف السؤال"
+            class="bg-chip-light text-ink-muted-light hover:text-ink-light dark:bg-chip-dark dark:text-ink-muted-dark dark:hover:text-ink-dark inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-mono text-[10px] transition-colors"
+          >
+            <Show when={copiedId()} fallback={<Copy class="size-2.5 opacity-70" />}>
+              <Check class="size-2.5 text-emerald-500" />
+            </Show>
+            <span>#{props.question.$id.slice(0, 6)}</span>
+          </button>
 
           <Show when={status() !== "published"}>
             <span
@@ -292,7 +413,7 @@ export function QuestionCard(props: {
           </Show>
         </div>
 
-        {/* أزرار سريعة على البطاقة مباشرة دون الحاجة للتوسيع */}
+        {/* أزرار رأس سريعة آمنة (تعديل + نقل + توسيع) — الحذف داخل التفاصيل لتفادي الضغط بالخطأ */}
         <Show when={!props.selectionMode && !editing()}>
           <div
             class="flex shrink-0 items-center gap-1"
@@ -304,7 +425,7 @@ export function QuestionCard(props: {
                 onClick={openInlineEdit}
                 title="تعديل في المكان"
                 aria-label="تعديل السؤال في المكان"
-                class="bg-chip-light dark:bg-chip-dark text-ink-soft-light dark:text-ink-soft-dark flex size-8 items-center justify-center rounded-xl transition-colors hover:bg-amber-500/15 hover:text-amber-700 dark:hover:text-amber-300"
+                class="bg-chip-light dark:bg-chip-dark text-ink-soft-light dark:text-ink-soft-dark flex size-8 items-center justify-center rounded-xl transition-colors hover:bg-amber-500/15 hover:text-amber-700 active:scale-95 dark:hover:text-amber-300"
               >
                 <Pencil class="size-3.5" />
               </button>
@@ -312,10 +433,11 @@ export function QuestionCard(props: {
             <Show when={canPublish()}>
               <button
                 type="button"
-                onClick={openMovePanel}
+                onClick={toggleMovePanel}
                 title="نقل إلى فصل أو سنة"
                 aria-label="نقل السؤال"
-                class={`flex size-8 items-center justify-center rounded-xl transition-colors ${
+                aria-expanded={movingOpen()}
+                class={`flex size-8 items-center justify-center rounded-xl transition-colors active:scale-95 ${
                   movingOpen()
                     ? "bg-main text-white"
                     : "bg-chip-light dark:bg-chip-dark text-ink-soft-light dark:text-ink-soft-dark hover:bg-main/15 hover:text-main"
@@ -324,23 +446,13 @@ export function QuestionCard(props: {
                 <FolderInput class="size-3.5" />
               </button>
             </Show>
-            <Show when={canDelete()}>
-              <button
-                type="button"
-                onClick={() => setConfirmDeleteOpen(true)}
-                title="حذف السؤال"
-                aria-label="حذف السؤال"
-                class="flex size-8 items-center justify-center rounded-xl bg-red-500/10 text-red-600 transition-colors hover:bg-red-500/20 dark:bg-red-500/15 dark:text-red-400"
-              >
-                <Trash2 class="size-3.5" />
-              </button>
-            </Show>
             <button
               type="button"
-              onClick={() => setOpen(!open())}
-              title={open() ? "طي التفاصيل" : "عرض التفاصيل"}
-              aria-label={open() ? "طي التفاصيل" : "عرض التفاصيل"}
-              class="text-ink-muted-light dark:text-ink-muted-dark flex size-8 items-center justify-center rounded-xl transition-colors hover:bg-chip-light dark:hover:bg-chip-dark"
+              onClick={() => setOpen((prev) => !prev)}
+              title={open() ? "طي التفاصيل" : "عرض التفاصيل والإجراءات"}
+              aria-label={open() ? "طي التفاصيل" : "عرض التفاصيل والإجراءات"}
+              aria-expanded={open()}
+              class="text-ink-muted-light dark:text-ink-muted-dark hover:bg-chip-light dark:hover:bg-chip-dark flex size-8 items-center justify-center rounded-xl transition-colors active:scale-95"
             >
               <ChevronDown
                 class={`size-4 transition-transform duration-200 ${open() ? "rotate-180" : ""}`}
@@ -373,17 +485,27 @@ export function QuestionCard(props: {
           class="border-line-light dark:border-line-dark border-t pt-3"
           onClick={(e) => e.stopPropagation()}
         >
-          <ManualForm
-            subjectId={props.subjectId}
-            sections={props.sections}
-            editQuestion={props.question}
-            compact
-            onCancel={() => setEditing(false)}
-            onComplete={() => {
-              setEditing(false);
-              props.onRefetch();
-            }}
-          />
+          <Loading
+            on={editing()}
+            fallback={
+              <div class="text-ink-muted-light dark:text-ink-muted-dark flex items-center justify-center gap-2 py-8 text-xs font-bold">
+                <LoaderCircle class="text-main size-4 animate-spin" />
+                <span>جاري تجهيز نموذج التعديل...</span>
+              </div>
+            }
+          >
+            <ManualForm
+              subjectId={props.subjectId}
+              sections={props.sections}
+              editQuestion={props.question}
+              compact
+              onCancel={() => setEditing(false)}
+              onComplete={() => {
+                setEditing(false);
+                props.onRefetch();
+              }}
+            />
+          </Loading>
         </div>
       </Show>
 
@@ -395,13 +517,14 @@ export function QuestionCard(props: {
             class="border-main/30 bg-main/5 dark:bg-main/10 mb-3 space-y-2.5 rounded-2xl border p-3.5"
             onClick={(e) => e.stopPropagation()}
           >
-            <div class="flex items-center justify-between">
+            <div class="flex items-center justify-between gap-2">
               <p class="text-ink-light dark:text-ink-dark flex items-center gap-1.5 text-xs font-black">
                 <FolderInput class="text-main size-3.5" />
                 <span>نقل السؤال إلى</span>
               </p>
               <button
                 type="button"
+                disabled={movingBusy()}
                 onClick={() => setMovingOpen(false)}
                 class="text-ink-muted-light hover:text-ink-light dark:hover:text-ink-dark rounded-lg p-1"
                 aria-label="إغلاق لوحة النقل"
@@ -409,59 +532,74 @@ export function QuestionCard(props: {
                 <X class="size-3.5" />
               </button>
             </div>
+
             <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <select
-                class="border-line-light bg-surface-light text-ink-light focus:border-main dark:border-line-dark dark:bg-surface-dark dark:text-ink-dark rounded-xl border px-3 py-2 text-xs outline-none"
-                onChange={(e) =>
-                  setTargetSeasonId(
-                    e.currentTarget.value
-                      ? Number(e.currentTarget.value)
-                      : null,
-                  )
-                }
-              >
-                <option value="" selected={!targetSeasonId()}>
-                  بدون فصل
-                </option>
-                <For each={sortedSeasons()}>
-                  {(s) => (
-                    <option
-                      value={s.id}
-                      selected={targetSeasonId() === s.id}
-                    >
-                      {s.name}
-                    </option>
-                  )}
-                </For>
-              </select>
-              <select
-                class="border-line-light bg-surface-light text-ink-light focus:border-main dark:border-line-dark dark:bg-surface-dark dark:text-ink-dark rounded-xl border px-3 py-2 text-xs outline-none"
-                onChange={(e) =>
-                  setTargetYearId(
-                    e.currentTarget.value
-                      ? Number(e.currentTarget.value)
-                      : null,
-                  )
-                }
-              >
-                <option value="" selected={!targetYearId()}>
-                  بدون سنة
-                </option>
-                <For each={sortedYears()}>
-                  {(y) => (
-                    <option value={y.id} selected={targetYearId() === y.id}>
-                      {y.name}
-                    </option>
-                  )}
-                </For>
-              </select>
+              <label class="flex flex-col gap-1">
+                <span class="text-ink-muted-light dark:text-ink-muted-dark text-[10px] font-bold">
+                  الفصل (الحالي: {seasonLabel(props.question.season_id)})
+                </span>
+                <select
+                  disabled={movingBusy()}
+                  class="border-line-light bg-surface-light text-ink-light focus:border-main dark:border-line-dark dark:bg-surface-dark dark:text-ink-dark rounded-xl border px-3 py-2 text-xs outline-none disabled:opacity-60"
+                  onChange={(e) =>
+                    setTargetSeasonId(
+                      e.currentTarget.value
+                        ? Number(e.currentTarget.value)
+                        : null,
+                    )
+                  }
+                >
+                  <option value="" selected={!targetSeasonId()}>
+                    بدون فصل
+                  </option>
+                  <For each={sortedSeasons()}>
+                    {(s) => (
+                      <option
+                        value={s.id}
+                        selected={targetSeasonId() === s.id}
+                      >
+                        {s.name}
+                      </option>
+                    )}
+                  </For>
+                </select>
+              </label>
+
+              <label class="flex flex-col gap-1">
+                <span class="text-ink-muted-light dark:text-ink-muted-dark text-[10px] font-bold">
+                  السنة (الحالية: {yearLabel(props.question.year_id)})
+                </span>
+                <select
+                  disabled={movingBusy()}
+                  class="border-line-light bg-surface-light text-ink-light focus:border-main dark:border-line-dark dark:bg-surface-dark dark:text-ink-dark rounded-xl border px-3 py-2 text-xs outline-none disabled:opacity-60"
+                  onChange={(e) =>
+                    setTargetYearId(
+                      e.currentTarget.value
+                        ? Number(e.currentTarget.value)
+                        : null,
+                    )
+                  }
+                >
+                  <option value="" selected={!targetYearId()}>
+                    بدون سنة
+                  </option>
+                  <For each={sortedYears()}>
+                    {(y) => (
+                      <option value={y.id} selected={targetYearId() === y.id}>
+                        {y.name}
+                      </option>
+                    )}
+                  </For>
+                </select>
+              </label>
             </div>
+
             <div class="flex gap-2">
               <button
                 type="button"
                 disabled={movingBusy() || !moveChanged()}
                 onClick={handleMove}
-                class="bg-main flex flex-1 items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold text-white transition-opacity disabled:opacity-50"
+                class="bg-main flex flex-1 items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold text-white transition-opacity hover:opacity-95 disabled:opacity-50"
               >
                 <Show when={movingBusy()}>
                   <LoaderCircle class="size-3.5 animate-spin" />
@@ -472,7 +610,7 @@ export function QuestionCard(props: {
                 type="button"
                 disabled={movingBusy()}
                 onClick={() => setMovingOpen(false)}
-                class="bg-chip-light dark:bg-chip-dark text-ink-soft-light dark:text-ink-soft-dark rounded-xl px-4 py-2 text-xs font-bold"
+                class="bg-chip-light dark:bg-chip-dark text-ink-soft-light dark:text-ink-soft-dark rounded-xl px-4 py-2 text-xs font-bold disabled:opacity-50"
               >
                 إلغاء
               </button>
@@ -480,6 +618,7 @@ export function QuestionCard(props: {
           </div>
         </Show>
 
+        {/* نص السؤال */}
         <p
           class="text-ink-light dark:text-ink-dark mb-3 text-sm leading-relaxed font-bold sm:text-[15px]"
           dir="auto"
@@ -487,6 +626,7 @@ export function QuestionCard(props: {
           {props.question.question}
         </p>
 
+        {/* الخيارات */}
         <div class="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
           <For each={props.question.options}>
             {(opt, i) => {
@@ -516,13 +656,16 @@ export function QuestionCard(props: {
           </For>
         </div>
 
+        {/* الشرح (مختصر سطرين عند الطي، كامل عند التوسيع) */}
         <Show when={props.question.explanation}>
           <p
-            class="mt-2.5 flex items-start gap-2 rounded-xl bg-amber-500/10 p-3 text-xs leading-relaxed text-amber-800 dark:bg-amber-400/10 dark:text-amber-300"
+            class={`mt-2.5 flex items-start gap-2 rounded-xl bg-amber-500/10 p-3 text-xs leading-relaxed text-amber-800 dark:bg-amber-400/10 dark:text-amber-300`}
             dir="auto"
           >
             <Lightbulb class="mt-0.5 size-3.5 shrink-0" />
-            <span class="min-w-0 flex-1">{props.question.explanation}</span>
+            <span class={`min-w-0 flex-1 ${open() ? "" : "line-clamp-2"}`}>
+              {props.question.explanation}
+            </span>
           </p>
         </Show>
 
@@ -603,36 +746,16 @@ export function QuestionCard(props: {
               type="file"
               accept="image/*"
               class="hidden"
-              onChange={async (e) => {
+              onChange={(e) => {
                 const file = e.currentTarget.files?.[0];
-                if (!file) return;
-                setUploadingImage(true);
-                try {
-                  const uploadedUrl = await uploadQuestionImage(file);
-                  const { data: rows, error } = await supabase
-                    .from("questions")
-                    .update({ image_url: uploadedUrl })
-                    .eq("id", props.question.$id)
-                    .select("id");
-                  if (error || !rows || rows.length === 0) {
-                    // refused: don't leave an orphan file in the bucket
-                    await deleteQuestionImage(uploadedUrl);
-                    toast.error("لا تملك صلاحية تعديل هذا السؤال");
-                    return;
-                  }
-                  setLocalImageUrl(uploadedUrl);
-                  toast.success("تم رفع الصورة");
-                } catch {
-                  toast.error("فشل رفع الصورة");
-                } finally {
-                  setUploadingImage(false);
-                }
+                if (file) void handleImageUpload(file);
+                e.currentTarget.value = "";
               }}
             />
           </label>
         </Show>
 
-        {/* نص المقالة عند التوسيع */}
+        {/* نص المقالة الكامل عند التوسيع */}
         <Show when={open() && passagePreview()}>
           <div
             class="mt-3 rounded-xl border border-amber-200/70 bg-amber-50/70 p-3 text-xs leading-relaxed text-amber-900 dark:border-amber-800/40 dark:bg-amber-950/20 dark:text-amber-200"
@@ -647,8 +770,8 @@ export function QuestionCard(props: {
           </div>
         </Show>
 
-        {/* شريط الإجراءات الكامل عند التوسيع */}
-        <Show when={open()}>
+        {/* شريط الإجراءات الإضافية عند التوسيع (نشر/إلغاء نشر + حذف) لتقليل التكرار والازدحام */}
+        <Show when={open() && hasAnyAction()}>
           <div
             class="border-line-light dark:border-line-dark mt-3.5 flex flex-wrap gap-2 border-t pt-3.5"
             onClick={(e) => e.stopPropagation()}
@@ -656,12 +779,17 @@ export function QuestionCard(props: {
             <Show when={canPublish() && status() !== "published"}>
               <button
                 type="button"
-                onClick={() => changeStatus("published")}
+                onClick={() => void changeStatus("published")}
                 disabled={changingStatus()}
                 class="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-500/10 px-3 py-2 text-xs font-bold text-emerald-700 transition-colors hover:bg-emerald-500/20 disabled:opacity-50 dark:bg-emerald-400/15 dark:text-emerald-300"
               >
-                <Eye class="size-3.5" />
-                <span>نشر</span>
+                <Show
+                  when={changingStatus()}
+                  fallback={<Eye class="size-3.5" />}
+                >
+                  <LoaderCircle class="size-3.5 animate-spin" />
+                </Show>
+                <span>نشر السؤال</span>
               </button>
             </Show>
             <Show when={canPublish() && status() === "published"}>
@@ -675,26 +803,6 @@ export function QuestionCard(props: {
                 <span>إلغاء النشر</span>
               </button>
             </Show>
-            <Show when={canEdit()}>
-              <button
-                type="button"
-                onClick={openInlineEdit}
-                class="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-amber-500/10 px-3 py-2 text-xs font-bold text-amber-700 transition-colors hover:bg-amber-500/20 dark:bg-amber-400/15 dark:text-amber-300"
-              >
-                <Pencil class="size-3.5" />
-                <span>تعديل</span>
-              </button>
-            </Show>
-            <Show when={canPublish()}>
-              <button
-                type="button"
-                onClick={openMovePanel}
-                class="bg-main/10 text-main hover:bg-main/20 flex flex-1 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition-colors"
-              >
-                <FolderInput class="size-3.5" />
-                <span>نقل</span>
-              </button>
-            </Show>
             <Show when={canDelete()}>
               <button
                 type="button"
@@ -703,7 +811,7 @@ export function QuestionCard(props: {
                 class="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-red-500/10 px-3 py-2 text-xs font-bold text-red-600 transition-colors hover:bg-red-500/20 disabled:opacity-50 dark:bg-red-500/15 dark:text-red-400"
               >
                 <Trash2 class="size-3.5" />
-                <span>حذف</span>
+                <span>حذف السؤال</span>
               </button>
             </Show>
           </div>
@@ -718,7 +826,7 @@ export function QuestionCard(props: {
         confirmLabel="تأكيد الحذف"
         tone="danger"
         busy={deleting()}
-        onConfirm={confirmDeleteQuestion}
+        onConfirm={() => void confirmDeleteQuestion()}
         onCancel={() => setConfirmDeleteOpen(false)}
       />
 
@@ -729,7 +837,7 @@ export function QuestionCard(props: {
         confirmLabel="إلغاء النشر"
         tone="warning"
         busy={changingStatus()}
-        onConfirm={() => changeStatus("pending")}
+        onConfirm={() => void changeStatus("pending")}
         onCancel={() => setConfirmUnpublishOpen(false)}
       />
 
@@ -740,7 +848,7 @@ export function QuestionCard(props: {
         confirmLabel="حذف الصورة"
         tone="danger"
         busy={deletingImage()}
-        onConfirm={confirmDeleteImg}
+        onConfirm={() => void confirmDeleteImg()}
         onCancel={() => setConfirmImageDeleteUrl(null)}
       />
     </article>
