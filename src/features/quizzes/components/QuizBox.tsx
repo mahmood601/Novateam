@@ -53,13 +53,13 @@ export default function QuizBox(props: QuizBoxProps) {
       <Show when={hasMeta()}>
         <div class="mb-3 flex flex-wrap items-center gap-1.5 text-xs">
           <Show when={props.yearName}>
-            <span class={`rounded-full px-2.5 py-0.5 font-bold ${getQuizTagClass(props.yearName!, "year")}`}>
+            <span class={`rounded-full px-2.5 py-0.5 font-bold ${getQuizTagClass(props.yearName!, "year", props.question.year_id)}`}>
               <bdi dir="auto">{props.yearName}</bdi>
             </span>
           </Show>
 
           <Show when={props.seasonName}>
-            <span class={`rounded-full px-2.5 py-0.5 font-semibold ${getQuizTagClass(props.seasonName!, "season")}`}>
+            <span class={`rounded-full px-2.5 py-0.5 font-semibold ${getQuizTagClass(props.seasonName!, "season", props.question.season_id)}`}>
               <bdi dir="auto">{props.seasonName}</bdi>
             </span>
           </Show>

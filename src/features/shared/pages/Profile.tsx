@@ -412,7 +412,7 @@ export default function Profile() {
               </section>
 
               {/* بطاقة معلومات الحساب والدراسة */}
-              <section class="bg-surface-light dark:bg-surface-dark border-line-light dark:border-line-dark divide-line-light dark:divide-line-dark divide-y overflow-hidden rounded-3xl border shadow-sm">
+              <section class="bg-surface-light dark:bg-surface-dark border-line-light dark:border-line-dark divide-line-light dark:divide-line-dark divide-y overflow-y-scroll rounded-3xl border shadow-sm">
                 {/* صف الاسم */}
                 <div class="p-4">
                   <div class="flex items-center justify-between gap-2">

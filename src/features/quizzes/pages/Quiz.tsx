@@ -626,8 +626,8 @@ export default function Quiz() {
           {/* Sticky Frosted Header */}
           <header class="shrink-0 border-b border-line-light bg-surface-light/90 dark:border-line-dark dark:bg-base-dark/90">
             <div class="mx-auto max-w-3xl px-4 pt-3 pb-2.5">
-              {/* Row 1: Back | Subject Title | Audio Toggle */}
-              <div class="flex items-center justify-between">
+              {/* Row 1: Back | Prominent Filter & Tools | Audio Toggle */}
+              <div class="flex items-center justify-between gap-2">
                 <button
                   type="button"
                   onClick={() => history.back()}
@@ -637,9 +637,35 @@ export default function Quiz() {
                   <RightArrow />
                 </button>
 
-                <h1 class="truncate text-center text-base flex-1 font-bold sm:text-lg">
-                  {subjectName()}
-                </h1>
+                {/* Filter & Tools — always labeled and prominent */}
+                <div class="flex flex-1 items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setFilterSheetOpen(true)}
+                    class={`relative inline-flex h-6 items-center gap-1.5 rounded-full border px-3.5 text-xs font-bold transition-colors active:scale-95 ${
+                      filterCount() > 0
+                        ? "border-main bg-main text-white shadow-sm"
+                        : "border-main/30 bg-main/8 text-main hover:bg-main/15 dark:border-main/35 dark:bg-main/15"
+                    }`}
+                  >
+                    <Filter class="h-3.5 w-3.5 shrink-0" />
+                    <span>فلترة</span>
+                    <Show when={filterCount() > 0}>
+                      <span class="bg-secondary flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-black text-slate-950 tabular-nums">
+                        {filterCount()}
+                      </span>
+                    </Show>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setToolsSheetOpen(true)}
+                    class="inline-flex h-6 items-center gap-1.5 rounded-full border border-line-light bg-chip-light/80 px-3.5 text-xs font-bold text-ink-light transition-colors hover:bg-chip-light active:scale-95 dark:border-line-dark dark:bg-chip-dark dark:text-ink-dark dark:hover:bg-lighter-dark-2"
+                  >
+                    <Wrench class="h-3.5 w-3.5 shrink-0" />
+                    <span>أدوات</span>
+                  </button>
+                </div>
 
                 <button
                   type="button"
@@ -661,10 +687,10 @@ export default function Quiz() {
                 </button>
               </div>
 
-              {/* Row 2: Progress Counter | Filter & Tools | Timer */}
-              <div class="mt-2.5 flex flex-wrap items-center justify-between">
+              {/* Row 2: Progress Counter | Subject Title (desktop only) | Timer */}
+              <div class="mt-2 flex items-center justify-between gap-2">
                 {/* Counter */}
-                <div class="flex w-1/3 items-center gap-2 text-xs font-semibold tabular-nums">
+                <div class="flex items-center gap-2 text-xs font-semibold tabular-nums">
                   <Show
                     when={orderedQs().length > 0}
                     fallback={
@@ -673,73 +699,47 @@ export default function Quiz() {
                       </span>
                     }
                   >
-                    <span class="rounded-full bg-chip-light px-2.5 py-1 text-ink-light dark:bg-chip-dark dark:text-ink-dark">
+                    <span class="rounded-full bg-chip-light px-2.5 py-0.5 text-ink-light dark:bg-chip-dark dark:text-ink-dark">
                       {activeIndex() + 1} / {orderedQs().length}
                     </span>
                   </Show>
                 </div>
 
-                {/* Filter & Tools */}
-                <div class="flex items-center w-1/3 justify-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setFilterSheetOpen(true)}
-                    class={`relative inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors active:scale-95 ${
-                      filterCount() > 0
-                        ? "border-main bg-main text-white shadow-sm"
-                        : "border-line-light bg-surface-light text-ink-soft-light hover:bg-chip-light dark:border-line-dark dark:bg-surface-dark dark:text-ink-soft-dark dark:hover:bg-chip-dark"
-                    }`}
-                  >
-                    <Filter class="h-3 w-3" />
-                    <span class="hidden sm:block">فلترة</span>
-                    <Show when={filterCount() > 0}>
-                      <span class="bg-secondary flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-black text-slate-950 tabular-nums">
-                        {filterCount()}
-                      </span>
-                    </Show>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setToolsSheetOpen(true)}
-                    class="inline-flex items-center gap-1.5 rounded-full border border-line-light bg-surface-light px-3 py-1 text-xs font-semibold text-ink-soft-light transition-colors hover:bg-chip-light active:scale-95 dark:border-line-dark dark:bg-surface-dark dark:text-ink-soft-dark dark:hover:bg-chip-dark"
-                  >
-                    <Wrench class="h-3 w-3" />
-                    <span class="hidden sm:block">أدوات</span>
-                  </button>
-                </div>
+                {/* Subtle subject title on wider screens only */}
+                <span class="text-ink-muted-light dark:text-ink-muted-dark hidden truncate text-center text-xs font-semibold sm:inline-block">
+                  {subjectName()}
+                </span>
 
                 {/* Timer */}
                 <Show when={orderedQs().length > 0 && timeLeft() > 0}>
-                  <div class="w-1/3 flex justify-end">
-                  <div
-                    class={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold tabular-nums transition-colors ${
-                      isLowTime()
-                        ? "bg-warn/12 text-warn animate-pulse"
-                        : isPaused()
-                          ? "bg-chip-light text-ink-muted-light dark:bg-chip-dark dark:text-ink-muted-dark"
-                          : "bg-secondary/12 text-secondary"
-                    }`}
-                  >
-                    <Clock class="h-3.5 w-3.5" />
-                    <span>{formatTime()}</span>
-                    <button
-                      type="button"
-                      onClick={() => setIsPaused((p) => !p)}
-                      aria-label={isPaused() ? "استئناف المؤقت" : "إيقاف المؤقت"}
-                      title={isPaused() ? "استئناف" : "إيقاف مؤقت"}
-                      class="rounded-full p-0.5 transition-colors hover:bg-black/10 active:scale-90 dark:hover:bg-white/10"
+                  <div class="flex justify-end">
+                    <div
+                      class={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-bold tabular-nums transition-colors ${
+                        isLowTime()
+                          ? "bg-warn/12 text-warn animate-pulse"
+                          : isPaused()
+                            ? "bg-chip-light text-ink-muted-light dark:bg-chip-dark dark:text-ink-muted-dark"
+                            : "bg-secondary/12 text-secondary"
+                      }`}
                     >
-                      <Show
-                        when={isPaused()}
-                        fallback={<Pause class="h-3.5 w-3.5 fill-current" />}
+                      <Clock class="h-3.5 w-3.5" />
+                      <span>{formatTime()}</span>
+                      <button
+                        type="button"
+                        onClick={() => setIsPaused((p) => !p)}
+                        aria-label={isPaused() ? "استئناف المؤقت" : "إيقاف المؤقت"}
+                        title={isPaused() ? "استئناف" : "إيقاف مؤقت"}
+                        class="rounded-full p-0.5 transition-colors hover:bg-black/10 active:scale-90 dark:hover:bg-white/10"
                       >
-                        <Play class="h-3.5 w-3.5 fill-current" />
-                      </Show>
-                    </button>
+                        <Show
+                          when={isPaused()}
+                          fallback={<Pause class="h-3.5 w-3.5 fill-current" />}
+                        >
+                          <Play class="h-3.5 w-3.5 fill-current" />
+                        </Show>
+                      </button>
+                    </div>
                   </div>
-                  </div>
-
                 </Show>
               </div>
 
