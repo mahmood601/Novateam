@@ -1,4 +1,12 @@
 import { createSignal, Show } from "solid-js";
+import {
+  ChevronDown,
+  Info,
+  LoaderCircle,
+  Search,
+  Sparkles,
+  Upload,
+} from "@lucide/solid";
 import { toast } from "solid-sonner";
 import { supabase } from "../../shared/services/supabase";
 import { insertPassage } from "../services/passages";
@@ -96,7 +104,9 @@ export function SmartImporter(props: {
       );
       const correctLine = optionLines.findIndex((l) => l.startsWith("+"));
       const correct_index = correctLine >= 0 ? correctLine : 0;
-      const options = optionLines.map((l) => l.trim().replace(/^[=+]/, "").trim());
+      const options = optionLines.map((l) =>
+        l.trim().replace(/^[=+]/, "").trim(),
+      );
       const explLine = blockLines.find((l) => l.trim().startsWith("!"));
       const explanation = explLine ? explLine.replace("!", "").trim() : null;
       const passage_id = block.passageText
@@ -127,71 +137,36 @@ export function SmartImporter(props: {
         return (
           <div
             dir="rtl"
-            style={{
-              background: "var(--color-surface-light)",
-              border: "1px solid var(--color-line-light)",
-              "border-radius": "1.5rem",
-              padding: "1rem 1.25rem",
-              "min-width": "260px",
-              "box-shadow": "0 4px 24px rgba(0,0,0,0.10)",
-            }}
+            class="bg-surface-light dark:bg-surface-dark border-line-light dark:border-line-dark min-w-[260px] rounded-2xl border px-4 py-3 shadow-lg"
           >
-            <div
-              style={{
-                display: "flex",
-                "justify-content": "space-between",
-                "margin-bottom": "0.5rem",
-              }}
-            >
-              <span
-                style={{
-                  "font-size": "0.85rem",
-                  "font-weight": "bold",
-                  color: "var(--color-ink-light)",
-                }}
-              >
-                رفع الأسئلة 🚀
+            <div class="mb-2 flex items-center justify-between gap-2">
+              <span class="text-ink-light dark:text-ink-dark flex items-center gap-1.5 text-xs font-black">
+                <Upload class="text-main size-3.5" />
+                <span>رفع الأسئلة</span>
               </span>
-              <span style={{ "font-size": "0.85rem", color: "var(--color-ink-soft-light)" }}>
+              <span class="text-ink-soft-light dark:text-ink-soft-dark text-xs font-bold tabular-nums">
                 {current()}/{total}
               </span>
             </div>
-            <div
-              style={{
-                height: "8px",
-                background: "var(--color-line-light)",
-                "border-radius": "999px",
-                overflow: "hidden",
-              }}
-            >
+            <div class="bg-chip-light dark:bg-chip-dark h-2 overflow-hidden rounded-full">
               <div
+                class="h-full rounded-full transition-all duration-300"
                 style={{
-                  height: "100%",
                   width: `${pct()}%`,
                   background: isDone()
                     ? failed() > 0
                       ? "#f97316"
-                      : "#22c55e"
-                    : "linear-gradient(90deg, #06b6d4, #8b5cf6)",
-                  "border-radius": "999px",
-                  transition: "width 0.3s ease",
+                      : "#10b981"
+                    : "var(--color-main, #06b6d4)",
                 }}
               />
             </div>
-
-            <p
-              style={{
-                "margin-top": "0.4rem",
-                "font-size": "0.75rem",
-                color: "var(--color-ink-muted-light)",
-                "text-align": "right",
-              }}
-            >
+            <p class="text-ink-muted-light dark:text-ink-muted-dark mt-1.5 text-right text-[11px] font-medium">
               {isDone()
                 ? failed() > 0
-                  ? ` ✅ ${current()} نجح · ❌ ${failed()} فشل`
-                  : "✅ اكتمل بنجاح!"
-                : "⏳ جاري الرفع..."}
+                  ? `نجح ${current()} · فشل ${failed()}`
+                  : "اكتمل الرفع بنجاح"
+                : "جاري الرفع..."}
             </p>
           </div>
         );
@@ -224,7 +199,7 @@ export function SmartImporter(props: {
     setLoading(false);
 
     if (pendingCount > 0) {
-      toast.success(`أُرسل ${pendingCount} سؤال للمراجعة قبل ظهورها للطلاب ✅`);
+      toast.success(`أُرسل ${pendingCount} سؤال للمراجعة قبل ظهورها للطلاب`);
     }
 
     if (successCount > 0) {
@@ -242,53 +217,96 @@ export function SmartImporter(props: {
         onSeasonChange={setSeasonId}
         onYearChange={setYearId}
       />
-      <details class="rounded-md bg-base-light text-ink-soft-light dark:bg-base-dark">
-        <summary class="cursor-pointer p-4 text-sm font-bold">تعليمات</summary>
-        <div class="space-y-1 px-4 pb-4 text-xs leading-relaxed">
-          <p>
-            <span class="font-mono font-bold text-cyan-600">@</span> نص المقالة
-            ← تفعيل مقالة للأسئلة التالية
+
+      <details class="group border-line-light bg-base-light dark:border-line-dark dark:bg-base-dark rounded-2xl border">
+        <summary class="text-ink-soft-light dark:text-ink-soft-dark flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-xs font-bold">
+          <span class="flex items-center gap-1.5">
+            <Info class="text-main size-3.5" />
+            <span>تعليمات التنسيق</span>
+          </span>
+          <ChevronDown class="size-4 opacity-70 transition-transform duration-200 group-open:rotate-180" />
+        </summary>
+        <div class="border-line-light dark:border-line-dark space-y-2 border-t px-4 py-3 text-xs leading-relaxed">
+          <p class="text-ink-soft-light dark:text-ink-soft-dark flex flex-wrap items-center gap-1.5">
+            <code class="bg-main/10 text-main rounded-md px-1.5 py-0.5 font-mono font-bold">
+              @
+            </code>
+            <span>نص المقالة — تفعيل مقالة للأسئلة التالية</span>
           </p>
-          <p>
-            <span class="font-mono font-bold text-ink-light dark:text-ink-dark">
+          <p class="text-ink-soft-light dark:text-ink-soft-dark flex flex-wrap items-center gap-1.5">
+            <code class="bg-chip-light text-ink-light dark:bg-chip-dark dark:text-ink-dark rounded-md px-1.5 py-0.5 font-mono font-bold">
               @@
-            </span>{" "}
-            ← إلغاء المقالة (أسئلة عادية بعدها)
+            </code>
+            <span>إلغاء المقالة (العودة للأسئلة العادية بعدها)</span>
           </p>
-          <p>
-            <span class="font-mono font-bold text-fuchsia-600">#</span> سؤال
-            &nbsp;
-            <span class="font-mono font-bold text-green-600">+</span> صحيح
-            &nbsp;
-            <span class="font-mono font-bold text-red-400">=</span> خاطئ &nbsp;
-            <span class="font-mono font-bold text-amber-500">!</span> شرح
-          </p>
+          <div class="flex flex-wrap items-center gap-2 pt-0.5">
+            <span class="inline-flex items-center gap-1">
+              <code class="rounded-md bg-purple-500/10 px-1.5 py-0.5 font-mono font-bold text-purple-700 dark:bg-purple-400/15 dark:text-purple-300">
+                #
+              </code>
+              <span class="text-ink-soft-light dark:text-ink-soft-dark">
+                سؤال
+              </span>
+            </span>
+            <span class="inline-flex items-center gap-1">
+              <code class="rounded-md bg-emerald-500/10 px-1.5 py-0.5 font-mono font-bold text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300">
+                +
+              </code>
+              <span class="text-ink-soft-light dark:text-ink-soft-dark">
+                صحيح
+              </span>
+            </span>
+            <span class="inline-flex items-center gap-1">
+              <code class="rounded-md bg-red-500/10 px-1.5 py-0.5 font-mono font-bold text-red-600 dark:bg-red-500/15 dark:text-red-400">
+                =
+              </code>
+              <span class="text-ink-soft-light dark:text-ink-soft-dark">
+                خاطئ
+              </span>
+            </span>
+            <span class="inline-flex items-center gap-1">
+              <code class="rounded-md bg-amber-500/10 px-1.5 py-0.5 font-mono font-bold text-amber-700 dark:bg-amber-400/15 dark:text-amber-300">
+                !
+              </code>
+              <span class="text-ink-soft-light dark:text-ink-soft-dark">
+                شرح
+              </span>
+            </span>
+          </div>
         </div>
       </details>
+
       <textarea
         value={rawText()}
         onInput={(e) => setRawText(e.currentTarget.value)}
         placeholder={
           "@ نص المقالة هنا...\n\n# السؤال الأول\n= خيار خاطئ\n+ خيار صحيح\n! شرح اختياري\n\n@@\n\n# سؤال عادي بدون مقالة\n+ ..."
         }
-        class="h-72 w-full rounded-sm overflowx-auto bg-base-light p-2 text-sm outline-none placeholder:text-right focus:ring-4 focus:ring-cyan-100 dark:bg-base-dark dark:text-ink-dark"
-        dir="rtl"
+        class="border-line-light bg-base-light text-ink-light placeholder:text-ink-muted-light focus:border-main dark:border-line-dark dark:bg-base-dark dark:text-ink-dark dark:placeholder:text-ink-muted-dark dark:focus:border-main h-64 w-full overflow-x-auto rounded-2xl border p-3.5 text-sm leading-relaxed transition-colors outline-none placeholder:text-right"
+        dir="auto"
       />
 
       <Show when={previewCount() > 0}>
-        <p class="text-center text-sm font-bold text-cyan-600">
-          🔍 تم اكتشاف {previewCount()} سؤال جاهز للرفع
-        </p>
+        <div class="bg-main/10 text-main mx-auto flex w-fit items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold tabular-nums">
+          <Search class="size-3.5" />
+          <span>تم اكتشاف {previewCount()} سؤال جاهز للرفع</span>
+        </div>
       </Show>
 
       <button
+        type="button"
         disabled={loading() || previewCount() === 0}
         onClick={parseAndUpload}
-        class="w-full rounded-2xl bg-gradient-to-r from-cyan-400 to-blue-500 py-4 font-black text-white shadow-lg transition disabled:opacity-50"
+        class="bg-main flex w-full items-center justify-center gap-2 rounded-xl py-3.5 text-sm font-bold text-white shadow-sm transition-all hover:opacity-95 active:scale-[0.99] disabled:opacity-50"
       >
-        {loading()
-          ? "جاري التحليل والرفع..."
-          : `تحليل ورفع ${previewCount() > 0 ? previewCount() + " أسئلة" : "الكل"} دفعة واحدة 🚀`}
+        <Show when={loading()} fallback={<Sparkles class="size-4" />}>
+          <LoaderCircle class="size-4 animate-spin" />
+        </Show>
+        <span>
+          {loading()
+            ? "جاري التحليل والرفع..."
+            : `تحليل ورفع ${previewCount() > 0 ? previewCount() + " أسئلة" : "الكل"} دفعة واحدة`}
+        </span>
       </button>
     </div>
   );

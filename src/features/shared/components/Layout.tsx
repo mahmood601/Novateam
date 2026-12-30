@@ -161,7 +161,7 @@ export default function Layout(props: { children: JSX.Element }) {
       {hideChrome() ? null : (
         <>
           <Header />
-          {location() === "/" || isMainPages() ? <Links /> : null}
+          {location() === "/" || (isMainPages() && !location().includes("/edit-quiz")) ? <Links /> : null}
         </>
       )}
       <Loading
