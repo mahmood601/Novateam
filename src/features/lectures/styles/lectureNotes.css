@@ -14,18 +14,19 @@
   pointer-events: none;
 }
 
-/* Lives in the page's side padding (.lecture-content has 1.5rem), so it
-   never overlaps or shifts the text. */
+/* Positioned comfortably inside the gutter so it never hugs the viewport edge
+   on narrow phones and gives a generous touch target. */
 .nova-note-btn {
   position: absolute;
-  left: -1.5rem;
-  width: 1.5rem;
-  height: 1.75rem;
+  left: -1.15rem;
+  width: 2rem;
+  height: 2rem;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 0;
   border: 0;
+  border-radius: 999px;
   background: transparent;
   color: var(--color-main);
   /* Hidden until its paragraph is hovered / tapped (see .is-hover). */
@@ -34,13 +35,19 @@
   pointer-events: none;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
-  transition: opacity 0.15s;
+  transition: opacity 0.15s, background-color 0.15s;
+}
+@media (min-width: 1024px) {
+  .nova-note-btn {
+    left: -2.25rem;
+  }
 }
 /* Paragraph hovered or tapped. */
 .nova-note-btn.is-hover,
 .nova-note-btn:focus-visible {
-  opacity: 0.9;
+  opacity: 0.95;
   pointer-events: auto;
+  background-color: color-mix(in srgb, var(--color-main) 10%, transparent);
 }
 /* Mouse devices: the button itself stays clickable while the pointer
    travels from the paragraph into the gutter. On touch it stays inert
@@ -50,7 +57,8 @@
     pointer-events: auto;
   }
   .nova-note-btn:hover {
-    opacity: 0.9;
+    opacity: 0.95;
+    background-color: color-mix(in srgb, var(--color-main) 10%, transparent);
   }
 }
 /* A paragraph that already has a note keeps its button visible. */
@@ -66,11 +74,11 @@
 /* Thin bar along a paragraph that has a note */
 .nova-note-bar {
   position: absolute;
-  left: -0.3rem;
+  left: -0.35rem;
   width: 3px;
   border-radius: 2px;
   background: var(--color-main);
-  opacity: 0.55;
+  opacity: 0.6;
   pointer-events: none;
 }
 
@@ -88,29 +96,37 @@
   opacity: 0.7;
 }
 
-/* Small round "my notes" button — rendered only when notes exist */
+/* Stacked neatly above the AI floating button — rendered only when notes exist.
+   Shifts up automatically when .lecture-resume is visible. */
 .nova-notes-fab {
   position: fixed;
-  bottom: 1rem;
+  bottom: calc(max(1rem, env(safe-area-inset-bottom)) + 3.75rem);
   left: 1rem;
   z-index: 37;
-  width: 2.5rem;
-  height: 2.5rem;
+  width: 2.75rem;
+  height: 2.75rem;
   display: flex;
   align-items: center;
   justify-content: center;
   color: #fff;
   background: var(--color-main);
   border-radius: 999px;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
-  opacity: 0.9;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+  opacity: 0.96;
+  transition: bottom 0.2s ease, transform 0.15s ease;
+}
+.nova-notes-fab:hover {
+  transform: scale(1.05);
+}
+.lecture-view:has(.lecture-resume) .nova-notes-fab {
+  bottom: calc(max(1rem, env(safe-area-inset-bottom)) + 7.5rem);
 }
 .nova-notes-fab__count {
   position: absolute;
-  top: -0.3rem;
-  right: -0.3rem;
-  min-width: 1.1rem;
-  height: 1.1rem;
+  top: -0.25rem;
+  right: -0.25rem;
+  min-width: 1.15rem;
+  height: 1.15rem;
   padding: 0 0.25rem;
   display: flex;
   align-items: center;

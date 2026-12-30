@@ -413,7 +413,7 @@ const [progressVersion, setProgressVersion] = createSignal(0);
                           <div class="min-w-0 flex-1">
                             <p
                               class={[
-                                "min-w-0 truncate text-sm leading-6 font-bold",
+                                "min-w-0 text-sm leading-6 font-bold",
                                 {
                                   "text-ink-soft-light dark:text-ink-soft-dark":
                                     isDone(),

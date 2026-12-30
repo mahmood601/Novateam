@@ -34,6 +34,31 @@ interface Props {
   highlightQuery?: string;
 }
 
+function LectureSkeleton() {
+  return (
+    <div
+      class="flex flex-col gap-5 py-6 animate-pulse"
+      role="status"
+      aria-label="جاري تحميل المحاضرة"
+    >
+      <div class="h-8 w-3/4 rounded-lg bg-current opacity-10" />
+      <div class="flex flex-col gap-2.5">
+        <div class="h-4 w-full rounded bg-current opacity-10" />
+        <div class="h-4 w-11/12 rounded bg-current opacity-10" />
+        <div class="h-4 w-4/5 rounded bg-current opacity-10" />
+      </div>
+      <div class="h-24 w-full rounded-xl bg-current opacity-10" />
+      <div class="h-6 w-2/5 rounded-lg bg-current opacity-10 mt-2" />
+      <div class="flex flex-col gap-2.5">
+        <div class="h-4 w-full rounded bg-current opacity-10" />
+        <div class="h-4 w-10/12 rounded bg-current opacity-10" />
+        <div class="h-4 w-5/6 rounded bg-current opacity-10" />
+        <div class="h-4 w-2/3 rounded bg-current opacity-10" />
+      </div>
+    </div>
+  );
+}
+
 export default function LectureContent(props: Props) {
   const [containerEl, setContainerEl] = createSignal<
     HTMLDivElement | undefined
@@ -174,11 +199,7 @@ export default function LectureContent(props: Props) {
     <div class="min-h-[calc(100dvh-16rem)]">
       <Loading
         on={`${props.subjectId}-${props.seasonId}`}
-        fallback={
-          <div class="flex min-h-[calc(100dvh-14rem)] items-center justify-center p-6 text-center text-sm opacity-60">
-            جاري التحميل...
-          </div>
-        }
+        fallback={<LectureSkeleton />}
       >
         <Show
           when={!notFound()}

@@ -33,7 +33,7 @@ export function Links() {
 
   return (
     <nav class="fixed bottom-3 left-1/2 z-50 -translate-x-1/2">
-      <ul class="dark:bg-main-dark bg-main-light flex p-1 rounded-2xl border dark:border-lighter-dark-2 shadow-sm transition-all hover:shadow-md">
+      <ul class="dark:bg-main-dark bg-main-light flex flex-row-reverse p-1 rounded-2xl border dark:border-lighter-dark-2 shadow-sm transition-all hover:shadow-md">
         <For each={links()}>
           {(link) => (
             <li class={`${location.pathname === link.route? "bg-main/10 text-main ":""} p-2 rounded-md group relative flex items-center justify-center`}>

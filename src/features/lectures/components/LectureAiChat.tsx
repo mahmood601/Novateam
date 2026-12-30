@@ -128,7 +128,7 @@ ${c?.text || "(لا يتوفر نص المحاضرة)"}
         onClick={openPanel}
         title="اسأل الذكاء الاصطناعي عن المحاضرة"
         aria-label="اسأل الذكاء الاصطناعي عن المحاضرة"
-        class="bg-main fixed bottom-20 left-4 z-[39] flex size-12 items-center justify-center rounded-full text-white shadow-lg transition hover:scale-105"
+        class="lecture-ai-fab bg-main text-white shadow-lg transition hover:scale-105"
       >
         <Sparkles size={22} />
       </button>

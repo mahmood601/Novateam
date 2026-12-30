@@ -171,7 +171,7 @@ export default function LectureEditor() {
             <Show when={canPublish() && selectableIds().length > 0}>
               <button
                 onClick={toggleAll}
-                class="bg-chip-light text-ink-soft-light hover:bg-darker-light-2 dark:bg-chip-dark self-start rounded-xl px-3 py-1.5 text-xs font-bold"
+                class="bg-chip-light text-ink-soft-light hover:bg-darker-light-2 dark:bg-chip-dark self-end rounded-xl px-3 py-1.5 text-xs font-bold"
               >
                 {allSelected() ? "إلغاء تحديد الكل" : "تحديد الكل"}
               </button>
@@ -193,7 +193,7 @@ export default function LectureEditor() {
                       </Show>
                       <a
                         href={`/dashboard/${subjectId()}/edit-lecture/${season.id}/editor`}
-                        class="hover:border-main dark:border-lighter-dark-2 bg-main-light dark:bg-surface-dark relative flex min-w-0 flex-1 flex-row-reverse items-center justify-between gap-2 rounded-2xl border p-5 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-xl"
+                        class="hover:border-main dark:border-lighter-dark-2 bg-main-light dark:bg-surface-dark relative flex  min-w-0 flex-1  items-center justify-between gap-2 rounded-2xl border p-5 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-xl"
                       >
                         <div class="flex flex-col items-end gap-1">
                           <p class="text-foreground text-right text-sm font-bold">

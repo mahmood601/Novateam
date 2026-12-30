@@ -113,15 +113,17 @@ export default function LectureResumeBar(props: Props) {
     <Show when={pending()}>
       <div class="lecture-resume" dir="rtl" role="status">
         <button type="button" class="lecture-resume__go" onClick={resume}>
-          <span class="text-center lecture-resume__title">متابعة من {label()}</span>
+          <span class="lecture-resume__title">
+            متابعة القراءة{label() ? `: ${label()}` : ""}
+          </span>
         </button>
         <button
           type="button"
-          class=""
+          class="lecture-resume__close"
           aria-label="إغلاق"
           onClick={() => setPending(null)}
         >
-          <X class="lecture-resume__close" size={20} />
+          <X size={18} aria-hidden="true" />
         </button>
       </div>
     </Show>
