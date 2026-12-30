@@ -19,9 +19,16 @@ import UpdatePanel from "../features/shared/components/updates/UpdatePanel";
 import { inject } from "@vercel/analytics";
 import { injectSpeedInsights } from "@vercel/speed-insights";
 
+function scheduleIdle(task: () => void, fallbackMs = 1500): () => void {
+  if ("requestIdleCallback" in window) {
+    const id = window.requestIdleCallback(task, { timeout: 3000 });
+    return () => window.cancelIdleCallback(id);
+  }
+  const timer = window.setTimeout(task, fallbackMs);
+  return () => window.clearTimeout(timer);
+}
+
 export default function App() {
-  inject();
-  injectSpeedInsights();
   const [theme, setTheme] = createSignal<"light" | "dark">(
     localStorage.getItem("theme") || ("light" as any),
   );
@@ -45,14 +52,21 @@ export default function App() {
   onSettled(() => {
     initTelegramMiniApp(); // يهيّئ Telegram Mini App عند التشغيل داخل تلجرام فقط
     initShapeTheme(); // يطبّق شكل أشكال المحاضرات المحفوظ
-    applyStoredFont(); // يطبّق خط التطبيق المخصص إن وُجد (لا يوقف باقي الإقلاع)
-    void checkAndMigrateIfNeeded();
-    // Request persistent storage so mobile OSes are less likely to evict IndexedDB/localStorage.
-    void navigator.storage?.persist?.().catch(() => {});
+    applyStoredFont(); // يطبّق خط التطبيق المخصص إن وُجد (يتخطى IndexedDB إن لم يكن مفعّلاً)
+
+    // تأجيل المهام غير الحرجة حتى خمول المتصفح للحفاظ على سرعة الرسم الأولي
+    const cancelIdle = scheduleIdle(() => {
+      inject();
+      injectSpeedInsights();
+      void checkAndMigrateIfNeeded();
+      // Request persistent storage so mobile OSes are less likely to evict IndexedDB/localStorage.
+      void navigator.storage?.persist?.().catch(() => {});
+    }, 2000);
 
     document.addEventListener("visibilitychange", handleVisibilityChange);
 
     return () => {
+      cancelIdle();
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
   });

@@ -17,7 +17,6 @@ import {
 import { getSubjectsOfflineFirst } from "../../quizzes/services/local/indexeddb";
 import { checkSubjectForUpdates } from "../../quizzes/services/questionUpdates";
 import Box from "../components/Box";
-import "@/styles/index.css";
 
 const YEARS = [
   { id: "second", name: "الثانية" },
@@ -45,14 +44,25 @@ export default function SubjectsPage() {
     return getSubjectsOfflineFirst(year);
   });
 
+  // تأجيل فحص تحديثات الأسئلة إلى وقت خمول المتصفح حتى لا ينافس الرسم الأولي وتحميل الأيقونات
   createEffect(
     () => yearSubjects(),
     (subjects) => {
-      if ((subjects?.length ?? 0) > 0) {
-        for (const sub of subjects!) {
+      if (!subjects || subjects.length === 0) return;
+
+      const runChecks = () => {
+        for (const sub of subjects) {
           checkSubjectForUpdates(sub.id, sub.name);
         }
+      };
+
+      if ("requestIdleCallback" in window) {
+        const idleId = window.requestIdleCallback(runChecks, { timeout: 3000 });
+        return () => window.cancelIdleCallback(idleId);
       }
+
+      const timer = window.setTimeout(runChecks, 1500);
+      return () => window.clearTimeout(timer);
     },
   );
 

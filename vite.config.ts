@@ -26,12 +26,9 @@ const pwaOptions: Partial<VitePWAOptions> = {
   selfDestroying: process.env.SW_DESTROY === "true",
   includeAssets: ["favicon.svg"],
   workbox: {
-    // PRECACHE = only what the app shell needs. The previous glob pulled in
-    // 137 files (~11 MB: every lazy chunk, images, audio, all font subsets) on
-    // the very first visit, competing with the page's own load.
-    // Subject icons are part of the app's static catalog. Keep them in the
-    // precache manifest so adding a new icon produces a new SW revision and
-    // installed PWAs can discover it through the update prompt.
+    // PRECACHE = only what the app shell needs. Secondary lazy routes and
+    // heavy chunks are cached on first visit via runtimeCaching below so SW
+    // installation does not compete with weak connections.
     globPatterns: [
       "**/*.{js,css,html,woff2,svg,ico}",
       "icons/*.png",
@@ -43,7 +40,24 @@ const pwaOptions: Partial<VitePWAOptions> = {
       "**/EditorPage-*.js",
       "**/QuizEditor-*.js",
       "**/PrintPage-*.js",
+      "**/PrintCenter-*.js",
       "**/paged-print-*",
+      // Secondary/admin lazy routes → cached on first use (runtimeCaching below).
+      "**/Dashboard-*.js",
+      "**/ManageSubjects-*.js",
+      "**/ManageSections-*.js",
+      "**/ManageAdmins-*.js",
+      "**/SubjectHub-*.js",
+      "**/LectureEditor-*.js",
+      "**/ClassifierPage-*.js",
+      "**/Stats-*.js",
+      "**/Status-*.js",
+      "**/Settings-*.js",
+      "**/Profile-*.js",
+      "**/Search-*.js",
+      "**/Landing-*.js",
+      "**/Login-*.js",
+      "**/Privacy-*.js",
       // Print-only fonts are fetched & cached on demand via runtimeCaching below.
       "print/fonts/**",
       // Math fonts are cached on first use when a lecture contains formulas.

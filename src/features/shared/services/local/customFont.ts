@@ -15,11 +15,19 @@ const MAX_SIZE = 8 * 1024 * 1024; // 8MB
 let loadedFace: FontFace | null = null;
 
 export function getCachedFontName(): string | null {
-  return localStorage.getItem(NAME_KEY);
+  try {
+    return localStorage.getItem(NAME_KEY);
+  } catch {
+    return null;
+  }
 }
 
 export function isCustomFontActive(): boolean {
-  return localStorage.getItem(ACTIVE_KEY) === "1";
+  try {
+    return localStorage.getItem(ACTIVE_KEY) === "1";
+  } catch {
+    return false;
+  }
 }
 
 export async function getCustomFont(): Promise<AppFont | undefined> {
@@ -32,6 +40,7 @@ export async function getCustomFont(): Promise<AppFont | undefined> {
 
 /** يقرأ الخط المحفوظ من IndexedDB ويطبّقه على واجهة التطبيق */
 export async function applyStoredFont(): Promise<string | null> {
+  if (!isCustomFontActive()) return null;
   const record = await getCustomFont();
   if (!record) return null;
   return applyFontRecord(record);
@@ -52,8 +61,12 @@ async function applyFontRecord(record: AppFont): Promise<string | null> {
     loadedFace = face;
 
     document.documentElement.style.setProperty("--app-font", `"${FONT_FAMILY}"`);
-    localStorage.setItem(ACTIVE_KEY, "1");
-    localStorage.setItem(NAME_KEY, record.name);
+    try {
+      localStorage.setItem(ACTIVE_KEY, "1");
+      localStorage.setItem(NAME_KEY, record.name);
+    } catch {
+      // تجاهل في حال كان localStorage محظوراً
+    }
 
     return record.name;
   } catch {
@@ -117,6 +130,10 @@ export async function removeCustomFont(): Promise<void> {
   }
 
   document.documentElement.style.removeProperty("--app-font");
-  localStorage.removeItem(ACTIVE_KEY);
-  localStorage.removeItem(NAME_KEY);
+  try {
+    localStorage.removeItem(ACTIVE_KEY);
+    localStorage.removeItem(NAME_KEY);
+  } catch {
+    // تجاهل
+  }
 }

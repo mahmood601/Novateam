@@ -8,6 +8,7 @@
 import { Errored } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { supabase } from "../services/supabase";
+import { isChunkLoadError } from "../lib/lazyWithRetry";
 import CopyDiagnosticsButton from "./CopyDiagnosticsButton";
 
 // ─── إرسال التقرير إلى Telegram عبر Supabase Edge Function ──────────────────
@@ -38,6 +39,15 @@ function ErrorFallback(props: {
   reset: () => void;
 }) {
   let reported = false;
+  const isChunkError = () => isChunkLoadError(props.error);
+
+  const handleRetry = () => {
+    if (isChunkError()) {
+      window.location.reload();
+      return;
+    }
+    props.reset();
+  };
 
   const handleReport = async () => {
     if (reported) return;
@@ -60,13 +70,15 @@ function ErrorFallback(props: {
     >
       <div class="max-w-md w-full rounded-2xl bg-surface-light p-8 shadow-lg dark:bg-base-dark text-center">
         {/* أيقونة */}
-        <div class="mb-4 text-5xl">😵</div>
+        <div class="mb-4 text-5xl">{isChunkError() ? "📡" : "😵"}</div>
 
         <h1 class="mb-2 text-xl font-bold text-red-600 dark:text-red-400">
-          حدث خطأ غير متوقع
+          {isChunkError() ? "تعذّر تحميل هذه الصفحة" : "حدث خطأ غير متوقع"}
         </h1>
         <p class="mb-6 text-sm text-ink-soft-light dark:text-ink-muted-dark">
-          نعتذر عن هذا الخطأ. يمكنك إعادة المحاولة أو الإبلاغ عنه لفريق نوڤا.
+          {isChunkError()
+            ? "يبدو أن الاتصال بالإنترنت ضعيف أو أن هناك تحديثاً جديداً للتطبيق. أعد تحميل الصفحة للمحاولة من جديد."
+            : "نعتذر عن هذا الخطأ. يمكنك إعادة المحاولة أو الإبلاغ عنه لفريق نوڤا."}
         </p>
 
         {/* تفاصيل الخطأ (للمطورين) */}
@@ -84,10 +96,10 @@ function ErrorFallback(props: {
         {/* الأزرار */}
         <div class="flex flex-col gap-3">
           <button
-            onClick={props.reset}
+            onClick={handleRetry}
             class="bg-main w-full rounded-xl px-4 py-2.5 font-bold text-white transition hover:opacity-90"
           >
-            🔄 إعادة المحاولة
+            {isChunkError() ? "🔄 إعادة تحميل الصفحة" : "🔄 إعادة المحاولة"}
           </button>
 
           <button
