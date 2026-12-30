@@ -73,6 +73,7 @@ export interface TelegramWebApp {
   disableClosingConfirmation?: () => void;
   setHeaderColor?: (color: string) => void;
   setBackgroundColor?: (color: string) => void;
+  setBottomBarColor?: (color: string) => void;
   openLink?: (url: string, options?: { try_instant_view?: boolean }) => void;
   addToHomeScreen?: () => void;
   checkHomeScreenStatus?: (
@@ -213,6 +214,7 @@ export function syncTelegramTheme(theme?: "light" | "dark"): void {
 
   wa.setHeaderColor?.(color);
   wa.setBackgroundColor?.(color);
+  wa.setBottomBarColor?.(color);
 }
 
 export function hapticImpact(

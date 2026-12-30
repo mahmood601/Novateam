@@ -6,6 +6,7 @@ import {
   Show,
   type Setter,
 } from "solid-js";
+import { getQuizTagClass } from "../utils/tagColors";
 import { useNavigate, useParams } from "@solidjs/router";
 import {
   ArrowUpDown,
@@ -488,13 +489,13 @@ function FavBox(props: {
         <div class="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted-light dark:text-ink-muted-dark">
           <div class="flex flex-wrap items-center gap-1.5">
             <Show when={yearName()}>
-              <span class="rounded-full bg-chip-light px-2.5 py-0.5 font-medium text-ink-soft-light dark:bg-chip-dark dark:text-ink-soft-dark">
-                {yearName()}
+              <span class={`rounded-full px-2.5 py-0.5 font-bold ${getQuizTagClass(yearName()!, "year")}`}>
+                <bdi dir="auto">{yearName()}</bdi>
               </span>
             </Show>
             <Show when={seasonName()}>
-              <span class="rounded-full bg-chip-light px-2.5 py-0.5 font-medium text-ink-soft-light dark:bg-chip-dark dark:text-ink-soft-dark">
-                {seasonName()}
+              <span class={`rounded-full px-2.5 py-0.5 font-semibold ${getQuizTagClass(seasonName()!, "season")}`}>
+                <bdi dir="auto">{seasonName()}</bdi>
               </span>
             </Show>
             <Show when={snapshot()?.image_url}>

@@ -133,6 +133,8 @@ const pwaOptions: Partial<VitePWAOptions> = {
     id: "NovaApp",
     description: "تطبيق فريق نوڤا لطلاب الطب البشري في جامعة طرطوس ✨❤️",
     display_override: ["standalone", "window-controls-overlay"],
+    theme_color: "#ffffff",
+    background_color: "#ffffff",
     icons: [
       {
         src: "/icons/icon-72x72.png",

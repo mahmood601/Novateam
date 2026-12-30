@@ -9,6 +9,7 @@ import {
 } from "@lucide/solid";
 import type { Passage, Question } from "../services/local/indexeddb";
 import ImageLightbox from "./ImageLightbox";
+import { getQuizTagClass } from "../utils/tagColors";
 
 export type QuizBoxProps = {
   question: Question;
@@ -52,13 +53,13 @@ export default function QuizBox(props: QuizBoxProps) {
       <Show when={hasMeta()}>
         <div class="mb-3 flex flex-wrap items-center gap-1.5 text-xs">
           <Show when={props.yearName}>
-            <span class="bg-secondary/15 text-secondary rounded-full px-2.5 py-0.5 font-bold">
+            <span class={`rounded-full px-2.5 py-0.5 font-bold ${getQuizTagClass(props.yearName!, "year")}`}>
               <bdi dir="auto">{props.yearName}</bdi>
             </span>
           </Show>
 
           <Show when={props.seasonName}>
-            <span class="bg-chip-light text-ink-soft-light dark:bg-chip-dark dark:text-ink-soft-dark rounded-full px-2.5 py-0.5 font-semibold">
+            <span class={`rounded-full px-2.5 py-0.5 font-semibold ${getQuizTagClass(props.seasonName!, "season")}`}>
               <bdi dir="auto">{props.seasonName}</bdi>
             </span>
           </Show>
