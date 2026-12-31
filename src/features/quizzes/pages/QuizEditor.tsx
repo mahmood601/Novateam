@@ -304,7 +304,7 @@ export default function QuizEditor() {
   return (
     <Show when={!isInFavorite()}>
       <div
-        class="bg-base-light dark:bg-base-dark min-h-screen px-4 pt-20 pb-12"
+        class="bg-base-light dark:bg-base-dark min-h-screen px-2.5 pt-20 pb-12 sm:px-4"
         dir="rtl"
       >
         <div class="mx-auto flex max-w-4xl flex-col gap-4">
@@ -383,7 +383,7 @@ export default function QuizEditor() {
 
           {/* لوحة إضافة سؤال جديد (ذكي / يدوي) */}
           <Show when={mainTab() === "questions" && showAdd()}>
-            <section class="bg-surface-light dark:bg-surface-dark border-line-light dark:border-line-dark rounded-3xl border p-5 shadow-sm sm:p-6">
+            <section class="bg-surface-light dark:bg-surface-dark border-line-light dark:border-line-dark rounded-3xl border p-3 shadow-sm sm:p-6">
               <div class="mb-5 flex flex-wrap items-center justify-between gap-3">
                 <h2 class="text-ink-light dark:text-ink-dark text-sm font-black">
                   إضافة أسئلة جديدة
