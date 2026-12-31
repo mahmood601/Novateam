@@ -48,18 +48,24 @@ function readInitialYear(userYear?: string | null): string {
   return "second";
 }
 
-function SubjectIcon(props: { id: string }) {
-  const [broken, setBroken] = createSignal(false);
+function SubjectIcon(props: { id: string; name: string }) {
+  const [brokenFor, setBrokenFor] = createSignal<string | null>(null);
+  const broken = () => brokenFor() === props.id;
 
   return (
-    <Show when={!broken()}>
-      <img
-        src={`/subjectsIcons/${props.id}.webp`}
-        alt=""
-        class="size-10 shrink-0 rounded-xl object-cover shadow-sm"
-        onError={() => setBroken(true)}
-      />
-    </Show>
+    <span class="bg-main flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-xl text-sm font-black text-white shadow-sm">
+      <Show
+        when={!broken()}
+        fallback={<span>{props.name.trim().charAt(0) || "؟"}</span>}
+      >
+        <img
+          src={`/subjectsIcons/${props.id}.webp`}
+          alt=""
+          class="size-full object-cover"
+          onError={() => setBrokenFor(props.id)}
+        />
+      </Show>
+    </span>
   );
 }
 
@@ -283,7 +289,7 @@ export default function Dashboard() {
                             href={`/dashboard/${sub.id}`}
                             class="group border-line-light bg-base-light dark:border-line-dark dark:bg-base-dark hover:border-main/50 hover:bg-main/5 dark:hover:bg-main/10 flex items-center gap-3 rounded-2xl border p-3 text-right transition-all hover:shadow-sm active:scale-[0.99]"
                           >
-                            <SubjectIcon id={sub.id} />
+                            <SubjectIcon id={sub.id} name={sub.name} />
                             <div class="min-w-0 flex-1">
                               <p class="text-ink-light dark:text-ink-dark truncate text-sm font-bold">
                                 {sub.name}

@@ -18,18 +18,24 @@ import {
 import { useUser } from "../../shared/context/user";
 import { getSubject } from "../services/manage";
 
-function SubjectIcon(props: { id: string }) {
-  const [broken, setBroken] = createSignal(false);
+function SubjectIcon(props: { id: string; name: string }) {
+  const [brokenFor, setBrokenFor] = createSignal<string | null>(null);
+  const broken = () => brokenFor() === props.id;
 
   return (
-    <Show when={!broken()}>
-      <img
-        src={`/subjectsIcons/${props.id}.webp`}
-        alt=""
-        class="size-10 shrink-0 rounded-xl object-cover shadow-sm"
-        onError={() => setBroken(true)}
-      />
-    </Show>
+    <span class="bg-main flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-xl text-sm font-black text-white shadow-sm">
+      <Show
+        when={!broken()}
+        fallback={<span>{props.name.trim().charAt(0) || "؟"}</span>}
+      >
+        <img
+          src={`/subjectsIcons/${props.id}.webp`}
+          alt=""
+          class="size-full object-cover"
+          onError={() => setBrokenFor(props.id)}
+        />
+      </Show>
+    </span>
   );
 }
 
@@ -100,7 +106,7 @@ export default function SubjectHub() {
               <ArrowRight class="size-4" />
             </a>
 
-            <SubjectIcon id={subjectId()} />
+            <SubjectIcon id={subjectId()} name={subject()?.name ?? subjectId()} />
 
             <div class="min-w-0 flex-1">
               <p class="text-ink-muted-light dark:text-ink-muted-dark text-[10px] font-bold">

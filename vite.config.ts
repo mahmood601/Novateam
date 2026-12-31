@@ -105,12 +105,43 @@ const pwaOptions: Partial<VitePWAOptions> = {
         },
       },
       {
+        // Subject icons change periodically — serve instantly from cache and
+        // refresh in the background so updates appear without renaming files.
+        urlPattern: ({ url }) => url.pathname.startsWith("/subjectsIcons/"),
+        handler: "StaleWhileRevalidate",
+        options: {
+          cacheName: "subjects-icons-v1",
+          expiration: { maxEntries: 100, maxAgeSeconds: 7 * 24 * 60 * 60 },
+          cacheableResponse: { statuses: [200] },
+          plugins: [
+            {
+              cacheWillUpdate: async ({ response }) => {
+                if (!response || response.status !== 200) return null;
+                const type = response.headers.get("content-type") || "";
+                return type.startsWith("image/") ? response : null;
+              },
+            },
+          ],
+        },
+      },
+      {
         urlPattern: ({ request }) => request.destination === "image",
         handler: "CacheFirst",
         options: {
-          cacheName: "images",
+          cacheName: "images-v2",
           expiration: { maxEntries: 600, maxAgeSeconds: 60 * 24 * 60 * 60 },
           cacheableResponse: { statuses: [0, 200] },
+          plugins: [
+            {
+              cacheWillUpdate: async ({ response }) => {
+                if (!response) return null;
+                if (response.type === "opaque") return response;
+                if (response.status !== 200) return null;
+                const type = response.headers.get("content-type") || "";
+                return type.startsWith("image/") ? response : null;
+              },
+            },
+          ],
         },
       },
       {
