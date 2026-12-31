@@ -60,8 +60,8 @@ const TYPE_META: Record<
     label: "السنوات الامتحانية",
     short: "السنوات",
     addLabel: "إضافة سنة امتحانية",
-    namePlaceholder: "مثال: دورة 2025",
-    valuePlaceholder: "2025",
+    namePlaceholder: "2024-2025",
+    valuePlaceholder: "1",
     icon: CalendarDays,
   },
 };
@@ -78,8 +78,7 @@ function sortByValue(list: SectionRow[]): SectionRow[] {
   });
 }
 
-function nextSuggestedValue(list: SectionRow[], type: SectionType): string {
-  if (type === "year") return String(new Date().getFullYear());
+function nextSuggestedValue(list: SectionRow[]): string {
   const nums = list
     .map((s) => Number(s.value))
     .filter((n) => Number.isFinite(n) && n >= 0);
@@ -124,7 +123,7 @@ export default function ManageSections() {
     setEditingId(null);
     setForm({
       type,
-      value: nextSuggestedValue(existing, type),
+      value: nextSuggestedValue(existing),
       name: "",
     });
   };
