@@ -266,7 +266,7 @@
 .toc .description {
   font-size: 11pt;
   margin-bottom: 10pt;
-  font-family: "OoredooArabic-Heavy", "Rubik","Inter";
+  font-family: "OoredooArabic-Heavy", "Rubik", "Inter";
   text-align: right;
 }
 
@@ -276,25 +276,15 @@
   width: 100%;
   table-layout: fixed;
   color: #000 !important;
-
-  th {
-    background: #ec008c !important;
-    color: white !important;
-  }
 }
 
-/* ============================================
-   أضف هذا لملف public/print/paged-print.css الموجود عندك (ما قدرت
-   أوصله من الملفات المرفوعة، فقط src/ كانت موجودة بالـzip).
-   ============================================ */
+/* مُفكَّك بدون CSS nesting لضمان التوافق الكامل مع محلّل Paged.js */
+.toc table th {
+  background: #ec008c !important;
+  color: white !important;
+}
 
-/* رقم الصفحة بجدول المحتويات — Paged.js يدعم target-counter() أصلاً،
-   وهو الآلية القياسية (CSS Generated Content for Paged Media) لجلب
-   رقم صفحة عنصر معيّن بالاعتماد على الـid يلي بالـhref، بدل ما نحسبه
-   يدوياً بجافاسكربت.
-   ⚠️ مهم: attr(href url) هو الشكل الصحيح حسب سبك CSS، لكن الـparser
-   الخاص بـPaged.js نفسه بيتوقع attr(href) بدون كلمة url (هيك بالضبط
-   موثّق بمثالهم الرسمي). استخدام url هون هو سبب عدم ظهور الأرقام. */
+/* رقم الصفحة بجدول المحتويات — Paged.js يدعم target-counter() عبر attr(href) بدون كلمة url */
 .toc-page-num::after {
   content: target-counter(attr(href), page);
 }
@@ -310,13 +300,7 @@
   font-family: "OoredooArabic-Heavy", sans-serif;
 }
 
-.toc .toc-page {
-  width: 3em;
-  text-align: center;
-}
-
-/* صندوق الوصف القابل للتحرير فوق الفهرس — placeholder فقط لما يكون
-   فاضي (contenteditable ما بيدعم attribute placeholder متل input) */
+/* صندوق الوصف القابل للتحرير فوق الفهرس */
 .toc .description {
   min-height: 2em;
 }
@@ -324,6 +308,7 @@
   content: attr(data-placeholder);
   opacity: 0.4;
 }
+
 /* تمييز بصري بسيط وقت التحرير بالمعاينة (screen بس، مو وقت الطباعة) */
 @media screen {
   .toc .description {
@@ -348,10 +333,11 @@
   padding: 5pt;
   color: #000 !important;
   text-align: center;
+}
 
-  a {
-    text-decoration: none !important;
-  }
+.toc th a,
+.toc td a {
+  text-decoration: none !important;
 }
 
 /* ---------- Running Header & Footer ---------- */
@@ -382,10 +368,10 @@
   border-radius: 5pt;
   color: white;
   display: flex;
+}
 
-  .resize-cursor {
-    cursor: col-resize;
-  }
+.running-header .title-bar .resize-cursor {
+  cursor: col-resize;
 }
 
 .running-footer {
@@ -466,7 +452,6 @@
   align-items: center;
 }
 
-
 /* NOTE: Shared content tokens, headings, tables, admonitions, shapes,
    and RTL/LTR rules now live in src/styles/lecture-shared.css (bundled
    once by Vite) to avoid loading them twice. */
@@ -474,9 +459,6 @@
 /* =========================================================
    Print performance optimizations (applied during print / PDF
    export only — screen preview remains completely unchanged).
-   Eliminates heavy rasterization layers (mask-image, box-shadow,
-   repeated linear-gradients, and overlay pseudo-elements) that
-   slow down window.print() on mobile browsers.
    ========================================================= */
 @media print {
   /* ألوان صلبة بدلاً من عشرات التدرجات اللونية المتكررة في كل صفحة */
@@ -485,6 +467,7 @@
   .pagedjs_left_page .header-flex-content .title-bar,
   .pagedjs_left_page .footer-flex-content .info-bar {
     background: #b8106e !important;
+    color: #fff !important;
   }
 
   .nova-chips > ul > li,
@@ -504,7 +487,6 @@
     box-shadow: none !important;
   }
 
-
   /* إخفاء وصف الفهرس فقط أثناء الطباعة الفعلية (وليس داخل معاينة Paged.js) */
   body.is-printing .toc .description:empty,
   body.is-printing .toc .description:empty::before {
@@ -513,6 +495,4 @@
     min-height: 0 !important;
     margin: 0 !important;
   }
-
-
 }

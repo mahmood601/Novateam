@@ -20,13 +20,21 @@ export interface Meta {
 
 export interface Settings {
   tpl: { cover: string; header: string; toc: string };
-  color: string;
+  cardStyle: "modern" | "classic"; // عصري موفّر للحبر أو كلاسيكي جدول متصل
+  color: string;                   // اللون العام (يُستخدم للغلاف والترويسة أو للكل)
+  colorMode: "all" | "perSection"; // تلوين الكل بلون واحد أو كل قسم بلون
+  autoCycleColors: boolean;        // توزيع ألوان نوفا تلقائياً على الأقسام
+  groupColors: Record<string, string>; // لون مخصص لكل قسم (مفتاحه اسم المجموعة g)
   fs: number;
   lh: number;
+  cols: "auto" | 1;          // تلقائي (عمودان للقصيرة) أو عمود واحد
   np: boolean;               // كل مجموعة تبدأ بصفحة جديدة
   eco: boolean;              // وضع أبيض وأسود موفّر للحبر
   hl: boolean;               // إظهار الحل داخل البطاقات
+  exp: boolean;              // إظهار الشرح/التعليل إن وُجد
   tag: boolean;              // إظهار وسم التصنيف الآخر
+  yearOrder: "desc" | "asc"; // ترتيب الدورات: الأحدث أولاً أو الأقدم أولاً
+  qOrder: "grouped" | "original"; // تجميع MCQ ثم صح/خطأ أو الترتيب الأصلي
   key: "bottom" | "flip" | "end" | "none";
 }
 
