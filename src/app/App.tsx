@@ -29,25 +29,18 @@ function scheduleIdle(task: () => void, fallbackMs = 1500): () => void {
 }
 
 export default function App() {
-  const [theme, setTheme] = createSignal<"light" | "dark">(
-    localStorage.getItem("theme") || ("light" as any),
-  );
-  flush();
-
-  const handleVisibilityChange = () => {
-    if (
-      document.visibilityState === "visible" &&
-      "serviceWorker" in navigator
-    ) {
-      navigator.serviceWorker.getRegistrations().then((registrations) => {
-        for (const registration of registrations) {
-          if (registration.waiting) {
-            console.log("New version available, refreshing...");
-          }
-        }
-      });
+  const readInitialTheme = (): "light" | "dark" => {
+    try {
+      const saved = localStorage.getItem("theme");
+      if (saved === "dark" || saved === "light") return saved;
+    } catch {
+      // Ignore storage errors in strict privacy modes / WebViews.
     }
+    return document.documentElement.classList.contains("dark") ? "dark" : "light";
   };
+
+  const [theme, setTheme] = createSignal<"light" | "dark">(readInitialTheme());
+  flush();
 
   onSettled(() => {
     initTelegramMiniApp(); // يهيّئ Telegram Mini App عند التشغيل داخل تلجرام فقط
@@ -63,11 +56,18 @@ export default function App() {
       void navigator.storage?.persist?.().catch(() => {});
     }, 2000);
 
-    document.addEventListener("visibilitychange", handleVisibilityChange);
+    const syncToasterTheme = () => {
+      setTheme(document.documentElement.classList.contains("dark") ? "dark" : "light");
+    };
+    const themeObserver = new MutationObserver(syncToasterTheme);
+    themeObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["class"],
+    });
 
     return () => {
       cancelIdle();
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      themeObserver.disconnect();
     };
   });
 

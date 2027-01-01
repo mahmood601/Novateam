@@ -10,6 +10,8 @@ const CHUNK_ERROR_PATTERNS = [
   "unable to preload css",
   "loading chunk",
   "chunkloaderror",
+  "mime type",
+  "expected a javascript",
 ];
 
 /**
@@ -56,8 +58,62 @@ export function reloadOnceForChunkError(): boolean {
     return false;
   }
 
-  window.location.reload();
+  void activateUpdateAndReload();
   return true;
+}
+
+/**
+ * يفعّل أي Service Worker منتظِر (نسخة جديدة جاهزة) ثم يعيد تحميل الصفحة
+ * حتى لا يعود المتصفح لتحميل index.html قديم يطلب ملفات حُذفت بعد النشر.
+ */
+export async function activateUpdateAndReload(): Promise<void> {
+  if (typeof window === "undefined") return;
+
+  try {
+    if ("serviceWorker" in navigator) {
+      const reg = await navigator.serviceWorker.getRegistration();
+      if (reg) {
+        // اطلب فحص تحديث سريع إن لم يكن هناك SW منتظر بالفعل
+        if (!reg.waiting && !reg.installing) {
+          await reg.update().catch(() => {});
+        }
+        // إذا كان هناك SW قيد التنزيل، انتظره حتى يصبح جاهزاً (بحد أقصى 4 ثوانٍ)
+        if (!reg.waiting && reg.installing) {
+          const installing = reg.installing;
+          await new Promise<void>((resolve) => {
+            const timeout = window.setTimeout(resolve, 4000);
+            const onState = () => {
+              if (installing.state === "installed" || installing.state === "redundant") {
+                installing.removeEventListener("statechange", onState);
+                window.clearTimeout(timeout);
+                resolve();
+              }
+            };
+            installing.addEventListener("statechange", onState);
+          });
+        }
+        if (reg.waiting) {
+          await new Promise<void>((resolve) => {
+            let done = false;
+            const finish = () => {
+              if (done) return;
+              done = true;
+              resolve();
+            };
+            navigator.serviceWorker.addEventListener("controllerchange", finish, {
+              once: true,
+            });
+            window.setTimeout(finish, 2000);
+            reg.waiting!.postMessage({ type: "SKIP_WAITING" });
+          });
+        }
+      }
+    }
+  } catch {
+    // في حال فشل التفاعل مع SW ننتقل مباشرة لإعادة التحميل
+  }
+
+  window.location.reload();
 }
 
 export interface LazyWithRetryOptions {

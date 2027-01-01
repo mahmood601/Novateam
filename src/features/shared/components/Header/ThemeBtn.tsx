@@ -16,14 +16,24 @@ declare module "@solidjs/web" {
 }
 
 const ThemeBtn = () => {
-  const [theme, setTheme] = createSignal(
-    localStorage.getItem("theme") || "light",
-  );
+  const readTheme = () => {
+    try {
+      return localStorage.getItem("theme") || "light";
+    } catch {
+      return document.documentElement.classList.contains("dark") ? "dark" : "light";
+    }
+  };
+
+  const [theme, setTheme] = createSignal(readTheme());
   const isDark = () => theme() === "dark";
 
   const applyMode = (next: "light" | "dark") => {
     document.documentElement.classList.toggle("dark", next === "dark");
-    localStorage.setItem("theme", next);
+    try {
+      localStorage.setItem("theme", next);
+    } catch {
+      // Ignore storage errors in strict privacy modes / WebViews.
+    }
     setTheme(next);
     syncTelegramTheme(next);
     flush();

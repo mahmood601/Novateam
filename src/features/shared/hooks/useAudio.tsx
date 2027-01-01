@@ -10,12 +10,23 @@ const wrongAudio = new Audio(wrong);
 successAudio.preload = "auto";
 wrongAudio.preload = "auto";
 
-const saved = localStorage.getItem("audioEnabled");
-const [audioEnabled, setAudioRaw] = createSignal<boolean>(saved !== "false");
+const readAudioPreference = (): boolean => {
+  try {
+    return localStorage.getItem("audioEnabled") !== "false";
+  } catch {
+    return true;
+  }
+};
+
+const [audioEnabled, setAudioRaw] = createSignal<boolean>(readAudioPreference());
 
 function setAudio(val: boolean) {
   setAudioRaw(val);
-  localStorage.setItem("audioEnabled", String(val));
+  try {
+    localStorage.setItem("audioEnabled", String(val));
+  } catch {
+    // Ignore storage errors in strict privacy modes / WebViews.
+  }
 }
 
 export function useAudio() {

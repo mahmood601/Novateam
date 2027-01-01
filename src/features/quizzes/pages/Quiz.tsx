@@ -699,7 +699,10 @@ export default function Quiz() {
                       </span>
                     }
                   >
-                    <span class="rounded-full bg-chip-light px-2.5 py-0.5 text-ink-light dark:bg-chip-dark dark:text-ink-dark">
+                    <span
+                      dir="ltr"
+                      class="rounded-full bg-chip-light px-2.5 py-0.5 text-ink-light dark:bg-chip-dark dark:text-ink-dark"
+                    >
                       {activeIndex() + 1} / {orderedQs().length}
                     </span>
                   </Show>

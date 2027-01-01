@@ -8,11 +8,19 @@ const availableThemes = ["Ola", "Nizar", "Belal", "Rama", "Maram"] as const;
 type ThemeT = (typeof availableThemes)[number] | "custom";
 
 export function useTheme() {
+  const safeGet = (key: string): string | null => {
+    try {
+      return localStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  };
+
   const [customColor, setCustomColor] = createSignal<string | null>(
-    localStorage.getItem(CUSTOM_COLOR_KEY),
+    safeGet(CUSTOM_COLOR_KEY),
   );
   const [theme, setTheme] = createSignal<ThemeT>(
-    (localStorage.getItem(THEME_KEY) as ThemeT) || "Ola",
+    (safeGet(THEME_KEY) as ThemeT) || "Ola",
   );
 
   // لون كل ثيم يطابق theme.css
@@ -36,7 +44,11 @@ export function useTheme() {
         ?.setAttribute("content", color);
     }
 
-    localStorage.setItem(THEME_KEY, newTheme);
+    try {
+      localStorage.setItem(THEME_KEY, newTheme);
+    } catch {
+      // Ignore storage errors in strict privacy modes / WebViews.
+    }
   }
 
   createEffect(

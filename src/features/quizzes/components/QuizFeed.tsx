@@ -192,6 +192,11 @@ function FeedAxis(props: QuizFeedProps & { axis: QuizDisplayMode }) {
     const len = props.questions.length;
     if (!container || len === 0) return;
 
+    if (container.scrollTop <= 2) {
+      reportIndex(0);
+      return;
+    }
+
     const targetY = container.scrollTop + container.clientHeight * 0.25;
     let lo = 0;
     let hi = len - 1;
@@ -376,7 +381,7 @@ function FeedAxis(props: QuizFeedProps & { axis: QuizDisplayMode }) {
           "relative flex h-full w-full overscroll-contain": true,
           "flex-row snap-x snap-mandatory overflow-x-auto overflow-y-hidden":
             isHorizontal(),
-          "flex-col snap-y snap-proximity overflow-x-hidden overflow-y-auto":
+          "flex-col overflow-x-hidden overflow-y-auto":
             !isHorizontal(),
         }}
       >
@@ -402,9 +407,9 @@ function FeedAxis(props: QuizFeedProps & { axis: QuizDisplayMode }) {
                     : undefined
                 }
                 class={{
-                  "w-full flex-shrink-0 snap-start pt-2 pb-10": true,
-                  "min-h-fit": !isHorizontal(),
-                  "h-full snap-always overflow-y-auto overscroll-y-contain px-0.5":
+                  "w-full flex-shrink-0 pt-2": true,
+                  "min-h-fit pb-3": !isHorizontal(),
+                  "h-full snap-start snap-always overflow-y-auto overscroll-y-contain px-0.5 pb-10":
                     isHorizontal(),
                 }}
               >

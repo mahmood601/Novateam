@@ -8,7 +8,7 @@
 import { Errored } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { supabase } from "../services/supabase";
-import { isChunkLoadError } from "../lib/lazyWithRetry";
+import { activateUpdateAndReload, isChunkLoadError } from "../lib/lazyWithRetry";
 import CopyDiagnosticsButton from "./CopyDiagnosticsButton";
 
 // ─── إرسال التقرير إلى Telegram عبر Supabase Edge Function ──────────────────
@@ -43,10 +43,26 @@ function ErrorFallback(props: {
 
   const handleRetry = () => {
     if (isChunkError()) {
-      window.location.reload();
+      void activateUpdateAndReload();
       return;
     }
     props.reset();
+  };
+
+  const handleClearCacheAndReload = async () => {
+    try {
+      if ("caches" in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((key) => caches.delete(key)));
+      }
+      if ("serviceWorker" in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((r) => r.unregister()));
+      }
+    } catch {
+      // تجاهل الأخطاء وانتقل لإعادة التحميل
+    }
+    window.location.href = "/";
   };
 
   const handleReport = async () => {
@@ -116,6 +132,13 @@ function ErrorFallback(props: {
             label="نسخ تفاصيل الخطأ والجهاز"
             errorInfo={{ message: props.error?.message ?? String(props.error), stack: props.error?.stack }}
           />
+
+          <button
+            onClick={() => void handleClearCacheAndReload()}
+            class="w-full rounded-xl border border-amber-300/60 bg-amber-50/70 px-4 py-2 text-xs font-semibold text-amber-800 transition hover:bg-amber-100/70 dark:border-amber-700/50 dark:bg-amber-950/30 dark:text-amber-300 dark:hover:bg-amber-950/50"
+          >
+            🧹 مسح الكاش المؤقت وإعادة التشغيل
+          </button>
 
           <button
             onClick={() => (window.location.href = "/")}

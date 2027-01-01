@@ -77,9 +77,24 @@ const pwaOptions: Partial<VitePWAOptions> = {
           /\.(js|css)$/.test(url.pathname),
         handler: "CacheFirst",
         options: {
-          cacheName: "lazy-chunks",
+          cacheName: "lazy-chunks-v2",
           expiration: { maxEntries: 80, maxAgeSeconds: 60 * 24 * 60 * 60 },
           cacheableResponse: { statuses: [0, 200] },
+          plugins: [
+            {
+              cacheWillUpdate: async ({ request, response }) => {
+                if (!response || response.status !== 200) return null;
+                const type = (response.headers.get("content-type") || "").toLowerCase();
+                const pathname = new URL(request.url).pathname;
+                if (pathname.endsWith(".css")) {
+                  return type.includes("css") ? response : null;
+                }
+                return type.includes("javascript") || type.includes("ecmascript")
+                  ? response
+                  : null;
+              },
+            },
+          ],
         },
       },
       {
@@ -155,8 +170,16 @@ const pwaOptions: Partial<VitePWAOptions> = {
         },
       },
     ],
-    // Any navigation (refresh/deep link) offline → serve the cached app shell.
+    cleanupOutdatedCaches: true,
+    // Any navigation (refresh/deep link) offline → serve the cached app shell,
+    // except static build assets, SW scripts, and manifest.
     navigateFallback: "index.html",
+    navigateFallbackDenylist: [
+      /^\/assets\//,
+      /^\/sw\.js$/,
+      /^\/workbox-/,
+      /^\/manifest\.webmanifest$/,
+    ],
   },
   manifest: {
     name: "Nova App",
