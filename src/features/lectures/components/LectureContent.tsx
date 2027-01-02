@@ -24,6 +24,133 @@ import LectureNotes from "./LectureNotes";
 import { sanitizeHtml } from "@/features/shared/lib/sanitizeHtml";
 import type { CachedLectureContent } from "../types/cached-lecture";
 
+type SummaryMode = "full" | "compact" | "balanced";
+type SummaryStats = { kept: number; total: number; nonHeadingKept: number };
+
+const EMPHASIS_SELECTOR =
+  'mark, strong, b, span[style*="background"], span[style*="background-color"], span[data-color]';
+
+function getHeadingLevel(el: Element): number {
+  const m = el.tagName.match(/^H([1-6])$/i);
+  return m ? Number(m[1]) : 0;
+}
+
+function isAlwaysCompactBlock(el: Element): boolean {
+  if (el.tagName === "TABLE" || el.tagName === "BLOCKQUOTE") return true;
+  if (el.classList.contains("tableWrapper")) return true;
+  if (
+    el.classList.contains("nova-summary") ||
+    el.classList.contains("nova-note") ||
+    el.classList.contains("nova-compare")
+  ) {
+    return true;
+  }
+  if (el.tagName !== "P" && el.querySelector("table")) return true;
+  return false;
+}
+
+function isBalancedExtraBlock(el: Element): boolean {
+  if (
+    el.classList.contains("nova-cards") ||
+    el.classList.contains("nova-box") ||
+    el.classList.contains("nova-steps") ||
+    el.classList.contains("nova-chips") ||
+    el.classList.contains("nova-diagram") ||
+    el.getAttribute("data-type") === "diagram" ||
+    el.getAttribute("data-type") === "mermaid"
+  ) {
+    return true;
+  }
+  if (el.tagName === "P" && el.querySelector(EMPHASIS_SELECTOR)) return true;
+  return false;
+}
+
+function applyAutoSummary(rootEl: HTMLElement, mode: SummaryMode): SummaryStats {
+  const contentRoot =
+    (rootEl.querySelector(":scope > .nova-tiptap-content") as HTMLElement | null) ??
+    rootEl;
+  const children = Array.from(contentRoot.children);
+
+  // Clear previous summary annotations
+  for (const prev of contentRoot.querySelectorAll("[data-summary-state]")) {
+    prev.removeAttribute("data-summary-state");
+  }
+  for (const prev of contentRoot.querySelectorAll("[data-summary-li]")) {
+    prev.removeAttribute("data-summary-li");
+  }
+
+  if (mode === "full") {
+    rootEl.removeAttribute("data-summary-mode");
+    return { kept: children.length, total: children.length, nonHeadingKept: children.length };
+  }
+
+  rootEl.setAttribute("data-summary-mode", mode);
+
+  const keepFlags = new Array<boolean>(children.length).fill(false);
+  const headingLevels = children.map(getHeadingLevel);
+  let nonHeadingKept = 0;
+
+  children.forEach((child, idx) => {
+    const level = headingLevels[idx];
+    if (level > 0) return;
+
+    let keep = isAlwaysCompactBlock(child);
+
+    if (!keep && mode === "balanced") {
+      if (child.tagName === "UL" || child.tagName === "OL") {
+        const items = Array.from(child.children).filter((c) => c.tagName === "LI");
+        let keptAnyLi = false;
+        for (const li of items) {
+          if (li.querySelector(EMPHASIS_SELECTOR)) {
+            li.setAttribute("data-summary-li", "keep");
+            keptAnyLi = true;
+          } else {
+            li.setAttribute("data-summary-li", "hide");
+          }
+        }
+        keep = keptAnyLi;
+      } else {
+        keep = isBalancedExtraBlock(child);
+      }
+    }
+
+    keepFlags[idx] = keep;
+    if (keep) nonHeadingKept += 1;
+  });
+
+  // Reverse pass: keep headings only when they have at least one kept block beneath them (always keep H1)
+  for (let i = 0; i < children.length; i++) {
+    const level = headingLevels[i];
+    if (level === 0) continue;
+    if (level === 1) {
+      keepFlags[i] = true;
+      continue;
+    }
+    let hasKeptDescendant = false;
+    for (let j = i + 1; j < children.length; j++) {
+      const nextLevel = headingLevels[j];
+      if (nextLevel > 0 && nextLevel <= level) break;
+      if (nextLevel === 0 && keepFlags[j]) {
+        hasKeptDescendant = true;
+        break;
+      }
+    }
+    keepFlags[i] = hasKeptDescendant;
+  }
+
+  let kept = 0;
+  children.forEach((child, idx) => {
+    if (keepFlags[idx]) {
+      child.setAttribute("data-summary-state", "keep");
+      kept += 1;
+    } else {
+      child.setAttribute("data-summary-state", "hide");
+    }
+  });
+
+  return { kept, total: children.length, nonHeadingKept };
+}
+
 interface Props {
   subjectId: string;
   seasonId: number;
@@ -65,6 +192,12 @@ export default function LectureContent(props: Props) {
   >();
   // يزيد كل ما أُعيد حقن الـHTML، ليعرف مكوّن الملاحظات أنه لازم يعيد قراءة الفقرات.
   const [renderTick, setRenderTick] = createSignal(0);
+  const [summaryMode, setSummaryMode] = createSignal<SummaryMode>("full");
+  const [summaryStats, setSummaryStats] = createSignal<SummaryStats>({
+    kept: 0,
+    total: 0,
+    nonHeadingKept: 0,
+  });
 
   // المصدر التفاعلي: [subjectId, seasonId] — أي تغيير فيهم (تبديل محاضرة
   // من الـSidebar بدون remount كامل للصفحة) بيعيد الجلب تلقائياً.
@@ -183,6 +316,19 @@ export default function LectureContent(props: Props) {
   createEffect(
     () => ({
       el: containerEl(),
+      mode: summaryMode(),
+      tick: renderTick(),
+    }),
+    ({ el, mode }) => {
+      if (!el) return;
+      const stats = applyAutoSummary(el, mode);
+      setSummaryStats(stats);
+    },
+  );
+
+  createEffect(
+    () => ({
+      el: containerEl(),
       query: props.highlightQuery,
       tick: renderTick(),
     }),
@@ -234,6 +380,49 @@ export default function LectureContent(props: Props) {
                   إعادة المحاولة
                 </button>
               </div>
+            </Show>
+            <Show when={html() && !building() && !buildError()}>
+              <div class="lecture-summary-bar" role="group" aria-label="وضع عرض المحاضرة">
+                <div class="lecture-summary-bar__modes">
+                  <button
+                    type="button"
+                    class={`lecture-summary-bar__btn ${summaryMode() === "full" ? "is-active" : ""}`}
+                    aria-pressed={summaryMode() === "full"}
+                    onClick={() => setSummaryMode("full")}
+                  >
+                    الشرح الكامل
+                  </button>
+                  <button
+                    type="button"
+                    class={`lecture-summary-bar__btn ${summaryMode() === "balanced" ? "is-active" : ""}`}
+                    aria-pressed={summaryMode() === "balanced"}
+                    onClick={() => setSummaryMode("balanced")}
+                  >
+                    ملخص متوازن
+                  </button>
+                  <button
+                    type="button"
+                    class={`lecture-summary-bar__btn ${summaryMode() === "compact" ? "is-active" : ""}`}
+                    aria-pressed={summaryMode() === "compact"}
+                    onClick={() => setSummaryMode("compact")}
+                  >
+                    ملخص مضغوط
+                  </button>
+                </div>
+                <Show when={summaryMode() !== "full" && summaryStats().total > 0}>
+                  <span class="lecture-summary-bar__meta">
+                    يعرض {summaryStats().kept} من {summaryStats().total} عنصر
+                  </span>
+                </Show>
+              </div>
+              <Show when={summaryMode() !== "full" && summaryStats().total > 0 && summaryStats().nonHeadingKept === 0}>
+                <div class="lecture-summary-empty">
+                  لم يُعثر على عناصر مطابقة لهذا المستوى في هذه المحاضرة.
+                  <Show when={summaryMode() === "compact"}>
+                    {" "}جرّب «ملخص متوازن» أو «الشرح الكامل».
+                  </Show>
+                </div>
+              </Show>
             </Show>
             <LectureRender
               html=""

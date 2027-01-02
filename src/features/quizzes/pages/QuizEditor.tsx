@@ -23,6 +23,8 @@ import {
   ChevronLeft,
   ChevronRight,
   ClipboardList,
+  Copy,
+  FileJson,
   FileText,
   FilterX,
   Inbox,
@@ -92,14 +94,41 @@ export default function QuizEditor() {
   const getQueryParam = (key: string) =>
     new URLSearchParams(location.search).get(key);
 
-  const filterSeasonId = () => {
-    const value = getQueryParam("season");
-    return value ? Number(value) : null;
+  const parseIdList = (raw: string | null): number[] => {
+    if (!raw) return [];
+    return Array.from(
+      new Set(
+        raw
+          .split(",")
+          .map((part) => Number(part.trim()))
+          .filter((n) => Number.isFinite(n) && n > 0),
+      ),
+    );
   };
 
-  const filterYearId = () => {
-    const value = getQueryParam("year");
-    return value ? Number(value) : null;
+  const filterSeasonIds = () => parseIdList(getQueryParam("season"));
+  const filterYearIds = () => parseIdList(getQueryParam("year"));
+
+  const toggleSeasonFilter = (id: number) => {
+    const current = filterSeasonIds();
+    const next = current.includes(id)
+      ? current.filter((x) => x !== id)
+      : [...current, id];
+    setPage(0);
+    setSearchParams({
+      season: next.length ? next.join(",") : undefined,
+    });
+  };
+
+  const toggleYearFilter = (id: number) => {
+    const current = filterYearIds();
+    const next = current.includes(id)
+      ? current.filter((x) => x !== id)
+      : [...current, id];
+    setPage(0);
+    setSearchParams({
+      year: next.length ? next.join(",") : undefined,
+    });
   };
 
   const filterStatus = () => getQueryParam("status") ?? "";
@@ -120,11 +149,12 @@ export default function QuizEditor() {
     new Set<string>(),
   );
   const [selectionMode, setSelectionMode] = createSignal(false);
+  const [exporting, setExporting] = createSignal(false);
 
   const activeFilterCount = createMemo(
     () =>
-      (filterSeasonId() ? 1 : 0) +
-      (filterYearId() ? 1 : 0) +
+      filterSeasonIds().length +
+      filterYearIds().length +
       (filterStatus() ? 1 : 0) +
       (searchQuery().trim() ? 1 : 0),
   );
@@ -207,10 +237,10 @@ export default function QuizEditor() {
   );
 
   const data = createMemo(async () => {
-    const { p, seasonId, yearId, status, qText } = {
+    const { p, seasonIds, yearIds, status, qText } = {
       p: page(),
-      seasonId: filterSeasonId(),
-      yearId: filterYearId(),
+      seasonIds: filterSeasonIds(),
+      yearIds: filterYearIds(),
       status: filterStatus(),
       qText: searchQuery().trim(),
     };
@@ -223,8 +253,8 @@ export default function QuizEditor() {
       )
       .eq("subject_id", subjectId());
 
-    if (seasonId) query = query.eq("season_id", seasonId);
-    if (yearId) query = query.eq("year_id", yearId);
+    if (seasonIds.length > 0) query = query.in("season_id", seasonIds);
+    if (yearIds.length > 0) query = query.in("year_id", yearIds);
     if (status) query = query.eq("status", status);
     if (qText) query = query.ilike("question", `%${qText}%`);
 
@@ -286,6 +316,168 @@ export default function QuizEditor() {
   });
 
   const totalPages = () => Math.ceil((data()?.total ?? 0) / PAGE_SIZE);
+
+  const downloadExportFile = (filename: string, content: string, mime: string) => {
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  const buildSafeFilename = (ext: string) => {
+    const base = (subject()?.name || "questions")
+      .trim()
+      .replace(/[\\/:*?"<>|]+/g, "-")
+      .slice(0, 60);
+    const date = new Date().toISOString().slice(0, 10);
+    return `${base}-${date}.${ext}`;
+  };
+
+  const fetchAllFilteredForExport = async () => {
+    const seasonIds = filterSeasonIds();
+    const yearIds = filterYearIds();
+    const status = filterStatus();
+    const qText = searchQuery().trim();
+
+    let query = supabase
+      .from("questions")
+      .select(
+        `id, question, options, correct_index, explanation, status, season_id, year_id, passage_id,
+         season:sections!season_id(id,name,value),
+         year:sections!year_id(id,name,value)`,
+      )
+      .eq("subject_id", subjectId())
+      .order("created_at", { ascending: true })
+      .limit(5000);
+
+    if (seasonIds.length > 0) query = query.in("season_id", seasonIds);
+    if (yearIds.length > 0) query = query.in("year_id", yearIds);
+    if (status) query = query.eq("status", status);
+    if (qText) query = query.ilike("question", `%${qText}%`);
+
+    const { data: rows, error } = await query;
+    if (error) throw error;
+    const list = (rows ?? []) as any[];
+
+    const passageIds = [...new Set(list.map((r) => r.passage_id).filter(Boolean))] as string[];
+    const passagesMap = new Map<string, string>();
+    if (passageIds.length > 0) {
+      for (let i = 0; i < passageIds.length; i += 200) {
+        const chunk = passageIds.slice(i, i + 200);
+        const { data: pRows } = await supabase
+          .from("passages")
+          .select("id, content")
+          .in("id", chunk);
+        (pRows ?? []).forEach((p: any) => passagesMap.set(p.id, p.content));
+      }
+    }
+
+    return { rows: list, passagesMap };
+  };
+
+  const buildGroupedText = (rows: any[], passagesMap: Map<string, string>, forGemini: boolean) => {
+    const groups = new Map<string, any[]>();
+    for (const r of rows) {
+      const key = r.season?.name ?? "أسئلة عامة / غير مصنّفة";
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key)!.push(r);
+    }
+
+    let counter = 0;
+    const sectionBlocks = Array.from(groups.entries()).map(([groupTitle, qs]) => {
+      const qBlocks = qs.map((r) => {
+        counter += 1;
+        const lines: string[] = [];
+        const yearLabel = r.year?.name ?? "";
+        lines.push(`س${counter}: ${r.question}${yearLabel ? ` [${yearLabel}]` : ""}`);
+        if (r.passage_id && passagesMap.has(r.passage_id)) {
+          lines.push(`النص المرفق: ${passagesMap.get(r.passage_id)!}`);
+        }
+        (r.options ?? []).forEach((opt: string, i: number) => {
+          const mark = i === r.correct_index ? " ✓" : "";
+          lines.push(`  ${i + 1}) ${opt}${mark}`);
+        });
+        if (r.explanation?.trim()) {
+          lines.push(`الشرح: ${r.explanation.trim()}`);
+        }
+        return lines.join("\n");
+      });
+      return `### ${groupTitle} (${qs.length} سؤال)\n${qBlocks.join("\n\n")}`;
+    });
+
+    const subjectLabel = subject()?.name || "المادة";
+    const header = forGemini
+      ? [
+          `ملاحظة: هذه أسئلة دورات/كويزات مجمّعة لمادة «${subjectLabel}» (${rows.length} سؤال · ${groups.size} فصل).`,
+          `اعتنِ بالتفاصيل والمفاهيم والأرقام والفروقات الواردة في هذه الأسئلة بشكل خاص عند تنسيق أو شرح المحاضرة المرفقة.`,
+          `${"=".repeat(40)}`,
+        ].join("\n")
+      : `${subjectLabel} (${rows.length} سؤال · ${groups.size} فصل)\n${"=".repeat(40)}`;
+
+    return `${header}\n\n${sectionBlocks.join("\n\n")}`;
+  };
+
+  const handleExport = async (format: "gemini" | "txt" | "json") => {
+    if (exporting()) return;
+    setExporting(true);
+    try {
+      const { rows, passagesMap } = await fetchAllFilteredForExport();
+      if (!rows.length) {
+        toast.info("لا توجد أسئلة مطابقة للتصدير.");
+        return;
+      }
+
+      if (format === "gemini") {
+        const text = buildGroupedText(rows, passagesMap, true);
+        try {
+          await navigator.clipboard.writeText(text);
+          toast.success(`تم نسخ ${rows.length.toLocaleString("ar")} سؤال جاهزة لـ Gemini`);
+        } catch {
+          downloadExportFile(buildSafeFilename("txt"), text, "text/plain;charset=utf-8");
+          toast.info("تعذّر النسخ التلقائي؛ تم تحميل الأسئلة كملف TXT");
+        }
+        return;
+      }
+
+      if (format === "txt") {
+        downloadExportFile(
+          buildSafeFilename("txt"),
+          buildGroupedText(rows, passagesMap, false),
+          "text/plain;charset=utf-8",
+        );
+        toast.success(`تم تصدير ${rows.length.toLocaleString("ar")} سؤال (TXT)`);
+        return;
+      }
+
+      const payload = rows.map((r) => ({
+        id: r.id,
+        question: r.question,
+        options: r.options ?? [],
+        correctIndex: r.correct_index,
+        correctAnswer: r.options?.[r.correct_index] ?? null,
+        explanation: r.explanation?.trim() || null,
+        season: r.season?.name ?? null,
+        year: r.year?.name ?? null,
+        status: r.status ?? "published",
+        passage: r.passage_id && passagesMap.has(r.passage_id) ? passagesMap.get(r.passage_id)! : null,
+      }));
+      downloadExportFile(
+        buildSafeFilename("json"),
+        JSON.stringify(payload, null, 2),
+        "application/json;charset=utf-8",
+      );
+      toast.success(`تم تصدير ${rows.length.toLocaleString("ar")} سؤال (JSON)`);
+    } catch (e: any) {
+      toast.error(e?.message || "تعذّر تصدير الأسئلة");
+    } finally {
+      setExporting(false);
+    }
+  };
 
   const onAddComplete = () => {
     setShowAdd(false);
@@ -558,63 +750,125 @@ export default function QuizEditor() {
                 </button>
               </form>
 
-              <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-                <label class="flex flex-col gap-1">
+              {/* الفصول (اختيار متعدد) */}
+              <div class="flex flex-col gap-1.5">
+                <div class="flex items-center justify-between gap-2">
                   <span class="text-ink-muted-light dark:text-ink-muted-dark text-[11px] font-bold">
                     الفصل / المحاضرة
+                    <Show when={filterSeasonIds().length > 0}>
+                      <span class="text-main mr-1 tabular-nums">({filterSeasonIds().length} محددة)</span>
+                    </Show>
                   </span>
-                  <select
-                    class={selectCls}
-                    onChange={(e) => {
-                      setPage(0);
-                      setSearchParams({
-                        season: e.currentTarget.value || undefined,
-                      });
-                    }}
-                  >
-                    <option value="" selected={!filterSeasonId()}>
+                  <Show when={filterSeasonIds().length > 0}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPage(0);
+                        setSearchParams({ season: undefined });
+                      }}
+                      class="text-main text-[11px] font-bold hover:underline"
+                    >
                       الكل
-                    </option>
-                    <For each={sortedSeasons()}>
-                      {(s) => (
-                        <option
-                          value={s.id}
-                          selected={filterSeasonId() === s.id}
+                    </button>
+                  </Show>
+                </div>
+                <div class="border-line-light dark:border-line-dark bg-base-light/60 dark:bg-base-dark/40 flex max-h-36 flex-wrap gap-1.5 overflow-y-auto rounded-2xl border p-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPage(0);
+                      setSearchParams({ season: undefined });
+                    }}
+                    class={`rounded-full border px-3 py-1 text-[11px] font-bold transition-colors ${
+                      filterSeasonIds().length === 0
+                        ? "border-main bg-main text-white"
+                        : "border-line-light bg-surface-light text-ink-soft-light dark:border-line-dark dark:bg-surface-dark dark:text-ink-soft-dark"
+                    }`}
+                  >
+                    الكل
+                  </button>
+                  <For each={sortedSeasons()}>
+                    {(s) => {
+                      const active = () => filterSeasonIds().includes(s.id);
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => toggleSeasonFilter(s.id)}
+                          class={`rounded-full border px-3 py-1 text-[11px] font-bold transition-colors ${
+                            active()
+                              ? "border-main bg-main text-white"
+                              : "border-line-light bg-surface-light text-ink-soft-light hover:border-main/50 dark:border-line-dark dark:bg-surface-dark dark:text-ink-soft-dark"
+                          }`}
                         >
                           {s.name}
-                        </option>
-                      )}
-                    </For>
-                  </select>
-                </label>
+                        </button>
+                      );
+                    }}
+                  </For>
+                </div>
+              </div>
 
-                <label class="flex flex-col gap-1">
+              {/* السنوات الامتحانية (اختيار متعدد) */}
+              <div class="flex flex-col gap-1.5">
+                <div class="flex items-center justify-between gap-2">
                   <span class="text-ink-muted-light dark:text-ink-muted-dark text-[11px] font-bold">
                     السنة الامتحانية
+                    <Show when={filterYearIds().length > 0}>
+                      <span class="text-main mr-1 tabular-nums">({filterYearIds().length} محددة)</span>
+                    </Show>
                   </span>
-                  <select
-                    class={selectCls}
-                    onChange={(e) => {
-                      setPage(0);
-                      setSearchParams({
-                        year: e.currentTarget.value || undefined,
-                      });
-                    }}
-                  >
-                    <option value="" selected={!filterYearId()}>
+                  <Show when={filterYearIds().length > 0}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPage(0);
+                        setSearchParams({ year: undefined });
+                      }}
+                      class="text-main text-[11px] font-bold hover:underline"
+                    >
                       الكل
-                    </option>
-                    <For each={sortedYears()}>
-                      {(y) => (
-                        <option value={y.id} selected={filterYearId() === y.id}>
+                    </button>
+                  </Show>
+                </div>
+                <div class="border-line-light dark:border-line-dark bg-base-light/60 dark:bg-base-dark/40 flex max-h-28 flex-wrap gap-1.5 overflow-y-auto rounded-2xl border p-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPage(0);
+                      setSearchParams({ year: undefined });
+                    }}
+                    class={`rounded-full border px-3 py-1 text-[11px] font-bold transition-colors ${
+                      filterYearIds().length === 0
+                        ? "border-main bg-main text-white"
+                        : "border-line-light bg-surface-light text-ink-soft-light dark:border-line-dark dark:bg-surface-dark dark:text-ink-soft-dark"
+                    }`}
+                  >
+                    الكل
+                  </button>
+                  <For each={sortedYears()}>
+                    {(y) => {
+                      const active = () => filterYearIds().includes(y.id);
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => toggleYearFilter(y.id)}
+                          class={`rounded-full border px-3 py-1 text-[11px] font-bold transition-colors ${
+                            active()
+                              ? "border-main bg-main text-white"
+                              : "border-line-light bg-surface-light text-ink-soft-light hover:border-main/50 dark:border-line-dark dark:bg-surface-dark dark:text-ink-soft-dark"
+                          }`}
+                        >
                           {y.name}
-                        </option>
-                      )}
-                    </For>
-                  </select>
-                </label>
+                        </button>
+                      );
+                    }}
+                  </For>
+                </div>
+              </div>
 
-                <label class="flex flex-col gap-1">
+              {/* الحالة + التصدير حسب الفلتر */}
+              <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+                <label class="flex flex-col gap-1 sm:w-52">
                   <span class="text-ink-muted-light dark:text-ink-muted-dark text-[11px] font-bold">
                     الحالة
                   </span>
@@ -647,6 +901,36 @@ export default function QuizEditor() {
                     </option>
                   </select>
                 </label>
+
+                <div class="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={exporting() || (data()?.total ?? 0) === 0}
+                    onClick={() => void handleExport("gemini")}
+                    class="bg-main/10 text-main hover:bg-main/15 inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition-colors disabled:opacity-40"
+                  >
+                    <Copy class="size-3.5" />
+                    <span>{exporting() ? "جارٍ التجهيز..." : "نسخ جاهز لـ Gemini"}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={exporting() || (data()?.total ?? 0) === 0}
+                    onClick={() => void handleExport("txt")}
+                    class="border-line-light dark:border-line-dark bg-base-light dark:bg-base-dark text-ink-soft-light dark:text-ink-soft-dark hover:border-main/60 inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition-colors disabled:opacity-40"
+                  >
+                    <FileText class="text-main size-3.5" />
+                    <span>تصدير TXT</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={exporting() || (data()?.total ?? 0) === 0}
+                    onClick={() => void handleExport("json")}
+                    class="border-line-light dark:border-line-dark bg-base-light dark:bg-base-dark text-ink-soft-light dark:text-ink-soft-dark hover:border-main/60 inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition-colors disabled:opacity-40"
+                  >
+                    <FileJson class="text-main size-3.5" />
+                    <span>JSON</span>
+                  </button>
+                </div>
               </div>
                 </div>
               </Show>
@@ -685,7 +969,7 @@ export default function QuizEditor() {
 
               <Show when={mainTab() === "questions"}>
                 <Loading
-                  on={`${subjectId()}-${page()}-${filterSeasonId()}-${filterYearId()}-${filterStatus()}-${searchQuery()}`}
+                  on={`${subjectId()}-${page()}-${filterSeasonIds().join(",")}-${filterYearIds().join(",")}-${filterStatus()}-${searchQuery()}`}
                   fallback={<QuestionsListSkeleton />}
                 >
                   <Show

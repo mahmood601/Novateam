@@ -685,12 +685,85 @@ html.is-tg-mini-app .lecture-view {
 .lecture-footer__btn:hover {
   opacity: 0.88;
 }
+/* ============================================
+   Auto summary mode toolbar & filtering
+   ============================================ */
+.lecture-summary-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 1.25rem;
+  padding: 0.5rem;
+  border: 1px solid var(--editor-chrome-border);
+  border-radius: 0.875rem;
+  background-color: color-mix(in srgb, var(--color-main) 4%, transparent);
+  font-size: 0.8125rem;
+}
+
+.lecture-summary-bar__modes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.lecture-summary-bar__btn {
+  padding: 0.375rem 0.85rem;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  opacity: 0.78;
+  transition: background-color 0.15s, color 0.15s, border-color 0.15s, opacity 0.15s;
+}
+
+.lecture-summary-bar__btn:hover {
+  opacity: 1;
+  background-color: color-mix(in srgb, var(--color-main) 10%, transparent);
+}
+
+.lecture-summary-bar__btn.is-active {
+  opacity: 1;
+  background-color: var(--color-main);
+  color: #fff;
+}
+
+.lecture-summary-bar__meta {
+  font-size: 0.75rem;
+  opacity: 0.65;
+  padding-inline: 0.375rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.lecture-summary-empty {
+  margin-bottom: 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px dashed var(--editor-chrome-border);
+  border-radius: 0.75rem;
+  font-size: 0.8125rem;
+  opacity: 0.78;
+  text-align: center;
+}
+
+[data-lecture-body][data-summary-mode="compact"] [data-summary-state="hide"],
+[data-lecture-body][data-summary-mode="balanced"] [data-summary-state="hide"] {
+  display: none !important;
+}
+
+[data-lecture-body][data-summary-mode="balanced"] li[data-summary-li="hide"] {
+  display: none !important;
+}
+
 @media print {
   .lecture-footer,
   .lecture-top-bar,
   .lecture-ai-fab,
   .lecture-resume,
-  .lecture-progress {
+  .lecture-progress,
+  .lecture-summary-bar,
+  .lecture-summary-empty {
     display: none !important;
   }
 }

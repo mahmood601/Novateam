@@ -1,16 +1,49 @@
 import { createStore } from "solid-js";
 
+export type TextDiffToken = {
+  text: string;
+  kind: "same" | "added" | "removed";
+};
+
+export type OptionDiffChange = {
+  index: number;
+  from?: string;
+  to?: string;
+  tokens?: TextDiffToken[];
+};
+
+export type QuestionDiffField = {
+  field:
+    | "season"
+    | "year"
+    | "question"
+    | "options"
+    | "correctIndex"
+    | "explanation"
+    | "image"
+    | "passage";
+  label: string;
+  from?: string;
+  to?: string;
+  tokens?: TextDiffToken[];
+  optionChanges?: OptionDiffChange[];
+};
+
 export type QuestionChange = {
   id: string;
   type: "added" | "modified" | "deleted";
   question: string; // نص السؤال للعرض
   subject: string;
+  /** شارات ملخصة لأنواع التعديلات (مثل: نقل فصل، تعديل النص، تغيير الإجابة) */
+  summary?: string[];
+  /** تفاصيل المقارنة بين النسخة المحلية والجديدة */
+  diffs?: QuestionDiffField[];
 };
 
 export type SubjectUpdate = {
   subject: string;
   subjectName: string;
-  remoteModified: number;
+  remoteModified: string | number;
   changes: QuestionChange[];
 };
 

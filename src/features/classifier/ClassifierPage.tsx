@@ -25,7 +25,7 @@ type Assignment = {
   explanation: string;
   confirmed: boolean;
 };
-type ClassificationFilter = "all" | "unclassified" | "classified";
+type ClassificationFilter = "all" | "unclassified" | "classified" | "by_section";
 type LectureScope = "all" | "selected";
 type ReviewFilter = "all" | "matched" | "unmatched";
 type ClassifyEngine = "decision-2" | "generative" | "manual";
@@ -286,6 +286,7 @@ export default function ClassifierPage() {
   const [yearIds, setYearIds] = createSignal<number[]>([]);
   const [questions, setQuestions] = createSignal<Question[]>([]);
   const [classificationFilter, setClassificationFilter] = createSignal<ClassificationFilter>("all");
+  const [sourceSectionIds, setSourceSectionIds] = createSignal<number[]>([]);
   const [lectureScope, setLectureScope] = createSignal<LectureScope>("all");
   const [selectedSectionIds, setSelectedSectionIds] = createSignal<number[]>([]);
   const [context, setContext] = createSignal("");
@@ -314,10 +315,29 @@ export default function ClassifierPage() {
   const unclassifiedQuestionsCount = createMemo(() => questions().filter(isQuestionUnclassified).length);
   const classifiedQuestionsCount = createMemo(() => questions().length - unclassifiedQuestionsCount());
 
+  const questionCountBySection = createMemo(() => {
+    const counts = new Map<number, number>();
+    for (const q of questions()) {
+      if (q.season_id !== null) counts.set(q.season_id, (counts.get(q.season_id) ?? 0) + 1);
+    }
+    return counts;
+  });
+
+  const selectedSourceQuestionsCount = createMemo(() => {
+    const chosen = new Set(sourceSectionIds());
+    if (!chosen.size) return 0;
+    return questions().filter(q => q.season_id !== null && chosen.has(q.season_id)).length;
+  });
+
   const targetQuestions = createMemo(() => {
     const mode = classificationFilter();
     if (mode === "unclassified") return questions().filter(isQuestionUnclassified);
     if (mode === "classified") return questions().filter(q => !isQuestionUnclassified(q));
+    if (mode === "by_section") {
+      const chosen = new Set(sourceSectionIds());
+      if (!chosen.size) return [];
+      return questions().filter(q => q.season_id !== null && chosen.has(q.season_id));
+    }
     return questions();
   });
 
@@ -370,6 +390,10 @@ export default function ClassifierPage() {
     return assignments();
   });
 
+  const toggleSourceSectionId = (id: number) => {
+    setSourceSectionIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
+  };
+
   const toggleSectionId = (id: number) => {
     setSelectedSectionIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
   };
@@ -382,6 +406,7 @@ export default function ClassifierPage() {
     setContext("");
     setYearIds([]);
     setClassificationFilter("all");
+    setSourceSectionIds([]);
     setLectureScope("all");
     setSelectedSectionIds([]);
     setReviewFilter("all");
@@ -416,6 +441,7 @@ export default function ClassifierPage() {
       setUnclassifiedId(unclassified?.id ?? null);
       setSections(allSections.filter(s => s.id !== unclassified?.id));
       setSelectedSectionIds([]);
+      setSourceSectionIds([]);
       setLectureScope("all");
       setClassificationFilter("all");
       setYears((yrs ?? []) as Section[]);
@@ -559,6 +585,9 @@ export default function ClassifierPage() {
     const key = geminiKey();
     if (!key) return setError("أضف مفتاح Gemini في صفحة الإعدادات أولاً.");
     if (engine() === "generative" && !model().trim()) return setError("اختر نموذج Gemini.");
+    if (classificationFilter() === "by_section" && sourceSectionIds().length === 0) {
+      return setError("اختر فصلاً واحداً على الأقل لإعادة تصنيف أسئلته.");
+    }
     const qList = targetQuestions();
     if (!qList.length) return setError("لا توجد أسئلة مطابقة لخيار التصفية المحدد.");
     const sList = targetSections();
@@ -727,7 +756,7 @@ export default function ClassifierPage() {
 
           <Show when={step() === "years"}>
             <h2 class="mb-2 text-lg font-bold">اختر الدورات المطلوب تحميل أسئلتها</h2>
-            <p class="mb-4 text-sm text-ink-muted-light dark:text-ink-muted-dark">يمكنك في الخطوة التالية اختيار تصنيف الأسئلة غير المصنّفة فقط، أو المصنّفة، أو الكل.</p>
+            <p class="mb-4 text-sm text-ink-muted-light dark:text-ink-muted-dark">يمكنك في الخطوة التالية اختيار تصنيف الأسئلة غير المصنّفة فقط، أو المصنّفة، أو فصول محددة، أو الكل.</p>
             <div class="max-h-[30dvh] space-y-2 overflow-y-scroll">
               <For each={years()}>{y =>
                 <label class="flex cursor-pointer items-center gap-3 rounded-xl border border-line-light p-3 dark:border-line-dark">
@@ -751,7 +780,7 @@ export default function ClassifierPage() {
             {/* 1. Question classification filter */}
             <div class="mb-5">
               <p class="mb-2 text-sm font-semibold">1. الأسئلة المطلوب تصنيفها</p>
-              <div class="grid gap-2 sm:grid-cols-3">
+              <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
                 <button
                   type="button"
                   class={`rounded-xl border p-3 text-right text-sm transition ${classificationFilter() === "all" ? "border-main bg-main/10 font-semibold" : "border-line-light dark:border-line-dark"}`}
@@ -776,9 +805,64 @@ export default function ClassifierPage() {
                   <div>المصنّفة فقط</div>
                   <div class="mt-0.5 text-xs text-ink-muted-light dark:text-ink-muted-dark">{classifiedQuestionsCount()} سؤال</div>
                 </button>
+                <button
+                  type="button"
+                  class={`rounded-xl border p-3 text-right text-sm transition ${classificationFilter() === "by_section" ? "border-main bg-main/10 font-semibold" : "border-line-light dark:border-line-dark"}`}
+                  onClick={() => setClassificationFilter("by_section")}
+                >
+                  <div>فصل أو أكثر محددة</div>
+                  <div class="mt-0.5 text-xs text-ink-muted-light dark:text-ink-muted-dark">{selectedSourceQuestionsCount()} سؤال</div>
+                </button>
               </div>
               <Show when={classificationFilter() === "classified"}>
                 <p class="mt-2 text-xs text-amber-700 dark:text-amber-400">سيُعاد فحص الأسئلة المصنّفة مسبقاً؛ لن تتغير أي قيمة إلا بعد تأكيدك وحفظك.</p>
+              </Show>
+              <Show when={classificationFilter() === "by_section"}>
+                <div class="mt-3 rounded-xl border border-line-light p-3 dark:border-line-dark">
+                  <div class="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span class="font-medium">اختر الفصول المطلوب إعادة تصنيف أسئلتها ({sourceSectionIds().length} محددة · {selectedSourceQuestionsCount()} سؤال):</span>
+                    <div class="flex gap-2">
+                      <button
+                        type="button"
+                        class="rounded-full border border-line-light px-2.5 py-1 dark:border-line-dark"
+                        onClick={() => setSourceSectionIds(sections().filter(s => (questionCountBySection().get(s.id) ?? 0) > 0).map(s => s.id))}
+                      >
+                        تحديد التي تحوي أسئلة
+                      </button>
+                      <button
+                        type="button"
+                        class="rounded-full border border-line-light px-2.5 py-1 dark:border-line-dark"
+                        onClick={() => setSourceSectionIds([])}
+                      >
+                        مسح التحديد
+                      </button>
+                    </div>
+                  </div>
+                  <div class="grid max-h-48 gap-2 overflow-y-auto sm:grid-cols-2">
+                    <For each={sections()}>{s => {
+                      const count = () => questionCountBySection().get(s.id) ?? 0;
+                      return (
+                        <label class={`flex cursor-pointer items-center justify-between gap-2 rounded-lg border p-2 text-sm ${sourceSectionIds().includes(s.id) ? "border-main bg-main/10" : "border-line-light dark:border-line-dark"} ${count() === 0 ? "opacity-60" : ""}`}>
+                          <span class="flex min-w-0 items-center gap-2">
+                            <input
+                              type="checkbox"
+                              checked={sourceSectionIds().includes(s.id)}
+                              onChange={() => toggleSourceSectionId(s.id)}
+                            />
+                            <span class="truncate">{s.value}. {s.name}</span>
+                          </span>
+                          <span class="shrink-0 rounded-full bg-darker-light-1 px-2 py-0.5 text-xs tabular-nums text-ink-muted-light dark:bg-main-dark dark:text-ink-muted-dark">{count()} سؤال</span>
+                        </label>
+                      );
+                    }}</For>
+                  </div>
+                </div>
+                <Show
+                  when={sourceSectionIds().length > 0}
+                  fallback={<p class="mt-2 text-xs text-ink-muted-light dark:text-ink-muted-dark">اختر فصلاً واحداً على الأقل لتقليص الأسئلة المطلوب إعادة تصنيفها.</p>}
+                >
+                  <p class="mt-2 text-xs text-amber-700 dark:text-amber-400">سيُعاد فحص أسئلة الفصول المحددة فقط؛ لن تتغير أي قيمة إلا بعد تأكيدك وحفظك.</p>
+                </Show>
               </Show>
             </div>
 
