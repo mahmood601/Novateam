@@ -28,6 +28,8 @@ export type {
   CachedLectureContent,
 } from "../../../../lectures/types/cached-lecture";
 
+// NOTE: لا ترفع SCHEMA_VERSION إلا عند تغيير بنية جدولي questions أو passages فعلاً،
+// لأن checkAndMigrateIfNeeded() تمسح الأسئلة المحمّلة محلياً ومفاتيح sync_* عند رفعه.
 export const SCHEMA_VERSION = 6;
 export const SCHEMA_KEY = "db_schema_version";
 export const SYNC_KEY = (subject: string) => `sync_${subject}`;
@@ -140,8 +142,29 @@ class AppDB extends Dexie {
 const db = new AppDB();
 export { db };
 
-export function saveLastSync(subject: string) {
-  localStorage.setItem(SYNC_KEY(subject), new Date().toISOString());
+/** مقارنة رقمية آمنة بين طابعين زمنيين ISO بدل المقارنة النصية */
+export function isRemoteNewer(
+  remote: string | number | null | undefined,
+  local: string | number | null | undefined,
+): boolean {
+  if (remote === null || remote === undefined || remote === "") return false;
+  if (local === null || local === undefined || local === "") return true;
+
+  const remoteMs = typeof remote === "number" ? remote : Date.parse(remote);
+  const localMs = typeof local === "number" ? local : Date.parse(local);
+
+  if (Number.isFinite(remoteMs) && Number.isFinite(localMs)) {
+    return remoteMs > localMs;
+  }
+  return String(remote) > String(local);
+}
+
+export function saveLastSync(subject: string, timestamp?: string | number) {
+  const value =
+    timestamp !== undefined && timestamp !== ""
+      ? String(timestamp)
+      : new Date().toISOString();
+  localStorage.setItem(SYNC_KEY(subject), value);
 }
 
 export function getLastSync(subject: string): string | null {

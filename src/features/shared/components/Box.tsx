@@ -11,6 +11,7 @@ import {
   addQuestionsToFirstDB,
   getAnswers,
   getQuestions,
+  syncPassagesOfflineFirst,
 } from "../../quizzes/services/local/indexeddb";
 import { setUpdateStore, updateStore } from "../../quizzes/stores/stores/updateStore";
 import { BoxSnowCap } from "./Snow/Snowfall";
@@ -32,12 +33,19 @@ export default function Box(props: {
     if (!props.subject) {
       return { qLen: 0, aLen: 0 };
     }
-    const q = await getQuestions(props.subject);
-    const a = await getAnswers(props.subject);
+    const [q, a] = await Promise.all([
+      getQuestions(props.subject),
+      getAnswers(props.subject),
+    ]);
+
+    const questionIds = new Set(q.map((item) => item.$id));
+    const answeredCount = Array.isArray(a)
+      ? a.filter((i) => i.answer && questionIds.has(i.$id)).length
+      : 0;
 
     return {
-      qLen: q?.length || 0,
-      aLen: Array.isArray(a) ? a.filter((i) => i.answer).length : 0,
+      qLen: q.length,
+      aLen: answeredCount,
     };
   });
 
@@ -66,9 +74,10 @@ export default function Box(props: {
     });
   };
 
+  // مراقبة تغيّر التحديثات المعلّقة لهذه المادة تحديداً (وليس طول المصفوفة فقط)
   createEffect(
-    () => updateStore.pending.length,
-    (_len, prev) => {
+    () => `${pendingCount()}_${pendingUpdate()?.remoteModified ?? ""}`,
+    (_sig, prev) => {
       if (prev === undefined) return; // بديل defer: true في Solid 2.0
       void refresh(stats);
     },
@@ -83,7 +92,24 @@ export default function Box(props: {
 
     setDownloadStatus("pending");
     try {
-      await addQuestionsToFirstDB(subject, true, true);
+      const ok = await addQuestionsToFirstDB(subject, true, true);
+      if (!ok) {
+        toast.error(
+          navigator.onLine
+            ? `فشل تحميل ${props.info}، حاول مجدداً`
+            : "لا يوجد اتصال بالإنترنت",
+        );
+        return;
+      }
+
+      // تحديث الحالات السريرية المرفقة بالأسئلة أيضاً
+      await syncPassagesOfflineFirst(subject, true);
+
+      // إزالة التحديث المعلّق لهذه المادة بعد التحميل اليدوي الناجح
+      setUpdateStore((draft) => {
+        draft.pending = draft.pending.filter((p) => p.subject !== subject);
+      });
+
       await refresh(stats);
       toast.success(`تم تحميل ${props.info}`);
     } catch (err) {

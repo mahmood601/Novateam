@@ -7,7 +7,16 @@
  */
 
 import { supabase } from "../../shared/services/supabase";
-import { db, toQuestion, type Question } from "./local/indexeddb";
+import {
+  db,
+  fetchAllQuestionPages,
+  getMaxUpdatedAt,
+  isRemoteNewer,
+  saveLastSync,
+  syncPassagesOfflineFirst,
+  toQuestion,
+  type Question,
+} from "./local/indexeddb";
 import {
   setUpdateStore,
   updateStore,
@@ -17,22 +26,8 @@ import {
   type TextDiffToken,
 } from "../stores/stores/updateStore";
 
-// ─── Version helpers ───────────────────────────────────────────────────────────
-
-const VERSION_KEY = (subject: string) => `questions_version_${subject}`;
-
-function saveLocalVersion(subject: string, version: number) {
-  localStorage.setItem(VERSION_KEY(subject), String(version));
-}
-
-export function resetVersion(subject: string) {
-  localStorage.removeItem(VERSION_KEY(subject));
-}
-export function resetAllVersions() {
-  Object.keys(localStorage)
-    .filter((k) => k.startsWith("questions_version_"))
-    .forEach((k) => localStorage.removeItem(k));
-}
+// حماية ضد تكرار طلبات الفحص المتزامنة لنفس المادة
+const inFlightChecks = new Set<string>();
 
 // ─── Diff helpers ──────────────────────────────────────────────────────────────
 
@@ -276,20 +271,32 @@ function compareQuestion(
 /**
  * checkSubjectForUpdates
  * ─────────────────────
- * - يستعلم عن version المادة في Supabase
- * - إن كانت أعلى من المحلية → يجلب التغييرات ويملأ الـ store
- * - لا يُطبّق أي تحديث — فقط يعرض للمستخدم
+ * - إذا كانت `sync_${subject}` مفقودة لكن توجد أسئلة محلياً في IndexedDB
+ *   ← يستعيد المزامنة تلقائياً عبر مقارنة كاملة بدون تدخل من المستخدم.
+ * - إن وجدت `sync_${subject}` ← يستعلم عن `questions_last_modified` فقط.
+ * - لا يُطبّق أي تحديث — فقط يعرض التغييرات للمستخدم في UpdatePanel.
  */
 export async function checkSubjectForUpdates(
   subject: string,
   subjectName: string,
 ): Promise<void> {
   if (!navigator.onLine) return;
+  if (inFlightChecks.has(subject)) return;
 
   const lastSync = localStorage.getItem(`sync_${subject}`);
-  if (!lastSync) return; // المادة لم تُنزَّل بعد
+  const missingSyncMarker = !lastSync;
 
+  inFlightChecks.add(subject);
   try {
+    if (missingSyncMarker) {
+      const localCount = await db.questions
+        .where("subject")
+        .equals(subject)
+        .count();
+      // المادة فعلاً غير محمّلة بعد
+      if (localCount === 0) return;
+    }
+
     // ─── طلب واحد خفيف فقط ───────────────────────
     const { data, error } = await supabase
       .from("subjects")
@@ -301,16 +308,19 @@ export async function checkSubjectForUpdates(
 
     const remoteModified = data.questions_last_modified;
 
-    // مقارنة مباشرة — لا تحديث إن كان نفس الوقت أو أقدم
-    if (!remoteModified || remoteModified <= lastSync) return;
+    // إن كان لدينا lastSync وليس هناك تعديل أحدث على السيرفر → لا داعي للمقارنة
+    if (!missingSyncMarker && !isRemoteNewer(remoteModified, lastSync)) return;
 
-    // ─── في تحديث — اكتشف ماذا تغيّر ─────────────
-    const changes = await diffSubject(subject, lastSync);
+    // ─── في تحديث (أو استعادة علامة sync مفقودة) — اكتشف ماذا تغيّر ─────
+    const { changes, failed } = await diffSubject(
+      subject,
+      missingSyncMarker ? null : lastSync,
+    );
+    if (failed) return;
+
     if (changes.length === 0) {
-      // Something bumped the subject's timestamp but nothing the student can see
-      // changed (e.g. staff edited pending/draft rows). Advance the marker, or
-      // this whole diff (3 requests + a full local scan) repeats on every visit.
-      localStorage.setItem(`sync_${subject}`, remoteModified);
+      // لا توجد اختلافات ظاهرة للطالب — نثبّت علامة المزامنة حتى لا يتكرر الفحص
+      saveLastSync(subject, remoteModified);
       return;
     }
 
@@ -325,6 +335,8 @@ export async function checkSubjectForUpdates(
     }
   } catch (e) {
     console.error("checkSubjectForUpdates error:", e);
+  } finally {
+    inFlightChecks.delete(subject);
   }
 }
 
@@ -333,8 +345,8 @@ export async function checkSubjectForUpdates(
 // pending/draft rows — without this filter those would land in the local quiz cache.
 async function diffSubject(
   subject: string,
-  lastSync: string,
-): Promise<QuestionChange[]> {
+  lastSync: string | null,
+): Promise<{ changes: QuestionChange[]; failed: boolean }> {
   const DIFF_SELECT = `
     id,
     question,
@@ -349,15 +361,20 @@ async function diffSubject(
     year:sections!year_id(id,name,value)
   `;
 
-  // جلب المعدّلة/المضافة بعد lastSync مع الحقول اللازمة للمقارنة
-  const { data: changed, error } = await supabase
-    .from("questions")
-    .select(DIFF_SELECT)
-    .eq("subject_id", subject)
-    .eq("status", "published")
-    .gt("updated_at", lastSync);
+  // جلب المعدّلة/المضافة بعد lastSync (أو كل الأسئلة المنشورة عند استعادة علامة sync مفقودة)
+  const { data: changed, error } = await fetchAllQuestionPages((from, to) => {
+    let q = supabase
+      .from("questions")
+      .select(DIFF_SELECT)
+      .eq("subject_id", subject)
+      .eq("status", "published");
+    if (lastSync) {
+      q = q.gt("updated_at", lastSync);
+    }
+    return q.order("id", { ascending: true }).range(from, to);
+  });
 
-  if (error || !changed) return [];
+  if (error || !changed) return { changes: [], failed: true };
 
   // قراءة النسخة المحلية مرة واحدة فقط للمقارنة وكشف المحذوفات
   const localQuestions = await db.questions
@@ -366,48 +383,80 @@ async function diffSubject(
     .toArray();
   const localMap = new Map(localQuestions.map((q) => [q.$id, q]));
 
-  const changes: QuestionChange[] = changed.map((row: any) => {
+  const changes: QuestionChange[] = [];
+
+  for (const row of changed as any[]) {
     const local = localMap.get(row.id);
     if (!local) {
-      return {
+      changes.push({
         id: row.id,
-        type: "added" as const,
+        type: "added",
         question: truncate(row.question),
         subject,
-      };
+      });
+      continue;
     }
 
     const { summary, diffs } = compareQuestion(local, row);
-    return {
+    // عند المقارنة الكاملة (lastSync === null) نتجاهل الأسئلة المتطابقة تماماً
+    if (!lastSync && diffs.length === 0) continue;
+
+    changes.push({
       id: row.id,
-      type: "modified" as const,
+      type: "modified",
       question: truncate(row.question),
       subject,
       summary,
       diffs,
-    };
-  });
-
-  // كشف المحذوفات عبر المقارنة العددية
-  const { data: remoteIds } = await supabase
-    .from("questions")
-    .select("id")
-    .eq("subject_id", subject)
-    .eq("status", "published");
-
-  const remoteIdSet = new Set(remoteIds?.map((r: any) => r.id) ?? []);
-  const deleted = localQuestions.filter((q) => !remoteIdSet.has(q.$id));
-
-  for (const q of deleted) {
-    changes.push({
-      id: q.$id,
-      type: "deleted",
-      question: truncate(q.question),
-      subject,
     });
   }
 
-  return changes;
+  // كشف المحذوفات: عند المقارنة الكاملة لدينا بالفعل كل المعرّفات في `changed`
+  let remoteIdList: { id: string }[] | null = null;
+  let idsErr: any = null;
+
+  if (!lastSync) {
+    remoteIdList = changed as { id: string }[];
+  } else {
+    const res = await fetchAllQuestionPages<{ id: string }>((from, to) =>
+      supabase
+        .from("questions")
+        .select("id")
+        .eq("subject_id", subject)
+        .eq("status", "published")
+        .order("id", { ascending: true })
+        .range(from, to),
+    );
+    remoteIdList = res.data;
+    idsErr = res.error;
+  }
+
+  if (!idsErr && remoteIdList) {
+    const remoteIdSet = new Set(remoteIdList.map((r) => r.id));
+    const deleted = localQuestions.filter((q) => !remoteIdSet.has(q.$id));
+    const deleteRatio =
+      localQuestions.length > 0 ? deleted.length / localQuestions.length : 0;
+
+    if (deleted.length > 0 && deleteRatio > 0.5) {
+      console.warn(
+        `⚠️ تم تجاهل عرض حذف ${deleted.length}/${localQuestions.length} سؤال دفعة واحدة لحماية البيانات المحلية`,
+      );
+    } else {
+      for (const q of deleted) {
+        changes.push({
+          id: q.$id,
+          type: "deleted",
+          question: truncate(q.question),
+          subject,
+        });
+      }
+    }
+  } else if (idsErr) {
+    console.warn("diffSubject remoteIds error:", idsErr);
+    return { changes, failed: true };
+  }
+
+  return { changes, failed: false };
 }
 
 // ─── Apply: طبّق التحديث لمادة واحدة ─────────────────────────────────────────
@@ -418,6 +467,7 @@ export async function applyUpdate(
 ): Promise<boolean> {
   const pending = updateStore.pending.find((p) => p.subject === subject);
   if (!pending) return false;
+  if (!navigator.onLine) return false;
 
   try {
     const SELECT = `
@@ -427,52 +477,82 @@ export async function applyUpdate(
     `;
 
     const lastSync = localStorage.getItem(`sync_${subject}`);
+    let nextSync: string | number = pending.remoteModified;
+    let shouldSyncPassages = false;
 
     if (lastSync) {
-      // Incremental: جلب المعدّلة فقط
-      const { data: updated, error } = await supabase
-        .from("questions")
-        .select(SELECT)
-        .eq("subject_id", subject)
-        .eq("status", "published")
-        .gt("updated_at", lastSync);
+      // Incremental: جلب المعدّلة فقط على دفعات
+      const { data: updated, error } = await fetchAllQuestionPages((from, to) =>
+        supabase
+          .from("questions")
+          .select(SELECT)
+          .eq("subject_id", subject)
+          .eq("status", "published")
+          .gt("updated_at", lastSync)
+          .order("updated_at", { ascending: true })
+          .order("id", { ascending: true })
+          .range(from, to),
+      );
 
-      if (!error && updated && updated.length > 0) {
-        const mapped = updated.map((row: any) => toQuestion(row, subject));
-        await db.questions.bulkPut(mapped);
+      // إيقاف فوري عند فشل الطلب حتى لا تضيع التحديثات أو تُحذف أسئلة بالخطأ
+      if (error || !updated) {
+        return false;
       }
 
-      // احذف المحذوفات
+      const mapped = updated.map((row: any) => toQuestion(row, subject));
+      shouldSyncPassages = updated.some((row: any) => Boolean(row.passage_id));
+
       const deletedIds = pending.changes
         .filter((c) => c.type === "deleted")
         .map((c) => c.id);
-      if (deletedIds.length > 0) {
-        await db.questions.bulkDelete(deletedIds);
-      }
+
+      await db.transaction("rw", db.questions, async () => {
+        if (mapped.length > 0) {
+          await db.questions.bulkPut(mapped);
+        }
+        if (deletedIds.length > 0) {
+          await db.questions.bulkDelete(deletedIds);
+        }
+      });
+
+      nextSync = getMaxUpdatedAt(updated) ?? pending.remoteModified;
     } else {
-      // Full sync لأول مرة
-      const { data, error } = await supabase
-        .from("questions")
-        .select(SELECT)
-        .eq("subject_id", subject)
-        .eq("status", "published");
+      // Full sync لأول مرة أو عند استعادة علامة sync مفقودة
+      const { data, error } = await fetchAllQuestionPages((from, to) =>
+        supabase
+          .from("questions")
+          .select(SELECT)
+          .eq("subject_id", subject)
+          .eq("status", "published")
+          .order("updated_at", { ascending: true })
+          .order("id", { ascending: true })
+          .range(from, to),
+      );
 
       if (error || !data) return false;
 
       const questions = data.map((row: any) => toQuestion(row, subject));
-      await db.questions.where("subject").equals(subject).delete();
-      if (questions.length > 0) {
-        await db.questions.bulkPut(questions);
-      }
+      shouldSyncPassages = data.some((row: any) => Boolean(row.passage_id));
+
+      await db.transaction("rw", db.questions, async () => {
+        await db.questions.where("subject").equals(subject).delete();
+        if (questions.length > 0) {
+          await db.questions.bulkPut(questions);
+        }
+      });
+
+      nextSync = getMaxUpdatedAt(data) ?? pending.remoteModified;
     }
 
-    // حفّظ الإصدار والـ sync time
-    localStorage.setItem(
-      `sync_${subject}`,
-      `${pending.remoteModified ?? new Date().toISOString()}`,
-    );
+    // تحديث الحالات السريرية/النصوص المرفقة إذا وُجدت أسئلة مرتبطة بها
+    if (shouldSyncPassages) {
+      await syncPassagesOfflineFirst(subject, true);
+    }
 
-    // أزل من الـ store
+    // حفظ توقيت السيرفر كعلامة مزامنة جديدة
+    saveLastSync(subject, nextSync);
+
+    // أزل من الـ store فقط بعد نجاح كل الخطوات
     setUpdateStore((draft) => {
       draft.pending = draft.pending.filter((p) => p.subject !== subject);
     });

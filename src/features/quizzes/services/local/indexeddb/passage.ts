@@ -16,15 +16,18 @@ export async function getPassageById(
 
 export async function syncPassagesOfflineFirst(
   subject: string,
+  force = false,
 ): Promise<boolean> {
   try {
     const lastSync = localStorage.getItem(PASSAGES_SYNC_KEY(subject));
     const TEN_MINUTES = 10 * 60 * 1000;
     const isFresh =
-      lastSync && Date.now() - new Date(lastSync).getTime() < TEN_MINUTES;
+      !force &&
+      lastSync &&
+      Date.now() - new Date(lastSync).getTime() < TEN_MINUTES;
 
     if (isFresh) return true;
-    if (!navigator.onLine) return true;
+    if (!navigator.onLine) return false;
 
     const { data, error } = await supabase
       .from("passages")

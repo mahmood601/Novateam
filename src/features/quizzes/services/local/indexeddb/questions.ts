@@ -1,6 +1,58 @@
 import { supabase } from "../../../../shared/services/supabase";
-import { db, getLastSync, resetSync, saveLastSync } from "./db";
+import { db, getLastSync, saveLastSync } from "./db";
 import type { Answer, Question } from "../../../types";
+
+const PAGE_SIZE = 1000;
+
+/**
+ * يجلب جميع الصفوف من Supabase على دفعات (Pagination) لتجاوز حد 1000 صف الافتراضي.
+ */
+export async function fetchAllQuestionPages<T = any>(
+  buildQuery: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: any }>,
+  pageSize = PAGE_SIZE,
+): Promise<{ data: T[] | null; error: any }> {
+  const all: T[] = [];
+  let from = 0;
+
+  while (true) {
+    const to = from + pageSize - 1;
+    const { data, error } = await buildQuery(from, to);
+    if (error) {
+      return { data: null, error };
+    }
+    if (!data || data.length === 0) {
+      break;
+    }
+    all.push(...data);
+    if (data.length < pageSize) {
+      break;
+    }
+    from += pageSize;
+  }
+
+  return { data: all, error: null };
+}
+
+/**
+ * يرجع أحدث قيمة `updated_at` من الصفوف المجلوبة لاستخدام توقيت السيرفر
+ * كعلامة مزامنة بدلاً من ساعة جهاز المستخدم.
+ */
+export function getMaxUpdatedAt(rows: any[]): string | undefined {
+  let maxMs = -Infinity;
+  let maxRaw: string | undefined;
+
+  for (const row of rows) {
+    const raw = row?.updated_at;
+    if (typeof raw !== "string" || !raw) continue;
+    const ms = Date.parse(raw);
+    if (Number.isFinite(ms) && ms > maxMs) {
+      maxMs = ms;
+      maxRaw = raw;
+    }
+  }
+
+  return maxRaw;
+}
 
 export function toQuestion(row: any, subject: string): Question {
   return {
@@ -58,20 +110,20 @@ export async function addQuestionsToFirstDB(
   wait = false,
   forceFullSync = false,
 ): Promise<boolean> {
-  if (forceFullSync) {
-    resetSync(subject);
-  }
   if (wait) {
-    return await syncQuestionsInBackground(subject);
+    return await syncQuestionsInBackground(subject, forceFullSync);
   }
-  syncQuestionsInBackground(subject);
+  void syncQuestionsInBackground(subject, forceFullSync);
   return true;
 }
 
-export async function syncQuestionsInBackground(subject: string): Promise<boolean> {
+export async function syncQuestionsInBackground(
+  subject: string,
+  forceFullSync = false,
+): Promise<boolean> {
   if (!navigator.onLine) return false;
   try {
-    const lastSync = getLastSync(subject);
+    const lastSync = forceFullSync ? null : getLastSync(subject);
     const SELECT = `
       *,
       season:sections!season_id(id,name,value),
@@ -79,69 +131,107 @@ export async function syncQuestionsInBackground(subject: string): Promise<boolea
     `;
 
     if (lastSync) {
-      const { data: updated, error: updErr } = await supabase
-        .from("questions")
-        .select(SELECT)
-        .eq("subject_id", subject)
-        .eq("status", "published") // staff can read pending/draft rows: never cache them
-        .gt("updated_at", lastSync)
-        .order("updated_at", { ascending: true });
+      const { data: updated, error: updErr } = await fetchAllQuestionPages((from, to) =>
+        supabase
+          .from("questions")
+          .select(SELECT)
+          .eq("subject_id", subject)
+          .eq("status", "published") // staff can read pending/draft rows: never cache them
+          .gt("updated_at", lastSync)
+          .order("updated_at", { ascending: true })
+          .order("id", { ascending: true })
+          .range(from, to),
+      );
 
-      if (!updErr && updated && updated.length > 0) {
-        const mapped = updated.map((row: any) => toQuestion(row, subject));
-        await db.questions.bulkPut(mapped);
+      if (updErr || !updated) {
+        console.error("syncQuestionsInBackground (incremental) error:", updErr);
+        return false;
       }
 
-      const { data: remoteIds, error: idsErr } = await supabase
-        .from("questions")
-        .select("id")
-        .eq("subject_id", subject)
-        .eq("status", "published");
+      const { data: remoteIds, error: idsErr } = await fetchAllQuestionPages<{ id: string }>(
+        (from, to) =>
+          supabase
+            .from("questions")
+            .select("id")
+            .eq("subject_id", subject)
+            .eq("status", "published")
+            .order("id", { ascending: true })
+            .range(from, to),
+      );
+
+      if (idsErr) {
+        console.error("syncQuestionsInBackground (remoteIds) error:", idsErr);
+      }
+
+      const mapped = updated.map((row: any) => toQuestion(row, subject));
+      let toDelete: string[] = [];
 
       if (!idsErr && remoteIds) {
-        const remoteSet = new Set(remoteIds.map((r: any) => r.id));
+        const remoteSet = new Set(remoteIds.map((r) => r.id));
         const localQuestions = await db.questions.where("subject").equals(subject).toArray();
-        const toDelete = localQuestions
+        const candidates = localQuestions
           .filter((q) => !remoteSet.has(q.$id))
           .map((q) => q.$id);
 
         const deleteRatio =
-          localQuestions.length > 0 ? toDelete.length / localQuestions.length : 0;
+          localQuestions.length > 0 ? candidates.length / localQuestions.length : 0;
 
-        if (toDelete.length > 0 && deleteRatio > 0.5) {
+        if (candidates.length > 0 && deleteRatio > 0.5) {
           console.warn(
-            `⚠️ تم تجاهل حذف ${toDelete.length}/${localQuestions.length} سؤال دفعة واحدة — يبدو كفشل مؤقت بالمزامنة وليس حذفاً فعلياً، تم حماية البيانات المحلية`,
+            `⚠️ تم تجاهل حذف ${candidates.length}/${localQuestions.length} سؤال دفعة واحدة — يبدو كفشل مؤقت بالمزامنة وليس حذفاً فعلياً، تم حماية البيانات المحلية`,
           );
-        } else if (toDelete.length > 0) {
+        } else {
+          toDelete = candidates;
+        }
+      }
+
+      await db.transaction("rw", db.questions, async () => {
+        if (mapped.length > 0) {
+          await db.questions.bulkPut(mapped);
+        }
+        if (toDelete.length > 0) {
           await db.questions.bulkDelete(toDelete);
           console.log(
             `🗑️ حُذف ${toDelete.length} سؤال من IndexedDB (غير موجود في Supabase)`,
           );
         }
-      }
+      });
 
-      saveLastSync(subject);
+      const nextSync = getMaxUpdatedAt(updated) ?? lastSync;
+      saveLastSync(subject, nextSync);
       return true;
     }
 
-    const { data, error } = await supabase
-      .from("questions")
-      .select(SELECT)
-      .eq("subject_id", subject)
-      .eq("status", "published")
-      .order("updated_at", { ascending: true });
+    // Full sync (يحفظ علامة المزامنة القديمة والأسئلة المحلية إن فشل الطلب)
+    const { data, error } = await fetchAllQuestionPages((from, to) =>
+      supabase
+        .from("questions")
+        .select(SELECT)
+        .eq("subject_id", subject)
+        .eq("status", "published")
+        .order("updated_at", { ascending: true })
+        .order("id", { ascending: true })
+        .range(from, to),
+    );
 
-    if (error || !data) return false;
-
-    const questions = data.map((row: any) => toQuestion(row, subject));
-    await db.questions.where("subject").equals(subject).delete();
-    if (questions.length > 0) {
-      await db.questions.bulkPut(questions);
+    if (error || !data) {
+      console.error("syncQuestionsInBackground (full) error:", error);
+      return false;
     }
 
-    saveLastSync(subject);
+    const questions = data.map((row: any) => toQuestion(row, subject));
+    await db.transaction("rw", db.questions, async () => {
+      await db.questions.where("subject").equals(subject).delete();
+      if (questions.length > 0) {
+        await db.questions.bulkPut(questions);
+      }
+    });
+
+    const serverTimestamp = getMaxUpdatedAt(data);
+    saveLastSync(subject, serverTimestamp);
     return true;
-  } catch {
+  } catch (err) {
+    console.error("syncQuestionsInBackground unexpected error:", err);
     return false;
   }
 }
